@@ -1,4 +1,14 @@
-{% import 'macros/svg_icons.html' as icons %} {% macro plan_menu(plan,
+{% import 'macros/svg_icons.html' as icons %}
+{#  Заголовок страницы («Планы мероприятий…», «Личный кабинет» и т.д.):
+    иконка раздела в плашке + название. Класс name оставлен ради общих
+    правил отступов/темы для .personal-acc-conteiner .name. #}
+{% macro page_title(text, icon) %}
+<h1 class="name page-title">
+  {% if icon %}<span class="page-title-icon" aria-hidden="true">{{ icon }}</span>{% endif %}
+  <span class="page-title-text">{{ text }}</span>
+</h1>
+{% endmacro %}
+{% macro plan_menu(plan,
 current_user, section, increase_events=None, econom_events=None,
 indicators=None, show_control=False) %}
 {#  Кнопка "Добавить" на /plan/indicators мигает не просто пока таблица
@@ -294,10 +304,11 @@ show_plan_info=True, back_url='/plans', back_text=None, plan_text=None) %}
 {% endmacro %} {% macro navigation_header(active_tab='plans',
 current_user=None)%}
 <div class="header-cont">
+  {#  data-nav-href — переход без перезагрузки страницы (static/js/page-nav.js). #}
   <nav class="navigation-container">
     <div
       class="nav-item {% if active_tab == 'account' %} active{% endif %}"
-      onclick="window.location.href = '/profile'"
+      data-nav-href="/profile"
     >
       <div class="nav-icon-wrapper">
         {{ icons.icon_profile() }} {% if active_tab == 'account' %}
@@ -309,7 +320,7 @@ current_user=None)%}
     </div>
     <div
       class="nav-item {% if active_tab == 'plans' %} active{% endif %}"
-      onclick="window.location.href = '/plans'"
+      data-nav-href="/plans"
     >
       <div class="nav-icon-wrapper">
         {{ icons.icon_plans() }} {% if active_tab == 'plans' %}
@@ -345,7 +356,7 @@ current_user=None)%}
 #}
     <div
       class="nav-item {% if active_tab == 'export' %} active{% endif %}"
-      onclick="window.location.href = '/export'"
+      data-nav-href="/export"
     >
       <div class="nav-icon-wrapper">
         {{ icons.icon_export() }} {% if active_tab == 'export' %}
@@ -356,29 +367,18 @@ current_user=None)%}
       <span class="nav-text-mobile">{{ _('Экспорт') }}</span>
     </div>
 
-    {% if current_user and current_user.is_admin == true %}
-    <div
-      class="nav-item {% if active_tab == 'admin' %} active{% endif %}"
-      onclick="window.location.href = '/admin'"
-    >
-      <div class="nav-icon-wrapper">
-        {{ icons.icon_admin() }} {% if active_tab == 'admin' %}
-        <div class="active-indicator"></div>
-        {% endif %}
-      </div>
-      <span class="nav-text">{{ _('А-панель') }}</span>
-      <span class="nav-text-mobile">{{ _('А-панель') }}</span>
-    </div>
-    {% endif %}
+    
   </nav>
 </div>
 {% endmacro %} {% macro plan_navigation_header(active_plan_tab='review',
 plan=None, current_user=None) %}
 <div class="header-cont planed">
+  {#  data-nav-href — переход между разделами плана без перезагрузки
+      страницы (static/js/page-nav.js). #}
   <nav class="navigation-container">
     <div
       class="nav-item {% if active_plan_tab == 'review' %} active{% endif %}"
-      onclick="window.location.href='/plans/plan/tasks/{{plan.token}}'"
+      data-nav-href="/plans/plan/tasks/{{plan.token}}"
       data-tooltip="{{ _('Задания') }}"
     >
       <div class="nav-icon-wrapper">
@@ -392,7 +392,7 @@ plan=None, current_user=None) %}
 
     <div
       class="nav-item {% if active_plan_tab == 'indicators' %} active{% endif %}"
-      onclick="window.location.href='/plans/plan/indicators/{{plan.token}}'"
+      data-nav-href="/plans/plan/indicators/{{plan.token}}"
       data-tooltip="{{ _('Часть 1. Показатели использования ТЭР') }}"
     >
       <div class="nav-icon-wrapper">
@@ -410,7 +410,7 @@ plan=None, current_user=None) %}
 
     <div
       class="nav-item {% if active_plan_tab == 'event-saving' %} active{% endif %}"
-      onclick="window.location.href='/plans/plan/events-saving/{{plan.token}}'"
+      data-nav-href="/plans/plan/events-saving/{{plan.token}}"
       data-tooltip="{{ _('Часть 2. Мероприятия по экономии ТЭР') }}"
     >
       <div class="nav-icon-wrapper">
@@ -429,7 +429,7 @@ plan=None, current_user=None) %}
 
     <div
       class="nav-item {% if active_plan_tab == 'event-increase' %} active{% endif %}"
-      onclick="window.location.href='/plans/plan/events-increase/{{plan.token}}'"
+      data-nav-href="/plans/plan/events-increase/{{plan.token}}"
       data-tooltip="{{ _('Часть 3. Мероприятия по увеличению использования местных ТЭР') }}"
     >
       <div class="nav-icon-wrapper">
@@ -449,7 +449,7 @@ plan=None, current_user=None) %}
 
     <div
       class="nav-item {% if active_plan_tab == 'actions' %} active{% endif %}"
-      onclick="window.location.href='/plans/plan/actions/{{plan.token}}'"
+      data-nav-href="/plans/plan/actions/{{plan.token}}"
       data-tooltip="{{ _('Действия с планом') }}"
     >
       <div class="nav-icon-wrapper">
@@ -469,7 +469,7 @@ plan=None, current_user=None) %}
     {% if plan.approval_paths %}
     <div
       class="nav-item {% if active_plan_tab == 'signatures' %} active{% endif %}"
-      onclick="window.location.href='/plans/plan/signatures/{{plan.token}}'"
+      data-nav-href="/plans/plan/signatures/{{plan.token}}"
       data-tooltip="{{ _('Подписи') }}"
     >
       <div class="nav-icon-wrapper">
@@ -1088,19 +1088,6 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
               {% else %}{{ _('Ожидание очереди') }}
               {% endif %}
             </span>
-            {% if current_user.is_admin and cycle.is_latest %}
-            <form method="POST" action="{{ url_for('plan_bp.api_admin_set_approval_step', token=plan.token) }}" class="enplans-approval-admin-form track-admin-form" data-org-name="{{ path.organization.full_name if path.organization else path.id }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <input type="hidden" name="path_id" value="{{ path.id }}">
-              {% if path.is_viewed %}
-              <input type="hidden" name="action" value="cancel">
-              <button type="submit" class="approval-admin-btn approval-admin-btn-cancel" data-confirm-action="cancel">{{ _('Отменить') }}</button>
-              {% else %}
-              <input type="hidden" name="action" value="confirm">
-              <button type="submit" class="approval-admin-btn" data-confirm-action="confirm">{{ _('Подтвердить') }}</button>
-              {% endif %}
-            </form>
-            {% endif %}
           </td>
           <td>
             {% if path.is_viewed and path.viewed_at %}
@@ -1571,25 +1558,46 @@ show_search=true, show_status=true, show_year=true, show_regional_search=false,
 selected_status='all', selected_year='all') %}
 <div class="filters-area">
   {% if show_search %}
-  <div class="input-with-icon">
-    {{ icons.icon_search() }}
-    <input
-      type="text"
-      placeholder="{{ _('Наименование организации') }}"
-      class="app-input"
-      id="search-name"
-      value="{{ request.args.get('search_name', '') }}"
-    />
-  </div>
-  <div class="input-with-icon">
-    {{ icons.icon_search() }}
-    <input
-      type="text"
-      placeholder="{{ _('УНП организации') }}"
-      class="app-input"
-      id="search-ynp"
-      value="{{ request.args.get('search_ynp', '') }}"
-    />
+  {#  Поиск организации: одно поле + выпадающий список «по чему искать».
+      Загрузчики планов (plan.js) читают скрытые поля #search-name /
+      #search-approver-org / #search-ynp; видимое поле пишет в скрытое
+      выбранного типа (initOrgSearch в plan.js). #}
+  {% set search_fields = [
+      ('name', 'search-name', 'search_name', _('Организация'), _('Наименование организации')),
+      ('approver', 'search-approver-org', 'search_approver_org', _('Утверждающая'), _('Наименование утверждающей организации')),
+      ('ynp', 'search-ynp', 'search_ynp', _('УНП'), _('УНП организации'))] %}
+  {% set ns = namespace(field='name', label=_('Организация'), placeholder=_('Наименование организации'), value='') %}
+  {% for field, id, arg, label, placeholder in search_fields %}
+    {% if request.args.get(arg) and not ns.value %}
+      {% set ns.field = field %}{% set ns.label = label %}{% set ns.placeholder = placeholder %}{% set ns.value = request.args.get(arg) %}
+    {% endif %}
+  {% endfor %}
+  <div class="org-search" data-org-search data-field="{{ ns.field }}">
+    <div class="custom-dropdown org-search-type" data-filter-type="search-field">
+      <button type="button" class="dropdown-toggle" aria-haspopup="listbox" aria-expanded="false" aria-label="{{ _('Искать по') }}">
+        <span class="selected-option">{{ ns.label }}</span>
+        {{ icons.dropdown_arrow() }}
+      </button>
+      <div class="dropdown-menu-filter" role="listbox">
+        {% for field, id, arg, label, placeholder in search_fields %}
+        <div class="dropdown-item" role="option" tabindex="-1" data-field="{{ field }}" data-label="{{ label }}" data-placeholder="{{ placeholder }}" aria-selected="{{ 'true' if field == ns.field else 'false' }}">{{ placeholder }}</div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="input-with-icon">
+      {{ icons.icon_search() }}
+      <input
+        type="search"
+        class="app-input org-search-input"
+        placeholder="{{ ns.placeholder }}"
+        aria-label="{{ ns.placeholder }}"
+        autocomplete="off"
+        value="{{ ns.value }}"
+      />
+    </div>
+    {% for field, id, arg, label, placeholder in search_fields %}
+    <input type="hidden" id="{{ id }}" value="{{ request.args.get(arg, '') if field == ns.field else '' }}" />
+    {% endfor %}
   </div>
   {% endif %} {% if show_status %}
   <div class="custom-dropdown" data-filter-type="status">
@@ -1698,19 +1706,47 @@ selected_status='all', selected_year='all') %}
       <div class="dropdown-item" data-value="7">Могилев</div>
     </div>
   </div>
-
-  <div class="input-with-icon">
-    {{ icons.icon_search() }}
-    <input
-      type="text"
-      placeholder="{{ _('Утверждающая организация') }}"
-      class="app-input"
-      id="search-approver-org"
-      value="{{ request.args.get('search_approver_org', '') }}"
-    />
-  </div>
 </div>
-{% endmacro %} {% macro stat_tiles(tiles) %}
+{% endmacro %}
+
+{% macro plans_pagination() %}
+{#  Низ списка планов (/plans, /export): сколько планов на странице и
+    переключение страниц. Наполняет renderPlansPagination() в plan.js. #}
+<nav class="pagination-area plans-pagination" id="pagination-area" aria-label="{{ _('Страницы списка планов') }}" hidden>
+  <div class="per-page" data-per-page>
+    <span class="per-page-label" id="per-page-label">{{ _('Показывать по') }}</span>
+    <div class="per-page-select">
+      <button type="button" class="per-page-toggle" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="per-page-label per-page-value">
+        <span id="per-page-value">10</span>
+        {{ icons.dropdown_arrow() }}
+      </button>
+      <div class="per-page-menu" role="listbox" aria-labelledby="per-page-label">
+        {% for n in [10, 25, 50, 100] %}
+        <div class="per-page-option" role="option" tabindex="-1" data-per-page-value="{{ n }}" aria-selected="{{ 'true' if n == 10 else 'false' }}">{{ n }}</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="pagination-container">
+    <button type="button" id="prev-page-btn" class="pagination-btn prev-btn" aria-label="{{ _('Предыдущая страница') }}">
+      <svg class="pagination-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
+      </svg>
+    </button>
+    <div class="pagination-pages" id="pagination-pages"></div>
+    <button type="button" id="next-page-btn" class="pagination-btn next-btn" aria-label="{{ _('Следующая страница') }}">
+      <svg class="pagination-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="pagination-info" id="pagination-info" aria-live="polite"></div>
+</nav>
+{% endmacro %}
+
+{% macro stat_tiles(tiles) %}
 {#  Отдельные плитки статусов, у каждой своя точка под ней (линия прогресса
     plan-status.js доходит до точки своего статуса). tiles — список
     (data-value, класс счётчика, id счётчика, подпись). #}

@@ -6,6 +6,8 @@ class PlanIndicators {
 
     async init() {
         await this.loadIndicators();
+        // Ушли в другой раздел плана (page-nav.js), пока шла загрузка.
+        if (this.destroyed) return;
         this.initTableContextMenu();
         this.initColumnResize();
         this.initAddIndicatorModal();
@@ -467,7 +469,8 @@ class PlanIndicators {
         try {
             const response = await fetch(`/api/indicators/${this.token}`);
             const data = await response.json();
-            
+            if (this.destroyed) return;
+
             if (data.success) {
                 this.indicators = data.indicators;
                 this.renderIndicatorsTable(data.indicators);

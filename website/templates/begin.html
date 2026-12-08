@@ -4,6 +4,7 @@
 <main class="modern-container">
   <section class="modern-hero">
     <div class="hero-glass">
+      <div class="hero-content">
       <h1 class="hero-gradient-text">
         Автоматизированный комплекс
       </h1>
@@ -27,6 +28,28 @@
         </a>
         {% endif %}
       </div>
+      </div>
+
+      {#  Та же анимация «сканирование документа», что на шаге регистрации
+          «Проверка ЭЦП» (param.html, стили .ecp-verify-*), — крупнее. #}
+      <div class="hero-visual" aria-hidden="true">
+        <div class="ecp-verify-card">
+          <div class="ecp-verify-card-top">
+            <span class="ecp-verify-card-avatar">{{ icons.icon_profile() }}</span>
+            <div class="ecp-verify-card-lines">
+              <span class="ecp-verify-card-line ecp-verify-card-line-lg"></span>
+              <span class="ecp-verify-card-line ecp-verify-card-line-sm"></span>
+            </div>
+          </div>
+          <span class="ecp-verify-card-line ecp-verify-card-line-full"></span>
+          <span class="ecp-verify-card-line ecp-verify-card-line-full"></span>
+          <span class="ecp-verify-card-line ecp-verify-card-line-mid"></span>
+          <div class="ecp-verify-scan"></div>
+          <div class="ecp-verify-seal">
+            {{ icons.icon_confirm() }}
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="hero-stats">
@@ -47,7 +70,7 @@
       </div>
     </div>
 
-    <div class="about-section">
+    {#<div class="about-section">
       
       <h2 class="contact-title">Что такое Enplans?
       </h2>
@@ -81,7 +104,7 @@
           <p>Выгрузка планов и статистики в удобном формате для анализа и отчётов.</p>
         </div> -->
       </div>
-    </div>
+    </div>#}
 
     {% if latest_news %}
     <div>
@@ -155,7 +178,7 @@
           <div class="contact-icon contact-icon--chat">{{ icons.icon_support() }}</div>
           <div class="contact-info-contacts">
             <div class="contact-type">Онлайн-консультант</div>
-            <div class="contact-value">Войдите, чтобы написать в чат поддержки</div>
+            <div class="contact-value">Необходима авторизация</div>
           </div>
         </a>
         {% endif %}

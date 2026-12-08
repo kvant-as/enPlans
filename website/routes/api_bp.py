@@ -61,6 +61,9 @@ def api_get_plans():
         region = request.args.get('region', '')
         page = request.args.get('page', 1, type=int)
         per_page = request.args.get('per_page', 10, type=int)
+        # Список предлагает 10/25/50/100 — больше не отдаём.
+        per_page = max(1, min(per_page or 10, 100))
+        page = max(1, page or 1)
         show_checkboxes = request.args.get('show_checkboxes', 'false').lower() == 'true'
 
         region_id = None

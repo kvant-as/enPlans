@@ -35,7 +35,7 @@ function initStatusProgress() {
         statusConfig = {
             'plan-cont-redac': { width: '16%', color: 'var(--color-redaced)', dataValue: 'draft' },
             'plan-cont-control': { width: '33%', color: 'var(--color-controled)', dataValue: 'control' },
-            'plan-cont-signing': { width: '50%', color: '#35a6d0', dataValue: 'signing' },
+            'plan-cont-signing': { width: '50%', color: 'var(--color-signing)', dataValue: 'signing' },
             'plan-cont-sent': { width: '66%', color: 'var(--color-sented)', dataValue: 'sent' },
             // Гибридная организация: чужой план в её очереди — вкладка
             // «В ожидании» (у обычной организации-разработчика её нет —

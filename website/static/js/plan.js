@@ -16,6 +16,8 @@ class PlanEvents {
 
     async init() {
         await this.loadEvents();
+        // Ушли в другой раздел плана (page-nav.js), пока шла загрузка.
+        if (this.destroyed) return;
         this.initTableContextMenu();
         this.initCollapseSections();
         this.initColumnResize();
@@ -97,7 +99,8 @@ class PlanEvents {
         try {
             const response = await fetch(`/api/events/${this.token}?type=${this.eventType}`);
             const data = await response.json();
-            
+            if (this.destroyed) return;
+
             if (data.success) {
                 this.originalEvents = data.original_events;
                 this.eventsWithChanges = data.events_with_changes;
@@ -1275,19 +1278,186 @@ function initDeletePlanConfirmModal() {
     }
 }
 
+// Скелетон списка планов вместо крутилки: карточки повторяют разметку
+// настоящей (components.html :: plan_item) — год, организация, УНП, статус,
+// шесть показателей и справа кнопки (или чекбокс на странице экспорта).
+function plansSkeletonHTML(count = 4, withCheckbox = false) {
+    const footer = Array.from({ length: 6 }, () => `
+        <div class="plan-cont-column-footer-element">
+            <span class="sk sk-circle sk-icon"></span>
+            <span class="sk sk-value"></span>
+        </div>`).join('');
+    const side = withCheckbox
+        ? '<span class="sk sk-check"></span>'
+        : '<div class="sk-actions"><span class="sk sk-btn"></span><span class="sk sk-btn"></span></div>';
+    const card = `
+        <div class="plan-cont plan-cont-skeleton" aria-hidden="true">
+            <div class="plan-cont-column">
+                <div class="plan-cont-column-header">
+                    <span class="sk sk-year"></span>
+                    <span class="sk sk-org"></span>
+                    <span class="sk sk-chip"></span>
+                    <span class="sk sk-status"></span>
+                </div>
+                <div class="plan-cont-column-footer">${footer}</div>
+            </div>
+            <div class="plan-cont-column">${side}</div>
+        </div>`;
+    return `<div class="plans-area plans-skeleton" role="status" aria-label="Загрузка планов">${card.repeat(count)}</div>`;
+}
+
+/* ---------- Пагинация списка планов (/plans, /export) ----------
+   Разметка — components.html :: plans_pagination. Общая для PlansLoader
+   и ExportPlansLoader: у загрузчика нужны currentPage, totalPages,
+   totalCount, perPage, goToPage(n), setPerPage(n). */
+const PER_PAGE_OPTIONS = [10, 25, 50, 100];
+const DEFAULT_PER_PAGE = 10;
+
+function perPageFromUrl() {
+    const n = parseInt(new URLSearchParams(window.location.search).get('per_page'));
+    return PER_PAGE_OPTIONS.includes(n) ? n : DEFAULT_PER_PAGE;
+}
+
+function scrollToPlansList(containerId) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.pageYOffset - 120;
+    if (top < window.pageYOffset) window.scrollTo({ top: Math.max(top, 0) });
+}
+
+// Номера страниц: первая, последняя, текущая ±1, между ними «…».
+function pageNumbers(current, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    const pages = new Set([1, total, current - 1, current, current + 1]);
+    if (current <= 4) [2, 3, 4, 5].forEach((p) => pages.add(p));
+    if (current >= total - 3) [total - 4, total - 3, total - 2, total - 1].forEach((p) => pages.add(p));
+    const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+    const out = [];
+    sorted.forEach((p, i) => {
+        if (i && p - sorted[i - 1] > 1) out.push(null);
+        out.push(p);
+    });
+    return out;
+}
+
+function renderPlansPagination(loader) {
+    const area = document.getElementById('pagination-area');
+    if (!area) return;
+    const total = loader.totalCount || 0;
+
+    // Страница из адреса больше, чем есть (например, после смены фильтра
+    // в другой вкладке) — уходим на последнюю.
+    if (total > 0 && loader.currentPage > loader.totalPages) {
+        loader.currentPage = loader.totalPages;
+        setTimeout(() => loader.loadPlans(), 0);
+        return;
+    }
+
+    // Выбор «по N» нужен, только если планов больше минимального N.
+    area.hidden = total <= PER_PAGE_OPTIONS[0];
+    if (area.hidden) return;
+
+    const value = area.querySelector('#per-page-value');
+    if (value) value.textContent = loader.perPage;
+    area.querySelectorAll('[data-per-page-value]').forEach((opt) => {
+        const on = Number(opt.dataset.perPageValue) === loader.perPage;
+        opt.classList.toggle('selected', on);
+        opt.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    const nav = area.querySelector('.pagination-container');
+    nav.hidden = loader.totalPages <= 1;
+    const pages = area.querySelector('#pagination-pages');
+    if (pages) {
+        pages.innerHTML = pageNumbers(loader.currentPage, loader.totalPages).map((p) => {
+            if (p === null) return '<span class="page-gap" aria-hidden="true">…</span>';
+            const current = p === loader.currentPage;
+            return `<button type="button" class="page-num${current ? ' active' : ''}" data-page="${p}"` +
+                `${current ? ' aria-current="page"' : ''} aria-label="Страница ${p}">${p}</button>`;
+        }).join('');
+    }
+    const prev = area.querySelector('#prev-page-btn');
+    const next = area.querySelector('#next-page-btn');
+    if (prev) prev.disabled = loader.currentPage <= 1;
+    if (next) next.disabled = loader.currentPage >= loader.totalPages;
+
+    const info = area.querySelector('#pagination-info');
+    if (info) {
+        const from = (loader.currentPage - 1) * loader.perPage + 1;
+        const to = Math.min(loader.currentPage * loader.perPage, total);
+        info.textContent = `${from}–${to} из ${total}`;
+    }
+}
+
+function initPlansPagination(loader) {
+    const area = document.getElementById('pagination-area');
+    if (!area || area.dataset.bound) return;
+    area.dataset.bound = 'true';
+
+    const select = area.querySelector('.per-page-select');
+    const toggle = select.querySelector('.per-page-toggle');
+    const options = [...select.querySelectorAll('[data-per-page-value]')];
+
+    function open(isOpen) {
+        select.classList.toggle('open', isOpen);
+        toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        if (isOpen) (options.find((o) => Number(o.dataset.perPageValue) === loader.perPage) || options[0]).focus();
+    }
+
+    function choose(opt) {
+        open(false);
+        toggle.focus();
+        loader.setPerPage(Number(opt.dataset.perPageValue));
+    }
+
+    // Кнопки внутри формы экспорта — не даём им ничего отправить.
+    area.addEventListener('click', (e) => {
+        const btn = e.target.closest('button, [data-per-page-value]');
+        if (!btn) return;
+        e.preventDefault();
+        if (btn === toggle) return open(!select.classList.contains('open'));
+        if (btn.dataset.perPageValue) return choose(btn);
+        if (btn.dataset.page) return loader.goToPage(Number(btn.dataset.page));
+        if (btn.id === 'prev-page-btn') return loader.goToPage(loader.currentPage - 1);
+        if (btn.id === 'next-page-btn') return loader.goToPage(loader.currentPage + 1);
+    });
+
+    options.forEach((opt, i) => {
+        opt.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                choose(opt);
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                options[(i + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length].focus();
+            } else if (e.key === 'Escape' || e.key === 'Tab') {
+                open(false);
+                if (e.key === 'Escape') toggle.focus();
+            }
+        });
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!select.contains(e.target)) open(false);
+    }, true);
+}
+
 class PlansLoader {
     constructor(options = {}) {
         this.currentStatus = options.initialStatus || 'all';
         this.currentYear = options.initialYear || 'all';
         this.currentRegion = options.initialRegion || 'all';
-        this.currentSearchName = '';
-        this.currentSearchYnp = '';
-        this.currentSearchApproverOrg = '';
-        this.currentPage = 1;
+        // Поиск из адреса (?search_name=… и т.п.) — поле уже заполнено шаблоном.
+        const urlParams = new URLSearchParams(window.location.search);
+        this.currentSearchName = urlParams.get('search_name') || '';
+        this.currentSearchYnp = urlParams.get('search_ynp') || '';
+        this.currentSearchApproverOrg = urlParams.get('search_approver_org') || '';
+        this.currentPage = parseInt(urlParams.get('page')) || 1;
         this.totalPages = 1;
+        this.totalCount = 0;
         this.isLoading = false;
         this.searchTimeout = null;
-        this.perPage = options.perPage || 50;
+        this.perPage = perPageFromUrl();
         this.isAuditor = options.isAuditor || false;
 
         this.containerId = options.containerId || 'plans-container';
@@ -1324,22 +1494,34 @@ class PlansLoader {
         if (this.currentSearchApproverOrg) {
             params.set('search_approver_org', this.currentSearchApproverOrg);
         }
+        if (this.perPage !== DEFAULT_PER_PAGE) {
+            params.set('per_page', this.perPage);
+        }
         if (this.currentPage > 1) {
             params.set('page', this.currentPage);
         }
 
         const newUrl = params.toString() ? `${window.location.pathname}?${params.toString()}` : window.location.pathname;
+        // Тот же адрес — новая запись в истории не нужна (иначе «Назад»
+        // после загрузки страницы ведёт на ту же страницу).
+        if (newUrl === window.location.pathname + window.location.search) return;
         window.history.pushState({}, '', newUrl);
     }
 
+    // Страницу ушли AJAX-навигацией (page-nav.js): больше не реагируем
+    // на popstate и не пишем результаты загрузки в DOM новой страницы.
+    destroy() {
+        this.destroyed = true;
+    }
+
     async loadPlans() {
-        if (this.isLoading) return;
+        if (this.isLoading || this.destroyed) return;
 
         this.isLoading = true;
         const container = document.getElementById(this.containerId);
 
         if (container) {
-            container.innerHTML = '<div class="loading-container"><div class="loading-spinner"></div></div>';
+            container.innerHTML = plansSkeletonHTML();
         }
 
         this.updateUrl();
@@ -1358,15 +1540,17 @@ class PlansLoader {
 
             const response = await fetch(url);
             const data = await response.json();
-            
+            if (this.destroyed) return;
+
             if (data.success) {
                 if (container) {
                     container.innerHTML = `<div class="plans-area">${data.html}</div>`;
                 }
-                
+
                 this.totalPages = data.pagination.total_pages || 1;
                 this.currentPage = data.pagination.current_page || 1;
-                
+                this.totalCount = data.pagination.total_count || 0;
+
                 this.updatePagination();
                 this.updateCountsDisplay(data.counts);
                 this.attachCheckboxListeners();
@@ -1387,48 +1571,15 @@ class PlansLoader {
     }
 
     updatePagination() {
-        const paginationArea = document.getElementById(this.paginationAreaId);
-        const currentPageSpan = document.getElementById(this.currentPageSpanId);
-        const totalPagesSpan = document.getElementById(this.totalPagesSpanId);
-        const prevBtn = document.getElementById(this.prevPageBtnId);
-        const nextBtn = document.getElementById(this.nextPageBtnId);
-        
-        if (paginationArea) {
-            if (this.totalPages > 1) {
-                paginationArea.style.display = 'flex';
-                paginationArea.style.justifyContent = 'center';
-            } else {
-                paginationArea.style.display = 'none';
-            }
-        }
-        
-        if (currentPageSpan) {
-            currentPageSpan.textContent = this.currentPage;
-        }
-        
-        if (totalPagesSpan) {
-            totalPagesSpan.textContent = this.totalPages;
-        }
-        
-        if (prevBtn) {
-            if (this.currentPage <= 1) {
-                prevBtn.disabled = true;
-                prevBtn.classList.add('disabled');
-            } else {
-                prevBtn.disabled = false;
-                prevBtn.classList.remove('disabled');
-            }
-        }
-        
-        if (nextBtn) {
-            if (this.currentPage >= this.totalPages) {
-                nextBtn.disabled = true;
-                nextBtn.classList.add('disabled');
-            } else {
-                nextBtn.disabled = false;
-                nextBtn.classList.remove('disabled');
-            }
-        }
+        renderPlansPagination(this);
+    }
+
+    // «Показывать по N» внизу списка.
+    setPerPage(perPage) {
+        if (!PER_PAGE_OPTIONS.includes(perPage) || perPage === this.perPage) return;
+        this.perPage = perPage;
+        this.currentPage = 1;
+        this.loadPlans();
     }
     
     updateCountsDisplay(counts) {
@@ -1507,6 +1658,7 @@ class PlansLoader {
         if (page < 1 || page > this.totalPages || page === this.currentPage) return;
         this.currentPage = page;
         this.loadPlans();
+        scrollToPlansList(this.containerId);
     }
     
     goToPrevPage() {
@@ -1660,18 +1812,13 @@ class PlansLoader {
             }
         });
         
-        const prevBtn = document.getElementById(this.prevPageBtnId);
-        const nextBtn = document.getElementById(this.nextPageBtnId);
-        
-        if (prevBtn) {
-            prevBtn.addEventListener('click', () => this.goToPrevPage());
-        }
-        
-        if (nextBtn) {
-            nextBtn.addEventListener('click', () => this.goToNextPage());
-        }
-        
+        initPlansPagination(this);
+
+        const ownPath = window.location.pathname;
         window.addEventListener('popstate', (event) => {
+            // «Назад» на другую страницу (/export, /profile) обрабатывает
+            // page-nav.js — фильтры этого списка тут ни при чём.
+            if (this.destroyed || window.location.pathname !== ownPath) return;
             const params = new URLSearchParams(window.location.search);
             const newStatus = params.get('status') || 'all';
             const newYear = params.get('year') || 'all';
@@ -1680,11 +1827,12 @@ class PlansLoader {
             const newSearchOkpo = params.get('search_ynp') || '';
             const newSearchApproverOrg = params.get('search_approver_org') || '';
             const newPage = parseInt(params.get('page')) || 1;
+            const newPerPage = perPageFromUrl();
 
             if (newStatus !== this.currentStatus || newYear !== this.currentYear || newRegion !== this.currentRegion ||
                 newSearchName !== this.currentSearchName || newSearchOkpo !== this.currentSearchYnp ||
                 newSearchApproverOrg !== this.currentSearchApproverOrg ||
-                newPage !== this.currentPage) {
+                newPage !== this.currentPage || newPerPage !== this.perPage) {
 
                 this.currentStatus = newStatus;
                 this.currentYear = newYear;
@@ -1693,9 +1841,11 @@ class PlansLoader {
                 this.currentSearchYnp = newSearchOkpo;
                 this.currentSearchApproverOrg = newSearchApproverOrg;
                 this.currentPage = newPage;
+                this.perPage = newPerPage;
 
                 if (searchNameInput) searchNameInput.value = newSearchName;
                 if (searchOkpoInput) searchOkpoInput.value = newSearchOkpo;
+                syncOrgSearch();
                 if (searchApproverOrgInput) searchApproverOrgInput.value = newSearchApproverOrg;
 
                 this.updateFilterDisplay();
@@ -1811,14 +1961,17 @@ class ExportPlansLoader {
         this.currentStatus = options.initialStatus || 'all';
         this.currentYear = options.preselectYear ? String(options.preselectYear) : (options.initialYear || 'all');
         this.currentRegion = options.initialRegion || 'all';
-        this.currentSearchName = '';
-        this.currentSearchYnp = '';
-        this.currentSearchApproverOrg = '';
-        this.currentPage = 1;
+        // Поиск из адреса (?search_name=… и т.п.) — поле уже заполнено шаблоном.
+        const urlParams = new URLSearchParams(window.location.search);
+        this.currentSearchName = urlParams.get('search_name') || '';
+        this.currentSearchYnp = urlParams.get('search_ynp') || '';
+        this.currentSearchApproverOrg = urlParams.get('search_approver_org') || '';
+        this.currentPage = parseInt(urlParams.get('page')) || 1;
         this.totalPages = 1;
+        this.totalCount = 0;
         this.isLoading = false;
         this.searchTimeout = null;
-        this.perPage = options.perPage || 50;
+        this.perPage = perPageFromUrl();
         this.selectedPlans = new Set();
         this.selectedFormat = null;
         this.exportInProgress = false;
@@ -1868,6 +2021,9 @@ class ExportPlansLoader {
         if (this.currentSearchApproverOrg) {
             params.set('search_approver_org', this.currentSearchApproverOrg);
         }
+        if (this.perPage !== DEFAULT_PER_PAGE) {
+            params.set('per_page', this.perPage);
+        }
         if (this.currentPage > 1) {
             params.set('page', this.currentPage);
         }
@@ -1875,21 +2031,31 @@ class ExportPlansLoader {
         const newUrl = params.toString() ? `${window.location.pathname}?${params.toString()}` : window.location.pathname;
 
         if (this.isInitialLoad) {
-            window.history.replaceState({}, '', newUrl);
+            window.history.replaceState(window.history.state, '', newUrl);
             this.isInitialLoad = false;
-        } else {
+        } else if (newUrl !== window.location.pathname + window.location.search) {
             window.history.pushState({}, '', newUrl);
         }
     }
-    
+
+    // Страницу ушли AJAX-навигацией (page-nav.js): останавливаем опрос
+    // прогресса экспорта и больше не трогаем DOM новой страницы.
+    destroy() {
+        this.destroyed = true;
+        if (this.progressInterval) {
+            clearInterval(this.progressInterval);
+            this.progressInterval = null;
+        }
+    }
+
     async loadPlans(reset = true) {
-        if (this.isLoading) return;
+        if (this.isLoading || this.destroyed) return;
         
         this.isLoading = true;
         const container = document.getElementById(this.containerId);
         
         if (reset && container) {
-            container.innerHTML = '<div class="loading-container"><div class="loading-spinner"></div></div>';
+            container.innerHTML = plansSkeletonHTML(4, true);
         }
         
         this.updateUrl();
@@ -1908,15 +2074,17 @@ class ExportPlansLoader {
 
             const response = await fetch(url);
             const data = await response.json();
+            if (this.destroyed) return;
 
             if (data.success) {
                 if (container) {
                     container.innerHTML = `<div class="plans-area">${data.html}</div>`;
                 }
-                
+
                 this.totalPages = data.pagination.total_pages || 1;
                 this.currentPage = data.pagination.current_page || 1;
-                
+                this.totalCount = data.pagination.total_count || 0;
+
                 this.updatePagination();
                 this.attachCheckboxListeners();
                 this.applyPreselectPlanCheckbox();
@@ -1938,48 +2106,15 @@ class ExportPlansLoader {
     }
     
     updatePagination() {
-        const paginationArea = document.getElementById(this.paginationAreaId);
-        const currentPageSpan = document.getElementById(this.currentPageSpanId);
-        const totalPagesSpan = document.getElementById(this.totalPagesSpanId);
-        const prevBtn = document.getElementById(this.prevPageBtnId);
-        const nextBtn = document.getElementById(this.nextPageBtnId);
-        
-        if (paginationArea) {
-            if (this.totalPages > 1) {
-                paginationArea.style.display = 'flex';
-                paginationArea.style.justifyContent = 'center';
-            } else {
-                paginationArea.style.display = 'none';
-            }
-        }
-        
-        if (currentPageSpan) {
-            currentPageSpan.textContent = this.currentPage;
-        }
-        
-        if (totalPagesSpan) {
-            totalPagesSpan.textContent = this.totalPages;
-        }
-        
-        if (prevBtn) {
-            if (this.currentPage <= 1) {
-                prevBtn.disabled = true;
-                prevBtn.classList.add('disabled');
-            } else {
-                prevBtn.disabled = false;
-                prevBtn.classList.remove('disabled');
-            }
-        }
-        
-        if (nextBtn) {
-            if (this.currentPage >= this.totalPages) {
-                nextBtn.disabled = true;
-                nextBtn.classList.add('disabled');
-            } else {
-                nextBtn.disabled = false;
-                nextBtn.classList.remove('disabled');
-            }
-        }
+        renderPlansPagination(this);
+    }
+
+    // «Показывать по N» внизу списка.
+    setPerPage(perPage) {
+        if (!PER_PAGE_OPTIONS.includes(perPage) || perPage === this.perPage) return;
+        this.perPage = perPage;
+        this.currentPage = 1;
+        this.loadPlans();
     }
     
     attachCheckboxListeners() {
@@ -1993,6 +2128,11 @@ class ExportPlansLoader {
     }
 
     applyPreselectPlanCheckbox() {
+        // Планы, отмеченные на других страницах выборки, остаются выбранными
+        // (selectedPlans) — при возврате на страницу снова ставим галочки.
+        document.querySelectorAll('.plans-area input[type="checkbox"]').forEach((cb) => {
+            if (this.selectedPlans.has(cb.value)) cb.checked = true;
+        });
         if (!this.preselectPlanId) return;
         const checkbox = document.querySelector(`.plans-area input[type="checkbox"][value="${this.preselectPlanId}"]`);
         if (checkbox) {
@@ -2071,6 +2211,7 @@ class ExportPlansLoader {
         if (page < 1 || page > this.totalPages || page === this.currentPage) return;
         this.currentPage = page;
         this.loadPlans(true);
+        scrollToPlansList(this.containerId);
     }
     
     goToPrevPage() {
@@ -2243,26 +2384,13 @@ class ExportPlansLoader {
             }
         });
         
-        const prevBtn = document.getElementById(this.prevPageBtnId);
-        const nextBtn = document.getElementById(this.nextPageBtnId);
-        
-        if (prevBtn) {
-            prevBtn.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                this.goToPrevPage();
-            }.bind(this));
-        }
-        
-        if (nextBtn) {
-            nextBtn.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                this.goToNextPage();
-            }.bind(this));
-        }
-        
+        initPlansPagination(this);
+
+        const ownPath = window.location.pathname;
         window.addEventListener('popstate', (event) => {
+            // «Назад» на другую страницу (/plans, /profile) обрабатывает
+            // page-nav.js — фильтры этого списка тут ни при чём.
+            if (this.destroyed || window.location.pathname !== ownPath) return;
             const params = new URLSearchParams(window.location.search);
             const newStatus = params.get('status') || 'all';
             const newYear = params.get('year') || 'all';
@@ -2271,11 +2399,12 @@ class ExportPlansLoader {
             const newSearchOkpo = params.get('search_ynp') || '';
             const newSearchApproverOrg = params.get('search_approver_org') || '';
             const newPage = parseInt(params.get('page')) || 1;
+            const newPerPage = perPageFromUrl();
 
             if (newStatus !== this.currentStatus || newYear !== this.currentYear || newRegion !== this.currentRegion ||
                 newSearchName !== this.currentSearchName || newSearchOkpo !== this.currentSearchYnp ||
                 newSearchApproverOrg !== this.currentSearchApproverOrg ||
-                newPage !== this.currentPage) {
+                newPage !== this.currentPage || newPerPage !== this.perPage) {
 
                 this.currentStatus = newStatus;
                 this.currentYear = newYear;
@@ -2284,9 +2413,11 @@ class ExportPlansLoader {
                 this.currentSearchYnp = newSearchOkpo;
                 this.currentSearchApproverOrg = newSearchApproverOrg;
                 this.currentPage = newPage;
+                this.perPage = newPerPage;
 
                 if (searchNameInput) searchNameInput.value = newSearchName;
                 if (searchOkpoInput) searchOkpoInput.value = newSearchOkpo;
+                syncOrgSearch();
                 if (searchApproverOrgInput) searchApproverOrgInput.value = newSearchApproverOrg;
 
                 this.updateFilterDisplay();
@@ -2685,15 +2816,13 @@ function initEditableHeaders() {
     });
 }
 
-document.addEventListener('DOMContentLoaded', function() {
-    const tokencolumnIndicator = document.querySelector('#indicatorsTable')?.dataset?.token;
-    if (tokencolumnIndicator) {
-        window.planToken = tokencolumnIndicator;
-        initEditableHeaders();
-    }
-    
+// Список планов (/plans) или выбор планов для экспорта (/export).
+// Вызывается на DOMContentLoaded и после AJAX-перехода (page-nav.js),
+// который перед этим вызывает destroyPlansListPage() для старой страницы.
+function initPlansListPage() {
     const plans_container = document.getElementById('plans-container');
     if(plans_container){
+        initOrgSearch();
         const selectAllBtn = document.getElementById('selectAllBtn');
         if (selectAllBtn) {
             window.exportPlansLoader = new ExportPlansLoader({
@@ -2702,7 +2831,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 preselectPlanId: window.preselectPlanId || null,
                 preselectFormat: window.preselectFormat || null,
                 preselectYear: window.preselectYear || null,
-                perPage: 50,
                 containerId: 'plans-container',
                 loadMoreBtnId: 'load-more-btn',
                 searchNameId: 'search-name',
@@ -2714,13 +2842,159 @@ document.addEventListener('DOMContentLoaded', function() {
             window.plansLoader = new PlansLoader({
                 initialStatus: window.initialStatus || 'all',
                 initialYear: window.initialYear || 'all',
-                perPage: 50,
                 containerId: 'plans-container',
                 loadMoreBtnId: 'load-more-btn',
                 searchNameId: 'search-name',
                 searchYnp: 'search-ynp'
             });
         }
+    }
+}
+
+// Поиск организации в filters-area: одно поле + выпадающий список «по
+// чему искать» (filters_section в components.html). Загрузчики планов
+// слушают скрытые поля #search-name / #search-approver-org / #search-ynp —
+// видимое поле пишет значение в скрытое поле выбранного типа и шлёт ему 'input'.
+const ORG_SEARCH_FIELDS = { name: 'search-name', approver: 'search-approver-org', ynp: 'search-ynp' };
+
+function orgSearchHidden(field) {
+    return document.getElementById(ORG_SEARCH_FIELDS[field]);
+}
+
+function setOrgSearchField(root, field) {
+    const input = root.querySelector('.org-search-input');
+    const label = root.querySelector('.org-search-type .selected-option');
+    root.dataset.field = field;
+    root.querySelectorAll('.org-search-type .dropdown-item').forEach((item) => {
+        const on = item.dataset.field === field;
+        item.classList.toggle('selected', on);
+        item.setAttribute('aria-selected', on ? 'true' : 'false');
+        if (!on) return;
+        if (label) label.textContent = item.dataset.label;
+        if (input) {
+            input.placeholder = item.dataset.placeholder;
+            input.setAttribute('aria-label', item.dataset.placeholder);
+        }
+    });
+    if (input) input.inputMode = field === 'ynp' ? 'numeric' : 'text';
+}
+
+function initOrgSearch() {
+    const root = document.querySelector('[data-org-search]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = 'true';
+    const input = root.querySelector('.org-search-input');
+    const dropdown = root.querySelector('.org-search-type');
+    const toggle = dropdown.querySelector('.dropdown-toggle');
+    const items = [...dropdown.querySelectorAll('.dropdown-item')];
+
+    function push(field) {
+        const hidden = orgSearchHidden(field);
+        if (!hidden) return;
+        hidden.value = input.value.trim();
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function open(isOpen) {
+        if (isOpen) {
+            // Остальные фильтры закрываем — как они сами делают между собой.
+            document.querySelectorAll('.custom-dropdown.active').forEach((d) => d.classList.remove('active'));
+        }
+        dropdown.classList.toggle('active', isOpen);
+        toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        if (isOpen) (items.find((i) => i.dataset.field === root.dataset.field) || items[0]).focus();
+    }
+
+    function choose(field) {
+        open(false);
+        const prev = root.dataset.field;
+        if (field !== prev) {
+            setOrgSearchField(root, field);
+            // Введённый текст переезжает на новый тип поиска.
+            const old = orgSearchHidden(prev);
+            if (old) old.value = '';
+            if (input.value.trim()) push(field);
+        }
+        input.focus();
+    }
+
+    toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        open(!dropdown.classList.contains('active'));
+    });
+
+    items.forEach((item, i) => {
+        item.addEventListener('click', (e) => {
+            e.stopPropagation();
+            choose(item.dataset.field);
+        });
+        item.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                choose(item.dataset.field);
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+            } else if (e.key === 'Escape' || e.key === 'Tab') {
+                open(false);
+                if (e.key === 'Escape') toggle.focus();
+            }
+        });
+    });
+
+    // Capture: тогглы других фильтров гасят всплытие клика.
+    document.addEventListener('click', (e) => {
+        if (!dropdown.contains(e.target)) open(false);
+    }, true);
+
+    input.addEventListener('input', () => push(root.dataset.field));
+    setOrgSearchField(root, root.dataset.field || 'name');
+}
+
+// После «Назад/Вперёд» загрузчик выставил скрытые поля из URL —
+// подтягиваем видимое поле и активную вкладку.
+function syncOrgSearch() {
+    const root = document.querySelector('[data-org-search]');
+    if (!root) return;
+    const input = root.querySelector('.org-search-input');
+    const field = Object.keys(ORG_SEARCH_FIELDS).find((f) => orgSearchHidden(f)?.value) || root.dataset.field || 'name';
+    setOrgSearchField(root, field);
+    if (input) input.value = orgSearchHidden(field)?.value || '';
+}
+
+// Перед AJAX-переходом из раздела плана (page-nav.js): загрузки таблиц
+// старого раздела не должны дорисоваться в новый.
+function destroyPlanPageContent() {
+    ['planEvents', 'planIndicators'].forEach((key) => {
+        if (window[key]) window[key].destroyed = true;
+        window[key] = null;
+    });
+}
+
+function destroyPlansListPage() {
+    ['plansLoader', 'exportPlansLoader'].forEach((key) => {
+        if (window[key] && typeof window[key].destroy === 'function') window[key].destroy();
+        window[key] = null;
+    });
+}
+
+// Модалка «Сменить организацию» (base.html, change_orgUser_modal — профиль).
+function initOrgUserModal() {
+    const orgUserModal = document.getElementById('orgUserModal');
+    const trigger = document.getElementById('orgUserbutton');
+    if (!orgUserModal || !trigger || trigger.dataset.modalBound) return;
+    trigger.dataset.modalBound = 'true';
+    handleModal(orgUserModal, trigger, orgUserModal.querySelector('.close'));
+}
+
+// Инициализация содержимого страницы (страницы плана: показатели,
+// мероприятия, кнопки действий, модалки). Вызывается на DOMContentLoaded
+// и после AJAX-перехода между разделами плана (page-nav.js).
+function initPlanPageContent() {
+    const tokencolumnIndicator = document.querySelector('#indicatorsTable')?.dataset?.token;
+    if (tokencolumnIndicator) {
+        window.planToken = tokencolumnIndicator;
+        initEditableHeaders();
     }
 
     // Обработка отправки editEventeForm (включая перенос значения периодного
@@ -2885,21 +3159,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    if (document.getElementById('logoutButton')) {
-        initConfirmModal({
-            triggerId: 'logoutButton',
-            formId: 'logout_form',
-            modalId: 'confirmModal',
-            yesId: 'confirmYes',
-            noId: 'confirmNo',
-            textId: 'modal-text',
-            modalText: 'Вы действительно хотите выйти из системы EnPlans?',
-            textSecondId: 'modal-text-second',
-            modalTextSecond: 'Это действие нельзя будет отменить. Убедитесь, что вы сохранили свою работу.',
-            yesText: 'Да, выйти'
-        });
-    }
-
     if (document.getElementById('editprofileButton')) {
         initConfirmModal({
             triggerId: 'editprofileButton',
@@ -3002,12 +3261,35 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const editIndicatorModal = document.getElementById('EditIndicatorModal');
     if (editIndicatorModal) {
-        handleModal(editIndicatorModal, document.getElementById('tableEditButton'), editIndicatorModal.querySelector('.close'));
-        handleModal(editIndicatorModal, document.getElementById('contextEditButton'), editIndicatorModal.querySelector('.close'));
+        // Кнопок «Редактировать» может не быть (нет прав / нет таблицы) —
+        // раньше handleModal падал на null.
+        const closeLink = editIndicatorModal.querySelector('.close');
+        ['tableEditButton', 'contextEditButton'].forEach((id) => {
+            const btn = document.getElementById(id);
+            if (btn && closeLink) handleModal(editIndicatorModal, btn, closeLink);
+        });
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    initPlanPageContent();
+    initPlansListPage();
+
+    // Кнопка «Выйти» — в шапке base.html, вне подменяемого контента.
+    if (document.getElementById('logoutButton')) {
+        initConfirmModal({
+            triggerId: 'logoutButton',
+            formId: 'logout_form',
+            modalId: 'confirmModal',
+            yesId: 'confirmYes',
+            noId: 'confirmNo',
+            textId: 'modal-text',
+            modalText: 'Вы действительно хотите выйти из системы EnPlans?',
+            textSecondId: 'modal-text-second',
+            modalTextSecond: 'Это действие нельзя будет отменить. Убедитесь, что вы сохранили свою работу.',
+            yesText: 'Да, выйти'
+        });
     }
 
-    const orgUserModal = document.getElementById('orgUserModal');
-    if (orgUserModal) {
-        handleModal(orgUserModal, document.getElementById('orgUserbutton'), orgUserModal.querySelector('.close'));
-    }
+    initOrgUserModal();
 });

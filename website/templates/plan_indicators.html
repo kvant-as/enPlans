@@ -124,9 +124,14 @@
         </tr>
       </thead>
       <tbody class="rows" id="indicators-tbody">
-        <tr>
-          <td colspan="11" style="text-align: center; padding: 50px 0;"><div class="loading-spinner"></div></td>
+        {# Скелетон, пока indicator-calc.js грузит строки (заменяет их целиком). #}
+        {% for row in range(6) %}
+        <tr class="table-skeleton-row" aria-hidden="true">
+          {% for col in range(10) %}
+          <td>{% if col == 0 %}<span class="sk sk-wide" style="width: {{ [88, 64, 76, 58, 82, 70][row] }}%"></span>{% else %}<span class="sk"></span>{% endif %}</td>
+          {% endfor %}
         </tr>
+        {% endfor %}
       </tbody>
     </table>
   </div>
