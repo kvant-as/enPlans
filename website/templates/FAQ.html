@@ -109,6 +109,9 @@
               <a href="#ecp-check" class="question-link-modern">
                 Проверка ЭЦП
               </a>
+              <a href="#ecp-token" class="question-link-modern">
+                Аппаратный ключ ЭЦП
+              </a>
             </div>
           </div>
 
@@ -125,6 +128,17 @@
               </a>
               <a href="#org-egr" class="question-link-modern">
                 Обновление данных организации
+              </a>
+            </div>
+          </div>
+
+          <div class="category-modern">
+            <div class="category-header-modern">
+              <h3>Конфиденциальность</h3>
+            </div>
+            <div class="questions-list-modern">
+              <a href="#cookies" class="question-link-modern">
+                Файлы cookie
               </a>
             </div>
           </div>
@@ -150,6 +164,12 @@
               <p>
                 <strong>EnPlans</strong> — это автоматизированный комплекс формирования, согласования и утверждения планов мероприятий по энергосбережению организаций.
               </p>
+              <p>
+                <strong>Владелец системы</strong> — <a href="https://energoeffect.gov.by/" class="faq-inline-link" target="_blank" rel="noopener">Департамент по энергоэффективности</a>.
+              </p>
+              <p>
+                <strong>Разработчик и администратор системы</strong> — <a href="https://www.kvant-as.by/" class="faq-inline-link" target="_blank" rel="noopener">УП «Квант АС»</a>.
+              </p>
             </div>
             <h3>Для кого предназначена система?</h3>
             <div class="answer-text">
@@ -171,6 +191,41 @@
                   <p class="audience-goal">для рассмотрения, согласования и утверждения планов мероприятий по энергосбережению</p>
                 </div>
               </div>
+            </div>
+
+            {# ЧЕРНОВИК: реквизиты документов не проверены — заменить на точные
+               (вид акта, дата, номер, название) и убрать предупреждение ниже. #}
+            <h3>Нормативная основа</h3>
+            <div class="callout callout--warning">
+              <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+              <div class="callout-body">
+                <p class="callout-title">Информация уточняется</p>
+                <p>Перечень документов ниже предварительный: реквизиты и формулировки могут быть неточными и будут уточнены.</p>
+              </div>
+            </div>
+            <div class="answer-text">
+              <p>
+                Планы мероприятий по энергосбережению формируются, согласовываются и утверждаются в соответствии с:
+              </p>
+              <ul class="detail-list">
+                <li>Законом Республики Беларусь от 8 января 2015 г. № 239-З «Об энергосбережении»;</li>
+                <li>[постановление Совета Министров Республики Беларусь о порядке разработки, согласования и утверждения планов мероприятий по энергосбережению — дата, номер, название];</li>
+                <li>[иные нормативные правовые акты — дата, номер, название].</li>
+              </ul>
+            </div>
+
+            <h3>Куда обращаться</h3>
+            <div class="answer-text">
+              <p>
+                Адрес, телефон, электронная почта и часы работы указаны в разделе
+                <a href="/#contacts-cont" class="faq-inline-link">«Контакты»</a> на главной странице и в подвале сайта.
+                {% if current_user.is_authenticated %}
+                С вопросами по работе в системе можно также написать в
+                <a href="#" class="faq-inline-link" onclick="ChatModule.open(); return false;">чат поддержки</a>.
+                {% else %}
+                После входа в систему также доступен чат поддержки.
+                {% endif %}
+              </p>
             </div>
 
             <div class="answer-navigation">
@@ -1200,7 +1255,7 @@
                 <div class="consumption-type-icon">{{ icons.icon_plans() }}</div>
                 <div class="consumption-type-body">
                   <span class="consumption-type-value">До 25 тыс. т у.т.</span>
-                  <span class="consumption-type-label">Малые организации</span>
+                  <!-- <span class="consumption-type-label">Малые организации</span> -->
                   <p class="consumption-type-desc">Региональное управление, выбранные согласующие и утверждающая организации</p>
                 </div>
               </div>
@@ -1208,7 +1263,7 @@
                 <div class="consumption-type-icon">{{ icons.icon_stats() }}</div>
                 <div class="consumption-type-body">
                   <span class="consumption-type-value">Более 25 тыс. т у.т.</span>
-                  <span class="consumption-type-label">Крупные организации</span>
+                  <!-- <span class="consumption-type-label">Крупные организации</span> -->
                   <p class="consumption-type-desc">Перед утверждающей организацией в маршрут автоматически добавляется Департамент по энергоэффективности — по строке «Суммарное потребление ТЭР» на год плана</p>
                 </div>
               </div>
@@ -2370,6 +2425,29 @@
                 {{ icons.back_icon() }}
                 <span>Предыдущий вопрос</span>
               </a>
+              <a href="#ecp-token" class="nav-btn next">
+                <span>Следующий вопрос</span>
+                {{ icons.next_icon() }}
+              </a>
+            </div>
+          </div>
+        </article>
+
+        {# ЧЕРНОВИК: статья пока пустая — заполнить. #}
+        <article class="answer-active-modern" id="ecp-token">
+          <div class="answer-header-modern">
+            <h1 class="answer-title-modern">Аппаратный ключ ЭЦП</h1>
+          </div>
+          <div class="answer-body-modern">
+            <div class="answer-text">
+              <p>Раздел находится в разработке.</p>
+            </div>
+
+            <div class="answer-navigation">
+              <a href="#ecp-check" class="nav-btn prev">
+                {{ icons.back_icon() }}
+                <span>Предыдущий вопрос</span>
+              </a>
               <a href="#change-email" class="nav-btn next">
                 <span>Следующий вопрос</span>
                 {{ icons.next_icon() }}
@@ -2443,7 +2521,7 @@
           </div>
 
           <div class="answer-navigation">
-            <a href="#ecp-check" class="nav-btn prev">
+            <a href="#ecp-token" class="nav-btn prev">
               {{ icons.back_icon() }}
               <span>Предыдущий вопрос</span>
             </a>
@@ -2620,6 +2698,140 @@
 
           <div class="answer-navigation">
             <a href="#change-password" class="nav-btn prev">
+              {{ icons.back_icon() }}
+              <span>Предыдущий вопрос</span>
+            </a>
+            <a href="#cookies" class="nav-btn next">
+              <span>Следующий вопрос</span>
+              {{ icons.next_icon() }}
+            </a>
+          </div>
+        </div>
+      </article>
+
+      {% set session_days = config.PERMANENT_SESSION_LIFETIME.days %}
+      <article class="answer-active-modern" id="cookies">
+        <div class="answer-header-modern">
+          <h1 class="answer-title-modern">Какие файлы cookie использует EnPlans?</h1>
+        </div>
+        <div class="answer-body-modern">
+          <div class="answer-text">
+            <p>
+              <strong>Cookie</strong> — это небольшие файлы, которые сайт сохраняет в браузере, чтобы узнавать вас при следующих запросах и помнить настройки.
+              EnPlans использует cookie только для работы самой системы. Аналитических, рекламных и сторонних cookie нет — данные о посещениях никому не передаются.
+            </p>
+          </div>
+
+          <h3>Необходимые cookie</h3>
+          <div class="answer-text">
+            <p>
+              Без них невозможно войти в систему и безопасно работать с планами. Они включены всегда, и согласие на них не требуется.
+            </p>
+          </div>
+          <div class="feature-card table-card">
+            <table class="example-table egr-table">
+              <thead>
+                <tr>
+                  <th>Cookie</th>
+                  <th>Зачем нужен</th>
+                  <th>Срок хранения</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>session_token</td>
+                  <td>Поддерживает вход в учетную запись</td>
+                  <td>до 7 дней</td>
+                </tr>
+                <tr>
+                  <td>{{ config.SESSION_COOKIE_NAME or 'session' }}</td>
+                  <td>Защищает формы от подделки запросов и передает служебные сообщения между страницами</td>
+                  <td>до {{ session_days }} дн.</td>
+                </tr>
+                <tr>
+                  <td>enplans-access</td>
+                  <td>Хранит ваш выбор в настройках cookie</td>
+                  <td>1 год</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Функциональные cookie</h3>
+          <div class="answer-text">
+            <p>
+              Запоминают настройки интерфейса, чтобы не задавать их заново. Сохраняются <strong>только с вашего согласия</strong>.
+            </p>
+          </div>
+          <div class="feature-card table-card">
+            <table class="example-table egr-table">
+              <thead>
+                <tr>
+                  <th>Cookie</th>
+                  <th>Зачем нужен</th>
+                  <th>Срок хранения</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>enplans-profile</td>
+                  <td>Запоминает, что приветственное окно уже показано</td>
+                  <td>1 год</td>
+                </tr>
+                <tr>
+                  <td>stat_indicators_enabled</td>
+                  <td>Запоминает, включена ли панель статистики показателей</td>
+                  <td>1 год</td>
+                </tr>
+                <tr>
+                  <td>stat_logs_visible</td>
+                  <td>Запоминает, показан ли журнал на панели статистики</td>
+                  <td>1 год</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="answer-text egr-note">
+            <p>
+              Если вы отказались от функциональных cookie, система работает полностью, но приветственное окно будет появляться снова,
+              а настройки панелей не сохранятся между посещениями.
+            </p>
+          </div>
+
+          <h3>Как изменить выбор</h3>
+          <div class="steps-container">
+            <div class="step-item">
+              <div class="step-number">1</div>
+              <div class="step-content">
+                <h4>Откройте настройки cookie</h4>
+                <p>
+                  В подвале любой страницы, в разделе <strong>«EnPlans»</strong>, нажмите <strong>«Настройки cookie»</strong>
+                  или <a href="#" role="button" class="faq-inline-link" data-cookie-action="settings">откройте их отсюда</a>.
+                </p>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">2</div>
+              <div class="step-content">
+                <h4>Включите или выключите функциональные cookie</h4>
+                <p>
+                  Нажмите <strong>«Сохранить выбор»</strong>. При отзыве согласия ранее сохраненные функциональные cookie сразу удаляются.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout callout--neutral">
+            <span class="icon-badge icon-badge--neutral">{{ info_icon() }}</span>
+            <div class="callout-body">
+              <p class="callout-title">Удаление через браузер</p>
+              <p>Cookie можно удалить и в настройках браузера. Если удалить необходимые cookie, потребуется войти в систему заново, а окно выбора cookie появится снова.</p>
+              <p>Подробнее об обработке данных — в <a href="{{ url_for('static', filename='docs/privacy-policy.docx') }}" class="faq-inline-link" target="_blank" rel="noopener">Политике конфиденциальности</a>.</p>
+            </div>
+          </div>
+
+          <div class="answer-navigation">
+            <a href="#org-egr" class="nav-btn prev">
               {{ icons.back_icon() }}
               <span>Предыдущий вопрос</span>
             </a>

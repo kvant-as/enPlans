@@ -37,8 +37,21 @@
                     </div>
                 </div>
                 <div class="teo-viewer-body">
-                    <div class="teo-viewer-loading" id="teoViewerLoading">
-                        <div class="loading-spinner"></div>
+                    <div class="teo-viewer-loading" id="teoViewerLoading" role="status" aria-label="Загрузка документа">
+                        <div class="doc-skeleton" aria-hidden="true">
+                            <span class="sk sk-title"></span>
+                            <span class="sk" style="width: 100%"></span>
+                            <span class="sk" style="width: 94%"></span>
+                            <span class="sk" style="width: 97%"></span>
+                            <span class="sk" style="width: 62%"></span>
+                            <span class="sk sk-gap" style="width: 100%"></span>
+                            <span class="sk" style="width: 91%"></span>
+                            <span class="sk" style="width: 96%"></span>
+                            <span class="sk" style="width: 48%"></span>
+                            <span class="sk sk-gap" style="width: 98%"></span>
+                            <span class="sk" style="width: 88%"></span>
+                            <span class="sk" style="width: 70%"></span>
+                        </div>
                     </div>
                     <iframe id="teoViewerFrame" class="teo-viewer-frame" style="display:none;"></iframe>
                     <div class="teo-viewer-docx-page" id="teoViewerDocx" style="display:none;"></div>

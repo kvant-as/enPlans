@@ -39,6 +39,10 @@ class PlanStatControl {
     }
 
     setCookie(name, value, days) {
+        // Настройки панели — функциональные cookie, только с согласия
+        // (cookie.js :: CookieConsent). Без него настройка живёт до
+        // перезагрузки страницы.
+        if (window.CookieConsent && !window.CookieConsent.allows('functional')) return;
         days = days || 365;
         const date = new Date();
         date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));

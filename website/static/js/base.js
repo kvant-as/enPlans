@@ -2828,7 +2828,12 @@ function initDropdownMenu(buttonId, menuId) {
         console.warn(`Dropdown menu not initialized: button with id "${buttonId}" or menu with id "${menuId}" not found`);
         return;
     }
-    
+    // Повторный вызов на той же кнопке (AJAX-навигация, page-nav.js) не
+    // должен навешивать второй обработчик — иначе клик откроет и тут же
+    // закроет меню.
+    if (button.dataset.dropdownBound) return;
+    button.dataset.dropdownBound = 'true';
+
     function closeMenu() {
         menu.classList.remove('show');
     }
@@ -2957,6 +2962,10 @@ document.addEventListener('DOMContentLoaded', function() {
 // на одной странице (панели ищутся среди соседей самого блока вкладок).
 function initProfileTabs() {
     document.querySelectorAll('.profile-tabs').forEach((tabsEl) => {
+        // Повторный вызов после AJAX-перехода (page-nav.js) — уже
+        // инициализированные группы вкладок пропускаем.
+        if (tabsEl.dataset.tabsBound) return;
+        tabsEl.dataset.tabsBound = 'true';
         const tabButtons = tabsEl.querySelectorAll('.profile-tab');
         const container = tabsEl.parentElement;
         if (!container) return;
@@ -3024,29 +3033,22 @@ document.addEventListener('click', function (e) {
     });
 });
 
-if (document.getElementById('dots-profile-org')) {
-    initDropdownMenu('dots-profile-org', 'menu-profile-org');
+// Меню «⋯» в профиле и на странице действий с планом. Вызывается сразу
+// (base.js подключён после контента) и повторно — после AJAX-перехода
+// (page-nav.js).
+function initPageDropdownMenus() {
+    [
+        ['dots-profile-org', 'menu-profile-org'],
+        ['dots-profile-user', 'menu-profile-user'],
+        ['dots-profile-password', 'menu-profile-password'],
+        ['dots-profile-session', 'menu-profile-session'],
+        ['dots-profile-verification', 'menu-profile-verification'],
+        ['menuDotsBtn', 'planActionsMenu'],
+    ].forEach(([buttonId, menuId]) => {
+        if (document.getElementById(buttonId)) initDropdownMenu(buttonId, menuId);
+    });
 }
-
-if (document.getElementById('dots-profile-user')) {
-    initDropdownMenu('dots-profile-user', 'menu-profile-user');
-}
-
-if (document.getElementById('dots-profile-password')) {
-    initDropdownMenu('dots-profile-password', 'menu-profile-password');
-}
-
-if (document.getElementById('dots-profile-session')) {
-    initDropdownMenu('dots-profile-session', 'menu-profile-session');
-}
-
-if (document.getElementById('dots-profile-verification')) {
-    initDropdownMenu('dots-profile-verification', 'menu-profile-verification');
-}
-
-if (document.getElementById('menuDotsBtn')) {
-    initDropdownMenu('menuDotsBtn', 'planActionsMenu');
-}
+initPageDropdownMenus();
 
 const triggerSideBar = document.getElementById("user-profile-panel-trigger");
 const sidebarUser = document.getElementById("user-profile-panel");
@@ -3199,7 +3201,7 @@ document.addEventListener('DOMContentLoaded', () => {
    using the toggle button's real viewport coordinates,
    so it escapes any scrolling/clipping ancestor.
    ============================================ */
-document.addEventListener('DOMContentLoaded', () => {
+const initFilterDropdownPositioning = (() => {
     function positionDropdownMenu(dropdown) {
         const toggle = dropdown.querySelector('.dropdown-toggle');
         const menu = dropdown.querySelector('.dropdown-menu-filter');
@@ -3229,26 +3231,36 @@ document.addEventListener('DOMContentLoaded', () => {
         menu.style.right = '';
     }
 
-    document.querySelectorAll('.custom-dropdown').forEach(dropdown => {
-        const observer = new MutationObserver(() => {
-            if (dropdown.classList.contains('active')) {
-                positionDropdownMenu(dropdown);
-            } else {
-                resetDropdownMenu(dropdown);
-            }
-        });
-        observer.observe(dropdown, { attributes: true, attributeFilter: ['class'] });
-    });
-
     window.addEventListener('resize', () => {
         document.querySelectorAll('.custom-dropdown.active').forEach(positionDropdownMenu);
     });
-});
+
+    // Вызывается на DOMContentLoaded и после AJAX-перехода (page-nav.js);
+    // уже обработанные дропдауны пропускаются.
+    return function initFilterDropdownPositioning() {
+        document.querySelectorAll('.custom-dropdown').forEach(dropdown => {
+            if (dropdown.dataset.positionBound) return;
+            dropdown.dataset.positionBound = 'true';
+            const observer = new MutationObserver(() => {
+                if (dropdown.classList.contains('active')) {
+                    positionDropdownMenu(dropdown);
+                } else {
+                    resetDropdownMenu(dropdown);
+                }
+            });
+            observer.observe(dropdown, { attributes: true, attributeFilter: ['class'] });
+        });
+    };
+})();
+document.addEventListener('DOMContentLoaded', initFilterDropdownPositioning);
 
 // Копирование ОКПО/УНП по клику на карточке организации
 // (см. macros/components.html :: organization_view_card).
-document.addEventListener('DOMContentLoaded', () => {
+// Вызывается на DOMContentLoaded и после AJAX-перехода (page-nav.js).
+function initOrgCodeCopy() {
     document.querySelectorAll('.org-code-copy').forEach((btn) => {
+        if (btn.dataset.copyBound) return;
+        btn.dataset.copyBound = 'true';
         btn.addEventListener('click', async () => {
             const value = btn.dataset.copyValue || '';
             if (!value) return;
@@ -3273,7 +3285,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }, 1600);
         });
     });
-});
+}
+document.addEventListener('DOMContentLoaded', initOrgCodeCopy);
 
 // Подтверждение/отмена этапа согласования плана администратором
 // (см. macros/components.html :: plan_agree_slider) — предупреждаем о
