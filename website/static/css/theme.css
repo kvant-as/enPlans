@@ -1489,3 +1489,11 @@ html[data-theme] .fixed-header {
     background: none;
   }
 }
+
+/* Новогодний режим — переключатель в меню */
+:root[data-theme="dark"] .nav-menu-item.newyear-toggle .newyear-switch {
+  background: #3a424d;
+}
+:root[data-theme="dark"] .nav-menu-item.newyear-toggle[aria-checked="true"] .newyear-switch {
+  background: linear-gradient(180deg, #2fbcd4 0%, #1596ad 100%);
+}

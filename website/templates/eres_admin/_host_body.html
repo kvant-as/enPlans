@@ -1,0 +1,7 @@
+{# Подключается в конец <body> шаблона eres-admin. Снег — общий со
+   страницами сайта (static/js/snow.js), выбор хранится в том же ключе
+   localStorage, поэтому включение/выключение синхронно. #}
+<style>
+  .ea-tool.ea-newyear[aria-checked="true"] { color: var(--ea-accent); }
+</style>
+<script src="{{ url_for('static', filename='js/snow.js') }}" defer></script>

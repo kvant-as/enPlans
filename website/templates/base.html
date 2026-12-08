@@ -204,7 +204,15 @@
                             {{ icons.icon_contacts() }}
                             <span>{{ _('Контакты') }}</span>
                         </button>
-                  
+                        <button type="button" class="nav-menu-item newyear-toggle" role="switch" aria-checked="false" data-newyear-toggle>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 2v20M4.93 6.5l14.14 11M4.93 17.5l14.14-11"/>
+                                <path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5M3.6 9.4l3.4.9-.9 3.4M20.4 14.6l-3.4-.9.9-3.4M3.6 14.6l3.4-.9-.9-3.4M20.4 9.4l-3.4.9.9 3.4"/>
+                            </svg>
+                            <span>{{ _('Новогодний режим') }}</span>
+                            <span class="newyear-switch" aria-hidden="true"></span>
+                        </button>
+
                         {% if current_user.is_authenticated %}
                             <hr>
                             <form id="logout_form" method="GET" action="{{ url_for('auth.logout') }}">
@@ -585,6 +593,7 @@
         <script src="{{ url_for('static', filename='js/cookie.js') }}"></script>
         <script src="{{ url_for('static', filename='js/header.js') }}"></script>
         <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/snow.js') }}"></script>
         {% if current_user and current_user.is_authenticated %}
         <script src="{{ url_for('static', filename='js/session-guard.js') }}"></script>
         {% endif %}
