@@ -208,20 +208,40 @@ class NewsLoader {
         return div.innerHTML;
     }
     
+    // Скелетон вместо крутилки — карточки повторяют getNewsCardHTML():
+    // картинка, дата, заголовок в 2 строки, 3 строки текста, подвал.
+    // Показывается и при смене сортировки/страницы, а не только в первый раз.
     showLoading() {
         const grid = document.getElementById(this.gridId);
-        if (grid && grid.children.length === 0) {
-            grid.innerHTML = `
-                <div class="loading_state">
-                    <div class="loading_spinner"></div>
-                    <p style="color: var(--text-subtitle);">Загрузка новостей...</p>
+        if (!grid) return;
+        const card = `
+            <div class="news_card news_card-skeleton" aria-hidden="true">
+                <div class="news_card_image"><span class="sk sk-news-image"></span></div>
+                <div class="news_card_content">
+                    <div class="news_card_meta"><span class="sk sk-news-date"></span></div>
+                    <div class="sk-news-lines">
+                        <span class="sk sk-news-title" style="width: 92%"></span>
+                        <span class="sk sk-news-title" style="width: 58%"></span>
+                    </div>
+                    <div class="sk-news-lines sk-news-excerpt">
+                        <span class="sk" style="width: 100%"></span>
+                        <span class="sk" style="width: 95%"></span>
+                        <span class="sk" style="width: 70%"></span>
+                    </div>
+                    <div class="news_card_footer">
+                        <span class="sk sk-news-stat"></span>
+                        <span class="sk sk-news-more"></span>
+                    </div>
                 </div>
-            `;
-        }
+            </div>`;
+        grid.setAttribute('aria-busy', 'true');
+        grid.innerHTML = `<span class="visually-hidden" role="status">Загрузка новостей…</span>` + card.repeat(6);
     }
     
     hideLoading() {
-        // Handled by renderNews
+        // Скелетон заменяют renderNews()/showError(); снимаем только aria-busy.
+        const grid = document.getElementById(this.gridId);
+        if (grid) grid.removeAttribute('aria-busy');
     }
     
     showError() {

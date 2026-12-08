@@ -184,10 +184,19 @@
             </div>
           </td>
         </tr>
-        <tbody class="rows" id="non-local-content">
-          <tr class="no-results-row">
-            <td colspan="20"></td>
+        {# Скелетон, пока plan.js (PlanEvents.loadEvents) грузит мероприятия
+           — обе группы заменяются целиком после ответа. #}
+        {% macro events_skeleton(rows) %}
+          {% for row in range(rows) %}
+          <tr class="table-skeleton-row" aria-hidden="true">
+            {% for col in range(20) %}
+            <td>{% if col == 1 %}<span class="sk sk-wide" style="width: {{ [86, 62, 74, 68][row % 4] }}%"></span>{% else %}<span class="sk"></span>{% endif %}</td>
+            {% endfor %}
           </tr>
+          {% endfor %}
+        {% endmacro %}
+        <tbody class="rows" id="non-local-content">
+          {{ events_skeleton(3) }}
         </tbody>
 
         <tr class="group-header" data-target="local-content" >
@@ -199,9 +208,7 @@
           </td>
         </tr>
         <tbody class="rows" id="local-content">
-          <tr class="no-results-row">
-            <td colspan="20" style="text-align: center; padding: 50px 0 !important; "><div class="loading-spinner"></div></td>
-          </tr>
+          {{ events_skeleton(3) }}
         </tbody>
 
         <!-- <tr class="group-header" data-target="other-content">
