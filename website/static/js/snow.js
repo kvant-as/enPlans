@@ -158,15 +158,15 @@
     else if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
   });
 
-  // Делегирование: переключатель живёт в шапке, но так он переживёт и
-  // перерисовку меню.
+  // Делегирование на фазе перехвата (capture): переключатель переживёт
+  // перерисовку меню, и его не заглушит stopPropagation в обработчиках меню.
   document.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('[data-newyear-toggle]');
     if (!btn) return;
     var on = !isOn();
     try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (err) {}
     apply(on);
-  });
+  }, true);
 
   function init() { apply(isOn()); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
