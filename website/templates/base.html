@@ -156,6 +156,7 @@
                                 'dept_head': _('Руководитель структурного подразделения'),
                                 'executor': _('Исполнитель'),
                             }.get(current_user.org_role) %}
+                            {% if not account_role_label and current_user.is_support %}{% set account_role_label = _('Техподдержка') %}{% endif %}
                             <button type="button" class="nav-menu-item account-info-item" onclick="window.location.href='/profile'">
                                 <div class="account-info-avatar">
                                     {{ current_user.first_name[:1] | upper if current_user.first_name else 'U' }}{{ current_user.last_name[:1] | upper if current_user.last_name else 'S' }}
@@ -165,6 +166,9 @@
                                     <span class="account-info-meta">{{ account_role_label or _('Мой профиль') }}</span>
                                     {% if current_user.organization %}
                                     <span class="account-info-org">{{ current_user.organization.full_name }}</span>
+                                    {% elif current_user.full_name %}
+                                    {# техподдержка в организации не состоит — показываем ФИО #}
+                                    <span class="account-info-org">{{ current_user.full_name }}</span>
                                     {% endif %}
                                 </div>
                             </button>
@@ -187,7 +191,7 @@
 
                         {% if current_user and current_user.is_admin == true %}
                             <button type="button" class="nav-menu-item" onclick="window.location.href='/admin'">
-                                {{ icons.icon_help() }}
+                                {{ icons.icon_settings() }}
                                 <span>{{ _('Админ-панель') }}</span>
                             </button>
                         
@@ -387,115 +391,7 @@
         </div>
     {% endif %}
 
-    {% if not chat_widget %}
-        <div class="chat-container" id="chatContainer">
-            <div class="chat-header">
-                <div class="chat-header-info">
-                    <span class="chat-subtitle">Виртуальный помощник</span>
-                    <span class="chat-subtitle-online">Онлайн консультант</span>
-                </div>
-                <div onclick="ChatModule.toggleChat()" class="close-btn">
-                    {{ icons.icon_close() }}
-                </div>
-           
-            </div>
-
-            <div class="chat-messages" id="chatMessages">
-                <div id="pageChatType" class="chat-page active">
-                    <div class="chat-date" id="chatDate"></div>
-                    <div class="welcome-message">
-                        <div class="message bot">
-                            <div class="avatar">👩‍💻</div>
-                            <div class="chat-message-content welcome-content">
-                                <div class="message-text">
-                                    Добрый день! <br>
-                                    Выберите, пожалуйста, отделение, соответствующее вашему вопросу:<br>
-                                    • <strong>Нет организации</strong> — в программе нет вашей организации<br>
-                                    • <strong>Заполнение плана</strong> — у вас возникли вопросы по заполнению плана<br>
-                                    • <strong>Изменить данные организации</strong> — наименование, ОКПО, УНП или регион<br>
-                                    • <strong>Другое</strong> — все остальные вопросы
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="chat-type-selection">
-                        {# Временно недоступны: доступно только «Другое» (см. DISABLED_CHAT_TYPES в chat.js) #}
-                        <div class="chat-option is-disabled" aria-disabled="true" title="Временно недоступно" onclick="ChatModule.selectChatType('no-org')">
-                            <div class="chat-option-info">
-                                <div class="chat-option-title">Нет организации</div>
-                            </div>
-                        </div>
-                        <div class="chat-option is-disabled" aria-disabled="true" title="Временно недоступно" onclick="ChatModule.selectChatType('compl-plan')">
-                            <div class="chat-option-info">
-                                <div class="chat-option-title">Заполнение плана</div>
-                            </div>
-                        </div>
-                        <div class="chat-option is-disabled" aria-disabled="true" title="Временно недоступно" onclick="ChatModule.selectChatType('org-edit')">
-                            <div class="chat-option-info">
-                                <div class="chat-option-title">Изменить данные организации</div>
-                            </div>
-                        </div>
-                        <div class="chat-option" onclick="ChatModule.selectChatType('dif')">
-                            <div class="chat-option-info">
-                                <div class="chat-option-title">Другое</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div id="pageActiveChat" class="chat-page">
-                    <div class="welcome-message">
-                        <div class="message bot">
-                            <div class="avatar">👩‍💻</div>
-                            <div class="chat-message-content welcome-content">
-                                <div class="message-text"></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div id="messagesList"></div>
-                </div>
-            </div>
-            <div class="chat-upper-footer" id="delchatarrea">
-            </div>
-            <div class="chat-footer" id="chatInputArea">
-                <div class="chat-input">
-                    <textarea 
-                    id="messageInput" 
-                    placeholder="Введите сообщение..." 
-                    rows="1"
-                    maxlength="400"
-                    onkeydown="ChatModule.handleKeyDown(event)"
-                    ></textarea>
-                    <div class="button-group">
-                    <button class="chat-btn" onclick="ChatModule.sendMessage()">
-                        {{ icons.icon_chatbtn() }}
-                        <span class="btn-text">Отправить</span>
-                    </button>
-                   {# <button class="chat-btn attach-btn" onclick="ChatModule.attachFile()">
-                        <svg viewBox="0 0 24 24">
-                        <path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/>
-                        </svg>
-                    </button>
-                    <button class="chat-btn emoji-btn" onclick="ChatModule.openEmoji()">
-                        <svg viewBox="0 0 24 24">
-                        <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/>
-                        </svg>
-                    </button>
-                    #}
-                    </div>
-                </div>
-            </div>
-        </div>
-        {% if current_user.is_authenticated %}
-        {# Плавающая кнопка чата поддержки: открывает помощника и прячется,
-           пока он открыт (ChatModule.toggleChat показывает её снова). #}
-        <button type="button" class="chat-toggle" onclick="ChatModule.toggleChat()"
-                aria-label="Открыть чат поддержки" title="Чат поддержки">
-            {{ icons.icon_support() }}
-            <span class="chat-toggle-dot" aria-hidden="true"></span>
-        </button>
-        {% endif %}
-    {% endif %}
+    {% if not chat_widget %}{{ cm_assistant() }}{% endif %}
 
     <div id="system-welcom-modal-profile" class="modal" style="display: none;">
         <div class="info-modal-content">
@@ -684,7 +580,7 @@
                             <p id="cookie-functional-desc">Запоминают настройки интерфейса, чтобы не задавать их заново. Если отключить, сайт будет работать, но, например, приветственное окно будет появляться снова.</p>
                         </div>
                         <label class="cookie-switch">
-                            <input type="checkbox" role="switch" id="cookie-functional" data-cookie-category="functional"
+                            <input type="checkbox" role="switch" id="cookie-functional" data-cookie-category="functional" checked
                                    aria-labelledby="cookie-functional-label" aria-describedby="cookie-functional-desc">
                             <span class="cookie-switch-track" aria-hidden="true"></span>
                         </label>
@@ -695,7 +591,7 @@
                             <table class="cookie-table">
                                 <thead><tr><th scope="col">Название</th><th scope="col">Назначение</th><th scope="col">Срок хранения</th></tr></thead>
                                 <tbody>
-                                    <tr><td><code>enplans-profile</code></td><td>Приветственное окно уже показано</td><td>1 год</td></tr>
+                                    <tr><td><code>enplans-info-modal</code></td><td>Приветственное окно уже показано</td><td>1 год</td></tr>
                                     <tr><td><code>stat_indicators_enabled</code></td><td>Показ индикаторов контроля плана</td><td>1 год</td></tr>
                                     <tr><td><code>stat_logs_visible</code></td><td>Показ журнала проверки плана</td><td>1 год</td></tr>
                                 </tbody>

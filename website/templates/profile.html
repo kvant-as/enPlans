@@ -14,7 +14,7 @@
           <a class="employee-name">{{ current_user.first_name}} {{ current_user.last_name}}</a>
         </div>
         <a class="employee-company" title="{% if current_user.organization %} {{ current_user.organization.full_name}} {% endif%}">
-          {% if current_user.organization %} {{ current_user.organization.full_name}} {% endif%}
+          {% if current_user.organization %} {{ current_user.organization.full_name}} {% elif current_user.is_support %}{{ _('Техподдержка') }}{% endif%}
         </a>
       </div>
     </div>
@@ -25,10 +25,13 @@
         {{ icons.icon_profile() }}
         <span>{{ _('Данные пользователя') }}</span>
       </button>
+      {# у техподдержки организации нет — вкладку не показываем #}
+      {% if current_user.organization %}
       <button type="button" class="profile-tab" data-tab="org" role="tab" aria-selected="false">
         {{ icons.icon_org() }}
         <span>{{ _('Организация') }}</span>
       </button>
+      {% endif %}
       {% if cabinet_data %}
       <button type="button" class="profile-tab" data-tab="cabinet" role="tab" aria-selected="false">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -85,7 +88,7 @@
           {{ icons.icon_profile() }}
           <input
             type="text"
-            value="{{current_user.last_name}} {{current_user.first_name}} {{current_user.patronymic_name}}"
+            value="{{ current_user.full_name }}"
             placeholder="{{ _('Фамилия пользователя') }}"
             class="app-input"
           />
@@ -100,7 +103,7 @@
           </div>
         </div>
         <div class="app-group">
-          <label>{{ _('Email') if current_user.email else _('Почта организации') }}</label>
+          <label>{{ _('Email') if (current_user.email or not current_user.organization) else _('Почта организации') }}</label>
           <div class="input-with-icon">
             {{ icons.icon_email() }}
             <input type="text" value="{{ current_user.contact_email or '' }}" placeholder="—" class="app-input" />
@@ -129,14 +132,16 @@
           />
         </div>
       </div>
-      {% if current_user.is_admin or current_user.org_role %}
+      {# техподдержка без организации: роль — «Техподдержка» #}
+      {% set support_only = current_user.is_support and not current_user.is_admin and not current_user.org_role %}
+      {% if current_user.is_admin or current_user.org_role or support_only %}
       <div class="app-group">
         <label>{{ _('Роль') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_settings() if current_user.is_admin else icons.icon_org() }}
+          {{ icons.icon_settings() if (current_user.is_admin or support_only) else icons.icon_org() }}
           <input
             type="text"
-            value="{% if current_user.is_admin %}{{ _('Администратор') }}{% else %}{{ {'executor': _('Исполнитель'), 'dept_head': _('Руководитель структурного подразделения'), 'org_head': _('Руководитель организации'), 'org_head_deputy': _('Заместитель руководителя организации')}.get(current_user.org_role, current_user.org_role) }}{% endif %}"
+            value="{% if current_user.is_admin %}{{ _('Администратор') }}{% elif support_only %}{{ _('Техподдержка') }}{% else %}{{ {'executor': _('Исполнитель'), 'dept_head': _('Руководитель структурного подразделения'), 'org_head': _('Руководитель организации'), 'org_head_deputy': _('Заместитель руководителя организации')}.get(current_user.org_role, current_user.org_role) }}{% endif %}"
             class="app-input"
           />
         </div>
@@ -163,25 +168,26 @@
               </div>
             </div>
           </div>
-          {% if current_user.is_admin or current_user.org_role %}
+          <!-- {% if current_user.is_admin or current_user.org_role or support_only %}
           <div class="date-item">
             <div class="date-icon">
-              {{ icons.icon_settings() if current_user.is_admin else icons.icon_org() }}
+              {{ icons.icon_settings() if (current_user.is_admin or support_only) else icons.icon_org() }}
             </div>
             <div class="date-content">
               <div class="date-info">
-                <span class="date-label">{{ _('Профиль организации') if current_user.is_admin else _('Роль в организации') }}</span>
+                <span class="date-label">{{ _('Профиль организации') if current_user.is_admin else (_('Роль') if support_only else _('Роль в организации')) }}</span>
                 <span class="date-day">
-                  {% if current_user.is_admin %}{{ _('Администратор') }}{% else %}{{ {'executor': _('Исполнитель'), 'dept_head': _('Руководитель структурного подразделения'), 'org_head': _('Руководитель организации'), 'org_head_deputy': _('Заместитель руководителя организации')}.get(current_user.org_role, current_user.org_role) }}{% endif %}
+                  {% if current_user.is_admin %}{{ _('Администратор') }}{% elif support_only %}{{ _('Техподдержка') }}{% else %}{{ {'executor': _('Исполнитель'), 'dept_head': _('Руководитель структурного подразделения'), 'org_head': _('Руководитель организации'), 'org_head_deputy': _('Заместитель руководителя организации')}.get(current_user.org_role, current_user.org_role) }}{% endif %}
                 </span>
               </div>
             </div>
           </div>
-          {% endif %}
+          {% endif %} -->
         </div>
       </div>
     </div>
 
+    {% if current_user.organization %}
     <div class="profile-tab-panel" data-tab-panel="org">
       <div class="header-content">
         <div class="header-content-left">
@@ -461,6 +467,7 @@
         </div>
       </div>
     </div>
+    {% endif %}
 
     {% if cabinet_data %}
     {% include 'profile_cabinet.html' %}

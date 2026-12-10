@@ -1089,12 +1089,11 @@ body {
   align-items: center;
   margin-bottom: var(--space-20);
 }
-/* Карточка профиля: инициалы — в цвет .main-btn-primary. */
+
 .short-acc-info .circle-fi {
   width: 72px;
   height: 72px;
   flex-basis: 72px;
-  /* Белая заливка + обводка градиентом .main-btn-primary. */
   border: 2px solid transparent;
   background:
     linear-gradient(#ffffff, #ffffff) padding-box,
@@ -1103,7 +1102,7 @@ body {
   font-size: 19px;
   font-weight: 500;
   letter-spacing: 0.02em;
-  box-shadow: 0 6px 16px -4px rgba(0, 121, 143, 0.45);
+  /* box-shadow: 0 6px 16px -4px rgba(0, 121, 143, 0.45); */
 }
 .short-acc-info .employee-card {
   flex: 1 1 auto;
@@ -1128,9 +1127,9 @@ body {
   background: rgba(255, 255, 255, 0.85);
   color: #00798f;
   font-size: 13px;
-  box-shadow:
+  /* box-shadow:
     0 1px 2px rgba(0, 121, 143, 0.12),
-    0 3px 8px -3px rgba(0, 121, 143, 0.3);
+    0 3px 8px -3px rgba(0, 121, 143, 0.3); */
 }
 @media (max-width: 768px) {
   .short-acc-info {
@@ -5357,16 +5356,6 @@ input[type="checkbox"]:focus {
 .cabinet-toolbar .custom-dropdown.active .dropdown-arrow {
   transform: rotate(180deg);
 }
-.filters-area .dropdown-menu-filter,
-.cabinet-toolbar .dropdown-menu-filter {
-  transform: none;
-  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
-}
-.filters-area .custom-dropdown.active .dropdown-menu-filter,
-.cabinet-toolbar .custom-dropdown.active .dropdown-menu-filter {
-  transform: none;
-  transition: opacity 0.15s ease, visibility 0s;
-}
 /* Поиск организации: «по чему искать» + поле. */
 .org-search {
   display: flex;
@@ -5499,8 +5488,10 @@ input[type="checkbox"]:focus {
   margin-top: 0;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(-8px) scale(0.98);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  /* Только проявление: base.js ставит открытому меню position: fixed и
+     top/left — с transition: all меню «прилетало» из угла. */
+  transform: none;
+  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
   z-index: 9999;
   max-height: 280px;
   overflow-y: auto;
@@ -5510,7 +5501,7 @@ input[type="checkbox"]:focus {
 .custom-dropdown.active .dropdown-menu-filter {
   opacity: 1;
   visibility: visible;
-  transform: translateY(0);
+  transition: opacity 0.15s ease, visibility 0s;
 }
 .custom-dropdown.active .dropdown-arrow {
   transform: rotate(180deg);
@@ -5518,11 +5509,17 @@ input[type="checkbox"]:focus {
 .header-label-toggle.active .dropdown-arrow {
   transform: rotate(180deg);
 }
+/* Меню подписи столбца: как в .filters-area — только проявление, без сдвига.
+   transition: all анимировал бы top/left, и меню «прилетало» из угла. */
 .dropdown-menu-filter.header-label-menu {
   position: fixed;
-  opacity: 1;
+  opacity: 0;
   visibility: visible;
   transform: none;
+  transition: opacity 0.15s ease;
+}
+.dropdown-menu-filter.header-label-menu.is-open {
+  opacity: 1;
 }
 .dropdown-item {
   padding: var(--space-8) var(--space-16);
@@ -9035,14 +9032,46 @@ input[type="checkbox"]:focus {
   margin-left: var(--space-8);
   color: var(--border-color);
 }
+/* Скелетон загрузки: те же отступы и разделители, что у .org-picker-row. */
 .org-picker-loading-row {
+  display: block;
+}
+.org-picker-sk-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: var(--space-16) var(--space-16);
-  font-size: 12.5px;
-  color: var(--text-subtitle2);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--border-color-th, var(--border-color));
 }
+.org-picker-loading-row .org-picker-sk-row:last-child {
+  border-bottom: none;
+}
+.sk.org-picker-sk-check {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.org-picker-list--radio .sk.org-picker-sk-check {
+  border-radius: 50%;
+}
+.org-picker-sk-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.sk.org-picker-sk-name {
+  width: 62%;
+  height: 13px;
+}
+.sk.org-picker-sk-meta {
+  width: 38%;
+  height: 10px;
+}
+.org-picker-sk-row:nth-child(3n+2) .sk.org-picker-sk-name { width: 48%; }
+.org-picker-sk-row:nth-child(3n) .sk.org-picker-sk-name { width: 74%; }
 .org-picker-empty-row {
   display: flex;
   flex-direction: column;
@@ -11499,7 +11528,7 @@ button.contact-method {
   padding: var(--space-40);
 }
 .news-card-large-content h2 {
-  font-size: 28px;
+  font-size: 19px;
   font-weight: 700;
   color: var(--text-title);
   margin-bottom: var(--space-16);
@@ -11524,6 +11553,7 @@ button.contact-method {
   gap: var(--space-8);
   padding: var(--space-6) var(--space-12);
   background: var(--green-light-back);
+  border: 1px solid var(--green-main);
   border-radius: 100px;
   color: var(--green-main);
   font-size: 12px;
@@ -11717,7 +11747,7 @@ button.contact-method {
     padding: var(--space-24);
   }
   .news-card-large-content h2 {
-    font-size: 22px;
+    font-size: 17px;
   }
   .news-meta {
     flex-direction: column;

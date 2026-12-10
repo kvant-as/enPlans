@@ -2942,13 +2942,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initSections();
 });
 
-document.write('<script src="/static/js/chat.js"></script>');
-document.addEventListener('DOMContentLoaded', function() {
-    if (window.ChatModule) {
-        const userId = document.body.dataset.userId || 1;
-        ChatModule.init(userId);
-    }
-});
 
 // document.addEventListener('DOMContentLoaded', function() {
 //     if (typeof window.initCookieBanner === 'function') {

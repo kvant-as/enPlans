@@ -65,8 +65,8 @@
             {{ picker_tools('coordinator') }}
             <div class="org-picker">
               <div class="org-picker-list" id="coordinator-tbody">
-                <div class="org-picker-loading-row">
-                  <span class="loading-spinner"></span> {{ _('Загрузка...') }}
+                <div class="org-picker-loading-row" role="status" aria-label="{{ _('Загрузка...') }}">
+                  {% for _i in range(5) %}<div class="org-picker-sk-row"><span class="sk org-picker-sk-check"></span><span class="org-picker-sk-info"><span class="sk org-picker-sk-name"></span><span class="sk org-picker-sk-meta"></span></span></div>{% endfor %}
                 </div>
               </div>
             </div>
@@ -77,8 +77,8 @@
             {{ picker_tools('approver') }}
             <div class="org-picker">
               <div class="org-picker-list org-picker-list--radio" id="approver-tbody">
-                <div class="org-picker-loading-row">
-                  <span class="loading-spinner"></span> {{ _('Загрузка...') }}
+                <div class="org-picker-loading-row" role="status" aria-label="{{ _('Загрузка...') }}">
+                  {% for _i in range(5) %}<div class="org-picker-sk-row"><span class="sk org-picker-sk-check"></span><span class="org-picker-sk-info"><span class="sk org-picker-sk-name"></span><span class="sk org-picker-sk-meta"></span></span></div>{% endfor %}
                 </div>
               </div>
             </div>

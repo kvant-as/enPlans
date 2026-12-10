@@ -270,9 +270,7 @@ html[data-theme] .fixed-header {
 :root[data-theme="dark"] .modal-table-main {
   border-color: rgba(255, 255, 255, 0.08);
 }
-:root[data-theme="dark"] .chat-container,
 :root[data-theme="dark"] .chat-footer,
-:root[data-theme="dark"] .typing-indicator,
 :root[data-theme="dark"] footer {
   background: #181c22;
 }
@@ -312,10 +310,6 @@ html[data-theme] .fixed-header {
 }
 :root[data-theme="dark"] .nav-icon-wrapper {
   color: #fcfdfd;
-}
-:root[data-theme="dark"] .chat-message-content {
-  background: linear-gradient(135deg, #16283a, #1a3350);
-  color: #eef1f5;
 }
 :root[data-theme="dark"] .fixed-header.scrolled {
   background: rgba(27, 32, 39, 0.85);
@@ -1100,56 +1094,20 @@ html[data-theme] .fixed-header {
 :root[data-theme="dark"] .message-time {
   color: #9aa3af;
 }
-:root[data-theme="dark"] .message-text strong {
-  color: #7ee7b6;
-}
-:root[data-theme="dark"] .chat-messages {
-  background: #1b2027;
-}
-:root[data-theme="dark"] .message.bot .message-text {
-  color: #eef1f5;
-}
-:root[data-theme="dark"] .message.bot .message-text em {
-  color: #9aa3af;
-}
-:root[data-theme="dark"] .message.bot .message-text code {
-  background: #1a1e24;
-  color: #e477ad;
-}
-:root[data-theme="dark"] .message.bot .message-text blockquote {
-  color: #eef1f5;
-  background: #1b2027;
-}
-:root[data-theme="dark"] .message.bot .message-text a {
-  color: #6cabef;
-}
-:root[data-theme="dark"] .message.bot .message-text td {
-  border: 1px solid #2b313b;
-}
-:root[data-theme="dark"] .message.bot .message-text tr:nth-child(even) {
-  background: #1b2027;
-}
-:root[data-theme="dark"] .message.bot .message-text tr:hover {
-  background: #1a1e24;
-}
-:root[data-theme="dark"] .message.bot .message-text h4 {
-  color: #eef1f5;
-}
-:root[data-theme="dark"] .message.bot .message-text .highlight {
-  background: #3b3111;
-  color: #f4d271;
-}
-:root[data-theme="dark"] .message.bot .message-time {
-  color: #9aa3af;
-}
 :root[data-theme="dark"] .chat-footer {
   border-top: 1px solid #2b313b;
 }
-:root[data-theme="dark"] .sending-indicator {
-  border: 2px solid rgba(43, 49, 59, 0.3);
-}
-:root[data-theme="dark"] .temp-message .chat-message-content {
-  background: #11293b;
+:root[data-theme="dark"] {
+  /* виртуальный помощник (common_models.assistant) */
+  --cma-surface: #181c22;
+  --cma-surface-alt: #1b2027;
+  --cma-text: #eef1f5;
+  --cma-muted: #9aa3af;
+  --cma-border: #2b313b;
+  --cma-bubble-user: #16283a;
+  --cma-bubble-bot: #222831;
+  --cma-emphasis: #7fdcec;
+  --cma-link: #7fdcec;
 }
 :root[data-theme="dark"] .category-header-modern {
   background: #1b2027 !important;

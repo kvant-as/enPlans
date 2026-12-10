@@ -73,9 +73,10 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       {#  Та же видимость, что у вкладки «Подписи» в plan_navigation_header:
           только если у этой версии плана есть хотя бы один PlanApprovalPath. #}
       {% if plan.approval_paths %}
-      {% set is_reviewer = current_user.has_auditor_access or current_user.has_approver_access %}
+      {#  Для всех ролей — страница «Подписи», как и вкладка в навигации.
+          Раньше согласующие/утверждающие уходили на «Действия с планом». #}
       <a
-        href="{% if is_reviewer %}/plans/plan/actions/{{ plan.token }}{% else %}/plans/plan/signatures/{{ plan.token }}{% endif %}#tickets_link"
+        href="/plans/plan/signatures/{{ plan.token }}"
         class="element"
         id=""
       >
@@ -1944,6 +1945,7 @@ selected_status='all', selected_year='all') %}
     {% if organization.is_coordinator or organization.is_region_management %}{% set _ignore = org_roles.append(_('Согласовывающая организация')) %}{% endif %}
     {% if organization.is_approver %}{% set _ignore = org_roles.append(_('Утверждающая организация')) %}{% endif %}
     {% if current_user and current_user.is_reader %}{% set _ignore = org_roles.append(_('Читатель')) %}{% endif %}
+    {% if current_user and current_user.is_support %}{% set _ignore = org_roles.append(_('Техподдержка')) %}{% endif %}
     {% for role_label in org_roles %}
     <div class="org-code-chip org-role-chip">
       {{ icons.icon_org() }}

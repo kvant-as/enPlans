@@ -575,28 +575,26 @@
   }
 }
 
+@media (max-width: 768px) {
+  /* Развёрнутый помощник на планшете — во весь экран поверх шапки. */
+  .cma.is-expanded { z-index: 1200; }
+
+  body:has(.cma.is-open.is-expanded) .fixed-header,
+  body:has(.cma.is-open.is-expanded) .header-cont {
+    visibility: hidden;
+  }
+}
+
 @media (max-width: 480px) {
-  .chat-container {
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 100%;
+  /* Виртуальный помощник (common_models.assistant) на телефоне — во весь
+     экран поверх шапки. */
+  .cma {
     height: 100dvh;
-    border: 0;
-    z-index: 1200 !important;
+    z-index: 1200;
   }
 
-  .chat-option {
-    min-height: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .chat-container.active ~ .header-cont,
-  body:has(.chat-container.active) .fixed-header,
-  body:has(.chat-container.active) .header-cont {
+  body:has(.cma.is-open) .fixed-header,
+  body:has(.cma.is-open) .header-cont {
     visibility: hidden;
   }
 

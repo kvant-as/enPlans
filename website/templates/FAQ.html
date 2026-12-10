@@ -134,6 +134,17 @@
 
           <div class="category-modern">
             <div class="category-header-modern">
+              <h3>Поддержка</h3>
+            </div>
+            <div class="questions-list-modern">
+              <a href="#support-chat" class="question-link-modern">
+                Чат поддержки
+              </a>
+            </div>
+          </div>
+
+          <div class="category-modern">
+            <div class="category-header-modern">
               <h3>Конфиденциальность</h3>
             </div>
             <div class="questions-list-modern">
@@ -2701,6 +2712,110 @@
               {{ icons.back_icon() }}
               <span>Предыдущий вопрос</span>
             </a>
+            <a href="#support-chat" class="nav-btn next">
+              <span>Следующий вопрос</span>
+              {{ icons.next_icon() }}
+            </a>
+          </div>
+        </div>
+      </article>
+
+      <article class="answer-active-modern" id="support-chat">
+        <div class="answer-header-modern">
+          <h1 class="answer-title-modern">Как задать вопрос в чате поддержки?</h1>
+        </div>
+        <div class="answer-body-modern">
+          <div class="answer-text">
+            <p>
+              Если что-то не получается в системе, напишите в <strong>чат поддержки</strong> — специалист ответит прямо в чате.
+              Чат доступен после входа в систему: кнопка с гарнитурой
+              <span class="inline-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13.5V12a8 8 0 0 1 16 0v1.5"/><rect x="2.5" y="13" width="4.5" height="6" rx="1.6"/><rect x="17" y="13" width="4.5" height="6" rx="1.6"/><path d="M19.25 19v.4a2.6 2.6 0 0 1-2.6 2.6H13.5"/></svg></span>
+              в правом нижнем углу любой страницы.
+              {% if current_user.is_authenticated %}
+              <a href="#" class="faq-inline-link" onclick="ChatModule.open(); return false;">Открыть чат</a>.
+              {% endif %}
+            </p>
+          </div>
+
+          <div class="steps-container">
+            <div class="step-item">
+              <div class="step-number">1</div>
+              <div class="step-content">
+                <h4>Выберите тему обращения</h4>
+                <ul class="detail-list">
+                  <li><strong>«Заполнение плана»</strong> — вопросы по частям плана и порядку их заполнения;</li>
+                  <li><strong>«Редактировать данные организации»</strong> — наименование, адрес, регион, статус организации;</li>
+                  <li><strong>«Другое»</strong> — все остальные вопросы.</li>
+                </ul>
+                <p>
+                  Для первых двух тем чат сразу покажет короткую инструкцию и ссылку на подробный раздел FAQ — часто этого достаточно, чтобы решить вопрос без ожидания ответа.
+                </p>
+              </div>
+            </div>
+
+            <div class="step-item">
+              <div class="step-number">2</div>
+              <div class="step-content">
+                <h4>Опишите вопрос</h4>
+                <p>
+                  Напишите сообщение и нажмите <strong>Enter</strong> или кнопку отправки. Чтобы перенести строку, нажмите <strong>Shift + Enter</strong>.
+                  Укажите, что именно вы делали и что видите на экране, — так ответ придет быстрее.
+                </p>
+              </div>
+            </div>
+
+            <div class="step-item">
+              <div class="step-number">3</div>
+              <div class="step-content">
+                <h4>Получите ответ</h4>
+                <p>
+                  Ответ появится в окне чата. Если окно свернуто, сообщение всплывет над кнопкой чата — нажмите на него, чтобы открыть переписку.
+                  Об ответе также придет уведомление в колокольчике <span class="inline-icon">{{ icons.icon_notif() }}</span> в шапке сайта.
+                  Закрывать страницу или ждать в чате не обязательно.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <h3>Несколько обращений</h3>
+          <div class="answer-text">
+            <ul class="detail-list">
+              <li>Одновременно можно вести <strong>до 5 чатов</strong> — например, отдельный по каждому вопросу. Все они собраны в списке <strong>«Ваши обращения»</strong>; цифра рядом с чатом — число непрочитанных ответов.</li>
+              <li>Новый чат создается кнопкой <strong>«Новый чат»</strong> под списком, вернуться к списку — стрелкой в заголовке окна.</li>
+              <li>Ненужный чат удаляется значком корзины в списке или в заголовке открытого чата. Переписка удаляется без возможности восстановления.</li>
+              <li>Если открыто уже 5 чатов, удалите ненужный, чтобы создать новый.</li>
+            </ul>
+          </div>
+
+          <h3>Ограничения</h3>
+          <div class="answer-text">
+            <ul class="detail-list">
+              <li>Одно сообщение — до <strong>400 символов</strong>.</li>
+              <li>В одном чате можно отправить до <strong>15 сообщений</strong>. Если вопрос не решен, создайте новый чат.</li>
+            </ul>
+          </div>
+
+          <h3>Удобство работы</h3>
+          <div class="answer-text">
+            <p>
+              Кнопка <strong>«Развернуть»</strong> в заголовке окна увеличивает чат: на компьютере окно становится больше, на планшете — на весь экран.
+              На телефоне чат всегда открывается на весь экран. Свернуть окно можно крестиком или клавишей <strong>Esc</strong>.
+            </p>
+          </div>
+
+          <div class="callout callout--neutral">
+            <span class="icon-badge icon-badge--neutral">{{ info_icon() }}</span>
+            <div class="callout-body">
+              <p class="callout-title">Не отправляйте в чат пароли</p>
+              <p>Специалисту поддержки не нужны ваш пароль, файлы ключей и пароль от ЭЦП — никогда не пишите их в чат.</p>
+            </div>
+          </div>
+
+          <div class="answer-navigation">
+            <a href="#org-egr" class="nav-btn prev">
+              {{ icons.back_icon() }}
+              <span>Предыдущий вопрос</span>
+            </a>
             <a href="#cookies" class="nav-btn next">
               <span>Следующий вопрос</span>
               {{ icons.next_icon() }}
@@ -2774,7 +2889,7 @@
               </thead>
               <tbody>
                 <tr>
-                  <td>enplans-profile</td>
+                  <td>enplans-info-modal</td>
                   <td>Запоминает, что приветственное окно уже показано</td>
                   <td>1 год</td>
                 </tr>
@@ -2831,7 +2946,7 @@
           </div>
 
           <div class="answer-navigation">
-            <a href="#org-egr" class="nav-btn prev">
+            <a href="#support-chat" class="nav-btn prev">
               {{ icons.back_icon() }}
               <span>Предыдущий вопрос</span>
             </a>

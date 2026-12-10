@@ -24,27 +24,17 @@ def admin_unread_count():
     виджета на телефоне (Scriptable). Доступ по токену ADMIN_WIDGET_TOKEN
     (заголовок Authorization: Bearer ...), без сессии; наружу отдаются только
     числа. Сообщение пользователя становится прочитанным, когда
-    администратор открывает переписку (routes/admin_support.py)."""
-    from common_models import Chat, ChatMessage, widget_token_status
-    from .chat_bp import SUPPORT_CHAT_TYPE
+    администратор открывает переписку (common_models.assistant)."""
+    from common_models import widget_token_status
+    from common_models.assistant import unread_support_counts
     status = widget_token_status()
     if status is None:
         return jsonify({'error': 'not found'}), 404
     if not status:
         return jsonify({'error': 'unauthorized'}), 401
 
-    unread = (
-        db.session.query(ChatMessage.id, ChatMessage.chat_id)
-        .join(Chat, Chat.id == ChatMessage.chat_id)
-        .filter(Chat.chat_type == SUPPORT_CHAT_TYPE, ChatMessage.is_user == True,
-                ChatMessage.is_read == False)
-        .all()
-    )
-    response = jsonify({
-        'app': 'enplans',
-        'unread': len(unread),
-        'threads': len({chat_id for _, chat_id in unread}),
-    })
+    unread, threads = unread_support_counts()
+    response = jsonify({'app': 'enplans', 'unread': unread, 'threads': threads})
     response.headers['Cache-Control'] = 'no-store'
     return response
 

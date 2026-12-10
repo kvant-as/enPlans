@@ -377,36 +377,45 @@ def fill_users(db):
     logger.info(f'Добавлено {len(users_data)} пользователей')
 
 
-def fill_units(db):
-    from ..models import Unit
-    
-    if Unit.query.count() > 0:
-        logger.info('Единицы измерения уже заполнены')
-        return
-    
-    unit_data = [
-        (1, 'т у.т.'),
-        (2, 'тонн'),
-        (3, 'тыс. куб. м'),
-        (4, 'т усл. влажн.'),
-        (5, 'плотн. куб. м'),
-        (6, 'тыс. кВт · ч'),
-        (7, 'Гкал'),
-        (8, 'шт.'),
-        (9, 'ед.'),
-        (10, 'киловатт'),
-        (11, 'Гкал/ч'),
-        (12, 'пог.м'),
-        (13, 'кв. м'),
-        (14, 'м2'),
-        (15, 'Мвт'),
-        (16, '%')
-    ]
-    for id, name in unit_data:
-        unit = Unit(id=id, name=name)
+# Единицы измерения — общий справочник DirUnit (таблица units слита в него,
+# миграция d1e2f3a4b5c6). Начальные данные ниже по-прежнему ссылаются на
+# прежние id из units — LEGACY_UNIT_NAMES переводит их в название DirUnit.
+LEGACY_UNIT_NAMES = {
+    1: 'т. у. т.', 2: 'т', 3: 'тыс. м3', 4: 'т усл. влажн.', 5: 'плотн. куб. м',
+    6: 'тыс. кВт. ч', 7: 'Гкал', 8: 'шт', 9: 'ед.', 10: 'киловатт',
+    11: 'Гкал/час', 12: 'п.м', 13: 'м2', 14: 'м2', 15: 'Мвт', 16: '%',
+}
+# Прежнее написание (units, классификатор направлений) → название в DirUnit.
+UNIT_ALIASES = {
+    'т у.т.': 'т. у. т.', 'тонн': 'т', 'тыс. куб. м': 'тыс. м3',
+    'тыс. кВт · ч': 'тыс. кВт. ч', 'шт.': 'шт', 'Гкал/ч': 'Гкал/час',
+    'пог.м': 'п.м', 'кв. м': 'м2',
+}
+
+
+def get_dir_unit(name):
+    """Единица DirUnit по названию (с учётом UNIT_ALIASES); нет — создаётся."""
+    from website import db
+    from ..models import DirUnit
+    name = UNIT_ALIASES.get(name.strip(), name.strip())
+    unit = DirUnit.query.filter_by(NameUnit=name).order_by(DirUnit.IdUnit).first()
+    if not unit:
+        unit = DirUnit(CodeUnit=name, NameUnit=name)
         db.session.add(unit)
+        db.session.flush()
+    return unit
+
+
+def legacy_unit_id(old_id):
+    return None if old_id is None else get_dir_unit(LEGACY_UNIT_NAMES[old_id]).IdUnit
+
+
+def fill_units(db):
+    """Добавляет в DirUnit единицы, нужные направлениям и показателям."""
+    for name in sorted(set(LEGACY_UNIT_NAMES.values())):
+        get_dir_unit(name)
     db.session.commit()
-    logger.info(f'Добавлено {len(unit_data)} единиц измерения')
+    logger.info('Единицы измерения направлений и показателей есть в DirUnit')
 
 
 def fill_directions(db):
@@ -516,7 +525,7 @@ def fill_directions(db):
 
     for id_unit, code, name, is_econom, is_increase in direction_data:
         direction = Direction(
-            id_unit=id_unit,
+            id_unit=legacy_unit_id(id_unit),
             code=code,
             name=name,
             is_econom=is_econom,
@@ -637,20 +646,14 @@ def sync_directions_with_classifier(db):
 
     Возвращает словарь со счётчиками для ответа в админке.
     """
-    from ..models import Direction, Unit
+    from ..models import Direction
 
     unit_cache = {}
 
     def get_or_create_unit(name):
-        if name in unit_cache:
-            return unit_cache[name]
-        unit = Unit.query.filter_by(name=name).first()
-        if not unit:
-            unit = Unit(name=name)
-            db.session.add(unit)
-            db.session.flush()
-        unit_cache[name] = unit
-        return unit
+        if name not in unit_cache:
+            unit_cache[name] = get_dir_unit(name)
+        return unit_cache[name]
 
     created = updated = unchanged = 0
 
@@ -669,7 +672,7 @@ def sync_directions_with_classifier(db):
             direction = Direction(code=code)
             db.session.add(direction)
             direction.name = name
-            direction.id_unit = unit.id
+            direction.id_unit = unit.IdUnit
             direction.is_econom = is_econom
             direction.is_increase = is_increase
             direction.DateEnd = None
@@ -678,14 +681,14 @@ def sync_directions_with_classifier(db):
 
         changed = (
             direction.name != name
-            or direction.id_unit != unit.id
+            or direction.id_unit != unit.IdUnit
             or direction.is_econom != is_econom
             or direction.is_increase != is_increase
             or direction.DateEnd is not None
         )
         if changed:
             direction.name = name
-            direction.id_unit = unit.id
+            direction.id_unit = unit.IdUnit
             direction.is_econom = is_econom
             direction.is_increase = is_increase
             direction.DateEnd = None
@@ -795,7 +798,7 @@ def fill_indicators(db):
     for IdUnit, CodeIndicator, NameIndicator, CoeffToTut, IsMandatory, Group, RowN, is_local, is_renewable in indicator_data:
         higher_is_better = True if CodeIndicator in higher_is_better_codes else (is_local if Group == 1 else None)
         indicator = Indicator(
-            id_unit=IdUnit,
+            id_unit=legacy_unit_id(IdUnit),
             code=CodeIndicator,
             name=NameIndicator,
             CoeffToTut=to_decimal_3(CoeffToTut),

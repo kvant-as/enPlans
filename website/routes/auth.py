@@ -98,7 +98,12 @@ def user_with_all_params():
             ]
             
             filled_entities = [field for field in entity_fields if field is not None]
-            
+
+            # Техподдержка (common_models.assistant) работает с обращениями
+            # всех пользователей и в организации не состоит.
+            if len(filled_entities) == 0 and current_user.is_support:
+                return f(*args, **kwargs)
+
             if len(filled_entities) == 0:
                 flash("Необходимо выбрать Организация", "error")
                 return redirect(url_for('auth.param'))
