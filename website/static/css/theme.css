@@ -1242,6 +1242,24 @@ html[data-theme] .fixed-header {
 :root[data-theme="dark"] .example-table td {
   border-bottom: 1px solid #2b313b;
 }
+:root[data-theme="dark"] .egr-table {
+  background: transparent;
+}
+:root[data-theme="dark"] .egr-table thead th {
+  background: #1b2027;
+  border-bottom-color: #2f4a52;
+  color: #9fb4bb;
+}
+:root[data-theme="dark"] .egr-table th + th,
+:root[data-theme="dark"] .egr-table td + td {
+  border-left-color: #2b313b;
+}
+:root[data-theme="dark"] .egr-table tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.02);
+}
+:root[data-theme="dark"] .egr-table tbody tr:hover td {
+  background: rgba(0, 121, 143, 0.12);
+}
 :root[data-theme="dark"] .badge-local {
   background: #1b2027;
   color: #9aa3af;

@@ -4,7 +4,7 @@
 <div class="pers-page">
   {{ component.navigation_header('account', current_user) }}
   <div class="personal-acc-conteiner">
-    {{ component.page_title(_('Личный кабинет'), icons.icon_profile()) }}
+    <!-- {{ component.page_title(_('Личный кабинет'), icons.icon_profile()) }} -->
     <div class="short-acc-info">
       <div class="circle-fi">
         {{ current_user.first_name[:1] | upper }}{{ current_user.last_name[:1] | upper }}

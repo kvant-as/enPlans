@@ -4608,7 +4608,7 @@ input::placeholder {
   border-radius: 10px;
   color: #ffffff;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.01em;
   white-space: nowrap;
   cursor: pointer;
@@ -5823,7 +5823,7 @@ input[type="checkbox"]:focus {
 .status-error {
   background: rgba(255, 30, 30, 0.1) !important;
   color: #641313 !important;
-  border: 1px solid rgba(134, 39, 39, 0.4) !important;
+  border: 1px solid rgba(255, 179, 179, 0.4) !important;
 }
 .plan-cont-column-footer {
   display: flex;
