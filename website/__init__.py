@@ -9,6 +9,7 @@ from flask_socketio import SocketIO
 from flask_bcrypt import Bcrypt
 from flask_login import LoginManager, current_user
 from flask_migrate import Migrate
+from common_models.migrating import init_migrations
 from flask_babel import format_date
 from flask_wtf.csrf import CSRFProtect
 from flask_talisman import Talisman
@@ -137,12 +138,16 @@ def create_app():
     register_ticket_attachment_cleanup_listeners()
 
     db.init_app(app)
+    # Модели приложения (отчёты / планы) объявляют связи общих моделей
+    # (user.reports, user.plans …) через backref — регистрируем их сразу.
+    from . import models  # noqa: F401
     socketio.init_app(app)
     babel.init_app(app)
     bcrypt.init_app(app)
-    migrate.init_app(app, db,
-                     directory=str(files('common_models') / 'migrations'),
-                     render_as_batch=True)
+    # Своя схема «enplans» и своя история миграций (migrations/ приложения);
+    # общая схема core — команды `flask core-db …`, всё сразу — `flask upgrade-all`.
+    init_migrations(app, db, migrate, schema='enplans',
+                    directory=os.path.join(app.root_path, '..', 'migrations'))
     csrf.init_app(app)
     
     setup_logging(app)

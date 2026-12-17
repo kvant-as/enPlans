@@ -7,9 +7,11 @@ from common_models import (
     db, current_utc_time, count_online, get_current_application_id,
     org_accounts_cell, org_egr_state_display, org_egr_refresh,
     User, Application, UserAppActivity, UserAppDailyActivity, Organization, Region, Ministry, News,
+    DirUnit, Notification, Chat, ChatMessage, Role, user_roles,
+)
+from .models import (
     Plan, PlanApprovalPath, PlanColumnConfig, PlanTicket,
-    DirUnit, Direction, Event, Indicator, IndicatorUsage,
-    Notification, StatPlan, StatPlanValue, Chat, ChatMessage, Role, user_roles,
+    Direction, Event, Indicator, IndicatorUsage, StatPlan, StatPlanValue,
 )
 
 site = AdminSite(

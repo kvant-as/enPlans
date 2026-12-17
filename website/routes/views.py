@@ -229,7 +229,7 @@ def _employee_has_any_data(user_id):
     исполнителем, писал в тикетах, участвовал в маршруте согласования) —
     если да, удалять аккаунт нельзя: это сломает ссылки на него в этих
     записях (Plan.user_id/PlanExecutor.user_id и т.п. — nullable=False)."""
-    from common_models import Plan, PlanExecutor, PlanTicket, PlanApprovalPath
+    from website.models import Plan, PlanExecutor, PlanTicket, PlanApprovalPath
     if Plan.query.filter(
         db.or_(
             Plan.user_id == user_id,
