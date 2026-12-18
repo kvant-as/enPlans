@@ -3,7 +3,7 @@ from datetime import timedelta
 from importlib.resources import files
 from dotenv import load_dotenv
 
-from flask import Flask, flash, render_template, session, request, g, redirect, url_for, jsonify
+from flask import Flask, flash, render_template, session, request, g, redirect, url_for, jsonify, send_from_directory
 from flask_babel import Babel
 from flask_socketio import SocketIO
 from flask_bcrypt import Bcrypt
@@ -55,6 +55,7 @@ def create_app():
     app = Flask(__name__, static_url_path='/static')
     from itsdangerous import URLSafeSerializer
     s = URLSafeSerializer(os.getenv('SECRET_KEY'))
+    project_root = os.path.dirname(app.root_path)
     app.config.update(
         SECRET_KEY=os.getenv('SECRET_KEY'),
         SQLALCHEMY_DATABASE_URI=f"postgresql://{os.getenv('postrgeuser')}:{os.getenv('postrgepass')}@localhost:5432/{os.getenv('postrgedbname')}",
@@ -67,13 +68,13 @@ def create_app():
         FLASK_ADMIN_SWATCH='cosmo',
         BABEL_DEFAULT_LOCALE='ru',
         SEND_FILE_MAX_AGE_DEFAULT=0,
-        SESSION_COOKIE_NAME=os.getenv('SESSION_COOKIE_NAME'),
+        SESSION_COOKIE_NAME=os.getenv('SESSION_COOKIE_NAME', 'enplans-session'),
         APP_NAME=os.getenv('APP_NAME', 'enplans'),
         LOG_LEVEL=os.getenv('LOG_LEVEL', 'DEBUG'),
         LOG_JSON=os.getenv('LOG_JSON'),
         LOG_STATIC_REQUESTS=os.getenv('LOG_STATIC_REQUESTS'),
         LOG_TO_FILE=os.getenv('LOG_TO_FILE'),
-        LOG_DIR=os.getenv('LOG_DIR', 'logs'),
+        LOG_DIR=os.getenv('LOG_DIR', '../uploads/enplans/logs'),
         LOG_FILE=os.getenv('LOG_FILE', 'enplans.json'),
         # common_models.sessions
         SESSION_TOKEN_COOKIE='session_token',
@@ -97,14 +98,14 @@ def create_app():
         # UPLOAD_FOLDER — этот ключ уже занят в export.py (временная папка
         # архивов экспорта, другое назначение).
         #
-        # По умолчанию папка лежит ЗА ПРЕДЕЛАМИ кода приложения — на
-        # уровень выше папки enPlans (а не в enPlans/instance), чтобы
+        # По умолчанию папка лежит ЗА ПРЕДЕЛАМИ кода приложения —
+        # uploads/enplans рядом с папкой enPlans (а не в enPlans/instance), чтобы
         # загруженные файлы переживали переразвёртывание/переустановку
         # самого приложения и не терялись вместе с кодом.
-        ATTACHMENTS_UPLOAD_FOLDER=os.getenv(
-            'ATTACHMENTS_UPLOAD_FOLDER',
-            os.path.join(os.path.dirname(os.path.dirname(app.instance_path)), 'uploads')
-        ),
+        # Относительный путь считается от папки проекта (enPlans/),
+        # абсолютный используется как есть.
+        ATTACHMENTS_UPLOAD_FOLDER=os.path.normpath(os.path.join(
+            project_root, os.getenv('ATTACHMENTS_UPLOAD_FOLDER', '../uploads/enplans'))),
         TEO_MAX_FILE_SIZE=int(os.getenv('TEO_MAX_FILE_SIZE', 20 * 1024 * 1024)),
         # Если диск, на котором лежит ATTACHMENTS_UPLOAD_FOLDER, заполнен на
         # этот процент и более — загрузка новых файлов ТЭО блокируется с
@@ -127,9 +128,15 @@ def create_app():
     )
     app.config['TEO_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'teo')
     app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'tickets')
+    app.config['NEWS_IMG_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'news', 'img')
 
     os.makedirs(app.config['TEO_UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER'], exist_ok=True)
+    os.makedirs(app.config['NEWS_IMG_FOLDER'], exist_ok=True)
+
+    @app.route('/news/img/<path:filename>')
+    def news_img(filename):
+        return send_from_directory(app.config['NEWS_IMG_FOLDER'], filename)
 
     from website.utils.teo import register_teo_cleanup_listeners
     register_teo_cleanup_listeners()

@@ -1,5 +1,6 @@
 """EnPlans admin — описание моделей для движка eres-admin."""
 
+from flask import current_app
 from werkzeug.security import generate_password_hash
 
 from eres_admin import AdminSite, Field as F
@@ -220,7 +221,8 @@ site.register(
         F("title", "Заголовок", required=True),
         F("text", "Текст", type="text", rows=8),
         F("img_name", "Картинка (обложка)", type="file",
-          upload_to="static/img/news", accept="image/*"),
+          upload_to=lambda: current_app.config["NEWS_IMG_FOLDER"],
+          public_url="/news/img", hashed_name=True, accept="image/*"),
         F("is_published", "Опубликовано", type="bool", default=True,
           help="Снимите галочку, чтобы скрыть новость с сайта"),
         F("application_id", "Приложение", readonly=True, display=_user_application_display,

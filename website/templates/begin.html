@@ -127,7 +127,7 @@
         </div>
         {% if latest_news.img_name %}
         <div class="news-card-large-image">
-          <img src="{{ url_for('static', filename='img/news/' + latest_news.img_name) }}" alt="{{ latest_news.title }}">
+          <img src="{{ url_for('news_img', filename=latest_news.img_name) }}" alt="{{ latest_news.title }}">
         </div>
         {% endif %}
       </div>
