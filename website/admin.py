@@ -432,10 +432,17 @@ site.register(
 #  Вспомогательные / служебные
 # --------------------------------------------------------------------------- #
 
+def _notifications_scope_to_this_app(query):
+    """Таблица уведомлений общая — админка видит только своих пользователей."""
+    return query.join(User, Notification.user).filter(
+        User.application_id == get_current_application_id())
+
+
 site.register(
     Notification, name="Уведомления", group="Вспомогательные",
     list_display=["id", "user", "message", "created_at"], list_badges=["is_read"],
     search=["message"], order_by="-id", per_page=50,
+    scope_query=_notifications_scope_to_this_app,
     fields=[
         F("user_id", "Пользователь", type="fk", target=User, target_label="email", required=True),
         F("message", "Сообщение", required=True),

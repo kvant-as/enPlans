@@ -9,13 +9,13 @@
   <div class="personal-acc-conteiner planed">
     <div class="header-content">
       <div class="header-content-left">
-        {{ component.page_title(_('Задания плана'), icons.icon_view()) }}
+        {{ component.page_title(_('Задания плана'), icons.icon_eye()) }}
         {{ component.status_plan(plan, current_user) }}
       </div>
       <div class="header-content-right">
         <button
           type="button"
-          class="svg-btn dots-btn"
+          class="svg-btn dots-btn" data-glass="button"
           data-tooltip="Редактировать"
           onclick="window.location.href='/plans/plan-edit/{{plan.token}}'"
           {% if plan.is_sent or plan.is_approved or plan.is_error or plan.pending_signer_user_id or plan.is_historical or current_user.org_role not in ('executor', 'dept_head') or not (current_user.organization and current_user.organization.is_regular) or (plan.org_id != current_user.organization_id) or current_user.is_reader %}disabled{% endif %}
@@ -54,7 +54,7 @@
       <div class="app-group">
         <label>{{ _('Целевой показатель энергосбережения') }} (%)</label>
         <div class="input-with-icon">
-          {{ icons.icon_eco() }}
+          {{ icons.icon_bulb() }}
           <input
             type="text"
             value="{{ plan.energy_saving|comma_decimal }}"
@@ -66,7 +66,7 @@
       <div class="app-group">
         <label>{{ _('Целевой показатель по доле местных ТЭР в КПТ') }} (%)</label>
         <div class="input-with-icon">
-          {{ icons.icon_half() }}
+          {{ icons.icon_pie() }}
           <input
             type="text"
             value="{{ plan.share_fuel|comma_decimal }}"
@@ -81,7 +81,7 @@
       <div class="app-group">
         <label>{{ _('Целевой показатель по экономии ТЭР (т у.т.)') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_saving() }}
+          {{ icons.icon_leaf() }}
           <input
             type="text"
             value="{{ plan.saving_fuel|comma_decimal }}"
@@ -93,7 +93,7 @@
       <div class="app-group" id="tickets_link">
         <label>{{ _('Целевой показатель по доле ВИЭ в КПТ') }} (%)</label>
         <div class="input-with-icon">
-          {{ icons.icon_half() }}
+          {{ icons.icon_pie() }}
           <input
             type="text"
             value="{{ plan.share_energy|comma_decimal }}"

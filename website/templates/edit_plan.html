@@ -38,7 +38,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель энергосбережения') }} (%)</label>
           <div class="input-with-icon">
-            {{ icons.icon_eco() }}
+            {{ icons.icon_bulb() }}
             <input
               type="text"
               name="energy_saving"
@@ -51,7 +51,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель по доле местных ТЭР в КПТ') }} (%)</label>
           <div class="input-with-icon">
-            {{ icons.icon_half() }}
+            {{ icons.icon_pie() }}
             <input
               type="text"
               name="share_fuel"
@@ -67,7 +67,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель по экономии ТЭР (т у.т.)') }}</label>
           <div class="input-with-icon">
-            {{ icons.icon_saving() }}
+            {{ icons.icon_leaf() }}
             <input
               type="text"
               name="saving_fuel"
@@ -80,7 +80,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель по доле ВИЭ в КПТ') }} (%)</label>
           <div class="input-with-icon">
-            {{ icons.icon_half() }}
+            {{ icons.icon_pie() }}
             <input
               type="text"
               name="share_energy"
@@ -94,7 +94,7 @@
       
       {#{{ component.required_legend() }}#}
       <div class="button-area">
-        <button id="editPlanButton" type="submit" class="main-btn main-btn-primary">
+        <button id="editPlanButton" type="submit" class="main-btn main-btn-primary apple-button">
           {{ icons.icon_edit() }}
           <span class="btn-text">{{ _('Применить изменения') }}</span>
         </button>

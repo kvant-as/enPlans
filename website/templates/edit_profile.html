@@ -12,7 +12,7 @@
         <div class="app-group">
           <label>{{ _('Фамилия') }} <span class="required-star">*</span></label>
           <div class="input-with-icon">
-            {{ icons.icon_profile() }}
+            {{ icons.icon_user() }}
             <input
               type="text"
               name="last_name"
@@ -27,7 +27,7 @@
         <div class="app-group">
           <label>{{ _('Имя') }} <span class="required-star">*</span></label>
           <div class="input-with-icon">
-            {{ icons.icon_profile() }}
+            {{ icons.icon_user() }}
             <input
               type="text"
               name="first_name"
@@ -43,7 +43,7 @@
       <div class="app-group">
         <label>{{ _('Отчество') }} <span class="required-star">*</span></label>
         <div class="input-with-icon">
-          {{ icons.icon_profile() }}
+          {{ icons.icon_user() }}
           <input
             type="text"
             maxlength="30"
@@ -68,7 +68,7 @@
       <div class="app-group">
         <label>{{ _('Должность') }} <span class="required-star">*</span></label>
         <div class="input-with-icon">
-          {{ icons.icon_profile() }}
+          {{ icons.icon_user() }}
           <input
             type="text"
             maxlength="25"
@@ -85,8 +85,8 @@
     {{ component.required_legend() }}
 
     <div class="button-area">
-      <button type="button" class="main-btn main-btn-primary" id="editprofileButton">
-        {{ icons.icon_confirm() }}
+      <button type="button" class="main-btn main-btn-primary apple-button" id="editprofileButton">
+        {{ icons.icon_check() }}
         <span class="btn-text">{{ _('Применить изменения') }}</span>
       </button>
     </div>

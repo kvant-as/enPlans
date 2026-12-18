@@ -15,8 +15,8 @@
     <div class="employees-header-text">
       <a class="name" style="padding-bottom: 0">{{ _('Сотрудники') }}</a>
     </div>
-    <button type="button" class="main-btn main-btn-primary cabinet-add-btn" data-cabinet-create {% if active_count >= employees_max %}disabled title="{{ _('Все места заняты: деактивируйте одного из сотрудников') }}"{% endif %}>
-      {{ icons.icon_add() }}
+    <button type="button" class="main-btn main-btn-primary cabinet-add-btn apple-button" data-cabinet-create {% if active_count >= employees_max %}disabled title="{{ _('Все места заняты: деактивируйте одного из сотрудников') }}"{% endif %}>
+      {{ icons.icon_list_add() }}
       <span class="btn-text">{{ _('Добавить сотрудника') }}</span>
     </button>
   </div>
@@ -27,9 +27,9 @@
       <div class="custom-dropdown cabinet-filter" data-cabinet-filter="role">
         <button type="button" class="dropdown-toggle" aria-haspopup="listbox" aria-expanded="false">
           <span class="selected-option" data-placeholder="{{ _('Роль') }}">{{ _('Роль') }}</span>
-          {{ icons.dropdown_arrow() }}
+          {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
         </button>
-        <div class="dropdown-menu-filter" role="listbox">
+        <div class="dropdown-menu-filter" data-glass="panel" role="listbox">
           <div class="dropdown-item is-selected" data-value="">{{ _('Все роли') }}</div>
           {% for key, label in role_labels.items() %}
           <div class="dropdown-item" data-value="{{ key }}">{{ label }}</div>
@@ -39,9 +39,9 @@
       <div class="custom-dropdown cabinet-filter" data-cabinet-filter="status">
         <button type="button" class="dropdown-toggle" aria-haspopup="listbox" aria-expanded="false">
           <span class="selected-option" data-placeholder="{{ _('Статус') }}">{{ _('Статус') }}</span>
-          {{ icons.dropdown_arrow() }}
+          {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
         </button>
-        <div class="dropdown-menu-filter" role="listbox">
+        <div class="dropdown-menu-filter" data-glass="panel" role="listbox">
           <div class="dropdown-item is-selected" data-value="">{{ _('Все') }}</div>
           <div class="dropdown-item" data-value="active">{{ _('Активна') }}</div>
           <div class="dropdown-item" data-value="inactive">{{ _('Деактивирована') }}</div>
@@ -91,8 +91,8 @@
           <td data-label="{{ _('Создана') }}" class="cabinet-date">{{ m.begin_time.strftime('%d.%m.%Y') if m.begin_time else '—' }}</td>
           <td class="cabinet-col-actions">
             <div class="dropdown-menu-container">
-              <button type="button" class="svg-btn dots-btn" data-cabinet-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{ _('Действия с учётной записью') }}">
-                {{ icons.icon_dots() }}
+              <button type="button" class="svg-btn dots-btn" data-glass="button" data-cabinet-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{ _('Действия с учётной записью') }}">
+                {{ icons.icon_more_vertical() }}
               </button>
               <div class="dropdown-menu cabinet-menu" role="menu">
                 <div class="nav-menu-list">
@@ -100,7 +100,7 @@
                     {{ icons.icon_edit() }}<span>{{ _('Редактировать') }}</span>
                   </button>
                   <button type="button" class="nav-menu-item" data-cabinet-action="password">
-                    {{ icons.icon_password() }}<span>{{ _('Сбросить пароль') }}</span>
+                    {{ icons.icon_lock() }}<span>{{ _('Сбросить пароль') }}</span>
                   </button>
                   {% if m.is_active %}
                     {% if m.is_cabinet_owner %}
@@ -115,7 +115,7 @@
                     {% if m.id != current_user.id %}
                     <hr>
                     <button type="button" class="nav-menu-item red" data-cabinet-action="deactivate">
-                      {{ icons.icon_cancel() }}<span>{{ _('Деактивировать') }}</span>
+                      {{ icons.icon_close() }}<span>{{ _('Деактивировать') }}</span>
                     </button>
                     {% endif %}
                   {% else %}
@@ -148,11 +148,11 @@
   <ul class="cabinet-departments" id="cabinetDepartments">
     {% for d in cabinet_departments %}
     <li class="cabinet-department" data-id="{{ d.id }}">
-      <span class="cabinet-department-icon">{{ icons.icon_department() }}</span>
+      <span class="cabinet-department-icon">{{ icons.icon_card_text(size=24) }}</span>
       <span class="cabinet-department-name">{{ d.name }}</span>
       <span class="cabinet-department-count">{{ dept_usage.get(d.id, 0) }} {{ _('сотр.') }}</span>
-      <button type="button" class="svg-btn cabinet-icon-btn" data-department-rename title="{{ _('Переименовать') }}" aria-label="{{ _('Переименовать') }}">{{ icons.icon_edit() }}</button>
-      <button type="button" class="svg-btn cabinet-icon-btn is-danger" data-department-delete title="{{ _('Удалить') }}" aria-label="{{ _('Удалить') }}" {% if dept_usage.get(d.id) %}disabled title="{{ _('В подразделении есть сотрудники') }}"{% endif %}>{{ icons.icon_delete() }}</button>
+      <button type="button" class="svg-btn cabinet-icon-btn" data-glass="button" data-department-rename title="{{ _('Переименовать') }}" aria-label="{{ _('Переименовать') }}">{{ icons.icon_edit() }}</button>
+      <button type="button" class="svg-btn cabinet-icon-btn is-danger" data-glass="button" data-department-delete title="{{ _('Удалить') }}" aria-label="{{ _('Удалить') }}" {% if dept_usage.get(d.id) %}disabled title="{{ _('В подразделении есть сотрудники') }}"{% endif %}>{{ icons.icon_trash() }}</button>
     </li>
     {% else %}
     <li class="cabinet-departments-empty">{{ _('Подразделений пока нет') }}</li>
@@ -160,11 +160,11 @@
   </ul>
   <form class="cabinet-department-add" id="cabinetDepartmentAdd" autocomplete="off">
     <div class="input-with-icon">
-      {{ icons.icon_department() }}
+      {{ icons.icon_card_text(size=24) }}
       <input type="text" name="name" class="app-input" maxlength="255" placeholder="{{ _('Например, Отдел главного энергетика') }}" aria-label="{{ _('Название подразделения') }}" required />
     </div>
-    <button type="submit" class="main-btn main-btn-primary" disabled>
-      {{ icons.icon_add() }}<span class="btn-text">{{ _('Добавить') }}</span>
+    <button type="submit" class="main-btn main-btn-primary apple-button" disabled>
+      {{ icons.icon_list_add() }}<span class="btn-text">{{ _('Добавить') }}</span>
     </button>
   </form>
 </div>
@@ -173,25 +173,25 @@
   <div class="modal-content cabinet-modal">
     <div class="modal-header">
       <a id="cabinetEmployeeTitle">{{ _('Новый сотрудник') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="cabinetEmployeeForm" novalidate autocomplete="off">
       <div class="cabinet-form-grid">
         <div class="app-group">
           <label for="cabLastName">{{ _('Фамилия') }} <span class="required-star">*</span></label>
-          <div class="input-with-icon">{{ icons.icon_profile() }}<input id="cabLastName" name="last_name" class="app-input" maxlength="100" placeholder="{{ _('Введите фамилию') }}" required /></div>
+          <div class="input-with-icon">{{ icons.icon_user() }}<input id="cabLastName" name="last_name" class="app-input" maxlength="100" placeholder="{{ _('Введите фамилию') }}" required /></div>
         </div>
         <div class="app-group">
           <label for="cabFirstName">{{ _('Имя') }} <span class="required-star">*</span></label>
-          <div class="input-with-icon">{{ icons.icon_profile() }}<input id="cabFirstName" name="first_name" class="app-input" maxlength="100" placeholder="{{ _('Введите имя') }}" required /></div>
+          <div class="input-with-icon">{{ icons.icon_user() }}<input id="cabFirstName" name="first_name" class="app-input" maxlength="100" placeholder="{{ _('Введите имя') }}" required /></div>
         </div>
         <div class="app-group">
           <label for="cabPatronymic">{{ _('Отчество') }}</label>
-          <div class="input-with-icon">{{ icons.icon_profile() }}<input id="cabPatronymic" name="patronymic_name" class="app-input" placeholder="{{ _('Введите отчество') }}" maxlength="100" /></div>
+          <div class="input-with-icon">{{ icons.icon_user() }}<input id="cabPatronymic" name="patronymic_name" class="app-input" placeholder="{{ _('Введите отчество') }}" maxlength="100" /></div>
         </div>
         <div class="app-group">
           <label for="cabPost">{{ _('Должность') }} <span class="required-star">*</span></label>
-          <div class="input-with-icon">{{ icons.icon_profile() }}<input id="cabPost" name="post" class="app-input" maxlength="255" placeholder="{{ _('Введите должность') }}" required /></div>
+          <div class="input-with-icon">{{ icons.icon_user() }}<input id="cabPost" name="post" class="app-input" maxlength="255" placeholder="{{ _('Введите должность') }}" required /></div>
         </div>
       </div>
 
@@ -212,7 +212,7 @@
           <div class="signer-picker cabinet-picker" id="cabRolePicker" data-placeholder="{{ _('Выберите роль') }}">
             <button type="button" class="signer-picker-toggle" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="cabRoleLabel">
               <span class="signer-picker-value">{{ _('Выберите роль') }}</span>
-              {{ icons.dropdown_arrow() }}
+              {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
             </button>
             <div class="signer-picker-menu" role="listbox">
               {% for key, label in role_labels.items() %}
@@ -230,7 +230,7 @@
           <div class="signer-picker cabinet-picker" id="cabDepartmentPicker" data-placeholder="{{ _('Не указано') }}">
             <button type="button" class="signer-picker-toggle" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="cabDepartmentLabel">
               <span class="signer-picker-value">{{ _('Не указано') }}</span>
-              {{ icons.dropdown_arrow() }}
+              {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
             </button>
             <div class="signer-picker-menu" role="listbox">
               <div class="signer-picker-item" role="option" tabindex="-1" data-value="" data-name="{{ _('Не указано') }}">
@@ -263,18 +263,18 @@
           <label><input type="radio" name="password_mode" value="generate" checked /><span>{{ _('Сгенерировать') }}</span></label>
           <label><input type="radio" name="password_mode" value="manual" /><span>{{ _('Задать вручную') }}</span></label>
         </div>
-        <div class="input-with-icon cabinet-password-input" hidden>{{ icons.icon_password() }}<input type="text" name="password" class="app-input" minlength="8" maxlength="64" autocomplete="new-password" placeholder="{{ _('Не короче 8 символов') }}" /></div>
+        <div class="input-with-icon cabinet-password-input" hidden>{{ icons.icon_lock() }}<input type="text" name="password" class="app-input" minlength="8" maxlength="64" autocomplete="new-password" placeholder="{{ _('Не короче 8 символов') }}" /></div>
       </div>
 
       <p class="cabinet-form-error" role="alert" hidden></p>
 
       <div class="button-auth-area">
-        <button type="submit" class="main-btn main-btn-primary" id="cabinetEmployeeSubmit">
+        <button type="submit" class="main-btn main-btn-primary apple-button" id="cabinetEmployeeSubmit">
           <span class="btn-spinner" aria-hidden="true"></span>
-          {{ icons.icon_confirm() }}
+          {{ icons.icon_check() }}
           <span class="btn-text">{{ _('Создать учётную запись') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-cabinet-close><span class="btn-text">{{ _('Отмена') }}</span></button>
+        <button type="button" class="svg-btn" data-glass="button" data-cabinet-close><span class="btn-text">{{ _('Отмена') }}</span></button>
       </div>
     </form>
   </div>
@@ -284,7 +284,7 @@
   <div class="modal-content cabinet-modal cabinet-modal-narrow">
     <div class="modal-header">
       <a>{{ _('Сброс пароля') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="cabinetPasswordForm" novalidate autocomplete="off">
       <p class="cabinet-intro" id="cabinetPasswordWho"></p>
@@ -293,16 +293,16 @@
           <label><input type="radio" name="password_mode" value="generate" checked /><span>{{ _('Сгенерировать') }}</span></label>
           <label><input type="radio" name="password_mode" value="manual" /><span>{{ _('Задать вручную') }}</span></label>
         </div>
-        <div class="input-with-icon cabinet-password-input" hidden>{{ icons.icon_password() }}<input type="text" name="password" class="app-input" minlength="8" maxlength="64" autocomplete="new-password" placeholder="{{ _('Не короче 8 символов') }}" /></div>
+        <div class="input-with-icon cabinet-password-input" hidden>{{ icons.icon_lock() }}<input type="text" name="password" class="app-input" minlength="8" maxlength="64" autocomplete="new-password" placeholder="{{ _('Не короче 8 символов') }}" /></div>
       </div>
       <p class="cabinet-form-error" role="alert" hidden></p>
       <div class="button-auth-area">
-        <button type="submit" class="main-btn main-btn-primary">
+        <button type="submit" class="main-btn main-btn-primary apple-button">
           <span class="btn-spinner" aria-hidden="true"></span>
-          {{ icons.icon_password() }}
+          {{ icons.icon_lock() }}
           <span class="btn-text">{{ _('Сбросить пароль') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-cabinet-close><span class="btn-text">{{ _('Отмена') }}</span></button>
+        <button type="button" class="svg-btn" data-glass="button" data-cabinet-close><span class="btn-text">{{ _('Отмена') }}</span></button>
       </div>
     </form>
   </div>
@@ -312,30 +312,30 @@
   <div class="modal-content cabinet-modal cabinet-modal-narrow">
     <div class="modal-header">
       <a id="cabinetCredentialsTitle">{{ _('Данные для входа') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <p class="cabinet-intro" id="cabinetCredentialsWho"></p>
     <div class="cabinet-credentials">
       <div class="cabinet-credential">
         <span class="cabinet-credential-label">{{ _('Логин') }}</span>
         <code class="cabinet-credential-value" id="cabinetCredLogin"></code>
-        <button type="button" class="svg-btn cabinet-icon-btn" data-copy-target="cabinetCredLogin" aria-label="{{ _('Копировать логин') }}">{{ icons.icon_coppy() }}</button>
+        <button type="button" class="svg-btn cabinet-icon-btn" data-glass="button" data-copy-target="cabinetCredLogin" aria-label="{{ _('Копировать логин') }}">{{ icons.icon_copy() }}</button>
       </div>
       <div class="cabinet-credential">
         <span class="cabinet-credential-label">{{ _('Пароль') }}</span>
         <code class="cabinet-credential-value" id="cabinetCredPassword"></code>
-        <button type="button" class="svg-btn cabinet-icon-btn" data-copy-target="cabinetCredPassword" aria-label="{{ _('Копировать пароль') }}">{{ icons.icon_coppy() }}</button>
+        <button type="button" class="svg-btn cabinet-icon-btn" data-glass="button" data-copy-target="cabinetCredPassword" aria-label="{{ _('Копировать пароль') }}">{{ icons.icon_copy() }}</button>
       </div>
     </div>
     <div class="invite-modal-note">
-      {{ icons.icon_info() }}
+      {{ icons.icon_info(size=16) }}
       <span>{{ _('Пароль показывается один раз. Передайте данные сотруднику сами. Если пароль потеряется, сбросьте его заново.') }}</span>
     </div>
     <div class="button-auth-area">
-      <button type="button" class="main-btn main-btn-primary" data-copy-both>
-        {{ icons.icon_coppy() }}<span class="btn-text">{{ _('Скопировать логин и пароль') }}</span>
+      <button type="button" class="main-btn main-btn-primary apple-button" data-copy-both>
+        {{ icons.icon_copy() }}<span class="btn-text">{{ _('Скопировать логин и пароль') }}</span>
       </button>
-      <button type="button" class="svg-btn" data-cabinet-close><span class="btn-text">{{ _('Готово') }}</span></button>
+      <button type="button" class="svg-btn" data-glass="button" data-cabinet-close><span class="btn-text">{{ _('Готово') }}</span></button>
     </div>
   </div>
 </div>
@@ -344,7 +344,7 @@
   <div class="modal-content cabinet-modal cabinet-modal-narrow">
     <div class="modal-header">
       <a id="cabinetConfirmTitle"></a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <p class="cabinet-intro" id="cabinetConfirmText"></p>
     <div class="modal-buttons-area">

@@ -5,24 +5,24 @@
 <div class="pers-page">
   {{ component.navigation_header('export', current_user) }}
   <div class="personal-acc-conteiner">
-    <!-- {{ component.page_title(_('Экспорт данных'), icons.icon_export()) }} -->
+    <!-- {{ component.page_title(_('Экспорт данных'), icons.icon_download()) }} -->
     <div class="export-choose-area">
       <div class="export-choose" data-format="xlsx">
-        {{ icons.icon_xlsx_color() }}
+        {{ icons.icon_file_xlsx() }}
         <div class="export-choose-text">
           <a class="export-choose-text-title">Формат (.xlsx)</a>
           <a class="export-choose-text-dis">Таблица с данными планов и мероприятий</a>
         </div>
       </div>
       <div class="export-choose" data-format="pdf">
-        {{ icons.icon_pdf_color() }}
+        {{ icons.icon_file_pdf() }}
         <div class="export-choose-text">
           <a class="export-choose-text-title">Формат (.pdf)</a>
           <a class="export-choose-text-dis">Форматированный план для печати</a>
         </div>
       </div>
       <div class="export-choose" data-format="xml">
-        {{ icons.icon_xml_color() }}
+        {{ icons.icon_file_xml() }}
         <div class="export-choose-text">
           <a class="export-choose-text-title">Формат (.xml)</a>
           <a class="export-choose-text-dis">Структурированные данные для программ</a>
@@ -45,7 +45,7 @@
         <div class="header-content-right">
           <div class="check-box-area">
             <button type="button" id="selectAllBtn" class="select-all-btn">
-                {{ icons.icon_confirm() }}
+                {{ icons.icon_check() }}
                 <a>{{ _('Выбрать все') }}</a>
             </button>
             <button type="button" id="clearAllBtn" class="clear-all-btn" style="display: none;">
@@ -64,8 +64,8 @@
 
       {{ component.plans_pagination() }}
       <div class="button-area">
-        <button type="submit" class="main-btn main-btn-primary" id="exportBtn" disabled>
-          {{ icons.icon_export() }}
+        <button type="submit" class="main-btn main-btn-primary apple-button" id="exportBtn" disabled>
+          {{ icons.icon_download() }}
           <span class="btn-text">{{ _('Экспортировать') }}</span>
         </button>
       </div>

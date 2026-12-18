@@ -176,27 +176,27 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
 >
   {% if plan.is_historical %} {{ icons.icon_calendar() }}
   <span>{{ _('Архивная версия') }}{% if plan.snapshot_at %} — {{ plan.snapshot_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</span>
-  {% elif plan.is_draft %} {{ icons.draft_icon() }}
+  {% elif plan.is_draft %} {{ icons.icon_edit() }}
   <span>{{ _('В редакции') }}</span>
-  {% elif plan.is_error %} {{ icons.error_icon() }}
+  {% elif plan.is_error %} {{ icons.icon_alert() }}
   <span>{{ _('Есть ошибки') }}</span>
   {% elif plan.pending_signer_user_id %} {{ icons.icon_clock() }}
   <span>{% if current_user and current_user.org_role in ('dept_head', 'org_head') %}{{ _('На подписании') }}{% else %}{{ _('На подписании') }}{% endif %}</span>
-  {% elif plan.is_control %} {{ icons.control_icon() }}
+  {% elif plan.is_control %} {{ icons.icon_shield_check() }}
   <span>{{ _('Контроль пройден') }}</span>
   {% elif is_queued %} {{ icons.icon_clock() }}
   <span>{{ _('В ожидании') }}</span>
   {% elif plan.is_sent and is_reviewer_view %}
   {% if user_path and user_path.is_viewed
-  %} {{ icons.approved_icon() }}
+  %} {{ icons.icon_check_circle() }}
   <span>{{ _('Согласован') }}</span>
-  {% else %} {{ icons.pending_icon() }}
+  {% else %} {{ icons.icon_clock() }}
   <span>{{ _('На рассмотрении') }}</span>
-  {% endif %} {% elif own_approval_step %} {{ icons.pending_icon() }}
+  {% endif %} {% elif own_approval_step %} {{ icons.icon_clock() }}
   <span>{{ _('На рассмотрении') if current_user.is_org_manager else _('На согласовании') }}</span>
-  {% elif plan.is_sent %} {{ icons.pending_icon() }}
+  {% elif plan.is_sent %} {{ icons.icon_clock() }}
   <span>{{ _('На согласовании') }}</span>
-  {% elif plan.is_approved %} {{ icons.approved_icon() }}
+  {% elif plan.is_approved %} {{ icons.icon_check_circle() }}
   <span>{{ _('Утвержден') }}</span>
   {% endif %}
 </a>
@@ -222,7 +222,7 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       <span class="signer-picker-value">
         {% if plan.is_historical %}{{ _('Версия от') }} {{ plan.snapshot_at.strftime('%d.%m.%Y %H:%M') if plan.snapshot_at else '' }}{% else %}{{ _('Текущая версия') }}{% endif %}
       </span>
-      {{ icons.dropdown_arrow() }}
+      {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
     </button>
     <div class="signer-picker-menu plan-version-switcher-menu">
       {% for v in versions %}
@@ -244,13 +244,14 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
     стиле status-plan) с иконкой календаря, затем статус-бейдж как и
     был, затем свитчер версий (сам скрывается, если версия одна). #}
 <div class="plan-header-bar-wrap">
-  <div class="plan-header-bar">
+  <div class="plan-header-bar" data-glass="panel">
     <button
       type="button"
       class="svg-btn tooltip-btn"
+      data-glass="button"
       onclick="window.location.href='{{ back_url }}'"
     >
-      {{ icons.back_icon() }}
+      {{ icons.icon_arrow_left() }}
       {% set computed_back_text = back_text if back_text is not none else _('Назад') %}
       {% if computed_back_text %}
       <span class="btn-text">{{ computed_back_text }}</span>
@@ -271,13 +272,14 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
 {% macro back_header(plan=None, current_user=None,
 show_plan_info=True, back_url='/plans', back_text=None, plan_text=None) %}
 <div class="header-cont-for-back">
-  <div class="plan-back-header">
+  <div class="plan-back-header" data-glass="panel">
     <button
       type="button"
       class="svg-btn tooltip-btn"
+      data-glass="button"
       onclick="window.location.href='{{ back_url }}'"
     >
-      {{ icons.back_icon() }}
+      {{ icons.icon_arrow_left() }}
       {% set computed_back_text = back_text if back_text is not none else _('Назад') %}
       {% if computed_back_text %}
       <span class="btn-text">{{ computed_back_text }}</span>
@@ -306,13 +308,13 @@ show_plan_info=True, back_url='/plans', back_text=None, plan_text=None) %}
 current_user=None)%}
 <div class="header-cont">
   {#  data-nav-href — переход без перезагрузки страницы (static/js/page-nav.js). #}
-  <nav class="navigation-container">
+  <nav class="navigation-container" data-glass="panel">
     <div
       class="nav-item {% if active_tab == 'account' %} active{% endif %}"
       data-nav-href="/profile"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_profile() }} {% if active_tab == 'account' %}
+        {{ icons.icon_user() }} {% if active_tab == 'account' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -324,7 +326,7 @@ current_user=None)%}
       data-nav-href="/plans"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_plans() }} {% if active_tab == 'plans' %}
+        {{ icons.icon_calendar() }} {% if active_tab == 'plans' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -337,7 +339,7 @@ current_user=None)%}
       onclick="window.location.href = '/create-plan'"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_add() }} {% if active_tab == 'create' %}
+        {{ icons.icon_list_add() }} {% if active_tab == 'create' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -350,7 +352,7 @@ current_user=None)%}
       class="nav-item disabled-tab {% if active_tab == 'stats' %} active {% endif %}"
       onclick="window.location.href = '/stats'"
     >
-      <div class="nav-icon-wrapper">{{ icons.icon_stats() }}</div>
+      <div class="nav-icon-wrapper">{{ icons.icon_chart_up() }}</div>
       <span class="nav-text">{{ _('Статистика') }}</span>
       <span class="nav-text-mobile">{{ _('Статистика') }}</span>
     </div>
@@ -360,7 +362,7 @@ current_user=None)%}
       data-nav-href="/export"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_export() }} {% if active_tab == 'export' %}
+        {{ icons.icon_download() }} {% if active_tab == 'export' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -376,14 +378,14 @@ plan=None, current_user=None) %}
 <div class="header-cont planed">
   {#  data-nav-href — переход между разделами плана без перезагрузки
       страницы (static/js/page-nav.js). #}
-  <nav class="navigation-container">
+  <nav class="navigation-container" data-glass="panel">
     <div
       class="nav-item {% if active_plan_tab == 'review' %} active{% endif %}"
       data-nav-href="/plans/plan/tasks/{{plan.token}}"
       data-tooltip="{{ _('Задания') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_view() }} {% if active_plan_tab == 'review' %}
+        {{ icons.icon_eye() }} {% if active_plan_tab == 'review' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -397,7 +399,7 @@ plan=None, current_user=None) %}
       data-tooltip="{{ _('Часть 1. Показатели использования ТЭР') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_indicators() }} {% if active_plan_tab == 'indicators' %}
+        {{ icons.icon_gauge() }} {% if active_plan_tab == 'indicators' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -415,7 +417,7 @@ plan=None, current_user=None) %}
       data-tooltip="{{ _('Часть 2. Мероприятия по экономии ТЭР') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_measure_saving() }} {% if active_plan_tab ==
+        {{ icons.icon_chart_down() }} {% if active_plan_tab ==
         'event-saving' %}
         <div class="active-indicator"></div>
         {% endif %}
@@ -434,7 +436,7 @@ plan=None, current_user=None) %}
       data-tooltip="{{ _('Часть 3. Мероприятия по увеличению использования местных ТЭР') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_measure_increase() }} {% if active_plan_tab ==
+        {{ icons.icon_chart_up() }} {% if active_plan_tab ==
         'event-increase' %}
         <div class="active-indicator"></div>
         {% endif %}
@@ -454,7 +456,7 @@ plan=None, current_user=None) %}
       data-tooltip="{{ _('Действия с планом') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_main() }}{% if active_plan_tab == 'actions' %}
+        {{ icons.icon_home() }}{% if active_plan_tab == 'actions' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -474,7 +476,7 @@ plan=None, current_user=None) %}
       data-tooltip="{{ _('Подписи') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_confirm() }} {% if active_plan_tab == 'signatures' %}
+        {{ icons.icon_check() }} {% if active_plan_tab == 'signatures' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -508,9 +510,9 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
     >
       <div class="enplans-approval-step-icon">
         {% if is_completed %} {{ icons.icon_check() }} {% elif path.step_type ==
-        'region' %} {{ icons.icon_region() }} {% elif path.step_type ==
-        'coordinator' %} {{ icons.icon_municipal() }} {% elif path.step_type ==
-        'approver' %} {{ icons.icon_higher() }} {% else %} {% endif %}
+        'region' %} {{ icons.icon_map_pin() }} {% elif path.step_type ==
+        'coordinator' %} {{ icons.icon_building(size=24) }} {% elif path.step_type ==
+        'approver' %} {{ icons.icon_layers(size=24) }} {% else %} {% endif %}
       </div>
 
       <div
@@ -551,7 +553,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
     </div>
     {% else %}
     <div class="enplans-approval-step empty">
-      <div class="enplans-approval-step-icon">{{ icons.icon_plans() }}</div>
+      <div class="enplans-approval-step-icon">{{ icons.icon_calendar() }}</div>
       <div class="enplans-approval-step-name">
         {{ _('Путь согласования не определен') }}
       </div>
@@ -662,7 +664,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
   {% else %}
   <div class="no-info-container">
     <div class="empty-state">
-      {{ icons.icon_no_info() }}
+      {{ icons.icon_message_empty() }}
       <h1>{{ _('План ещё не отправлялся') }}</h1>
       <p class="empty-subtitle">
         {{ _('После отправки на согласование здесь появится путь движения плана: направление, согласование, утверждение') }}
@@ -698,11 +700,11 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
 {% endif %}
 
 {% set status_meta = {
-  'draft':    {'label': _('В редакции'), 'cls': 'track-s-draft', 'icon': icons.draft_icon()},
-  'signing':  {'label': (_('Подписан, ожидает отправки') if plan.is_signed else _('На подписании')), 'cls': 'track-s-signing', 'icon': (icons.icon_confirm() if plan.is_signed else icons.icon_clock())},
-  'review':   {'label': _('На рассмотрении'), 'cls': 'track-s-active', 'icon': icons.pending_icon()},
-  'rejected': {'label': _('Есть ошибки'), 'cls': 'track-s-rejected', 'icon': icons.error_icon()},
-  'approved': {'label': _('Утверждён'), 'cls': 'track-s-done', 'icon': icons.approved_icon()},
+  'draft':    {'label': _('В редакции'), 'cls': 'track-s-draft', 'icon': icons.icon_edit()},
+  'signing':  {'label': (_('Подписан, ожидает отправки') if plan.is_signed else _('На подписании')), 'cls': 'track-s-signing', 'icon': (icons.icon_check() if plan.is_signed else icons.icon_clock())},
+  'review':   {'label': _('На рассмотрении'), 'cls': 'track-s-active', 'icon': icons.icon_clock()},
+  'rejected': {'label': _('Есть ошибки'), 'cls': 'track-s-rejected', 'icon': icons.icon_alert()},
+  'approved': {'label': _('Утверждён'), 'cls': 'track-s-done', 'icon': icons.icon_check_circle()},
 }[status_key] %}
 
 {% set current_holder = none %}
@@ -816,7 +818,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
       сообщением в чате, не отдельным полем/строкой). #}
       <tbody class="track-cycle">
         {{ dev_header_row() }}
-        {{ section_row(_('Внутри организации-разработчика'), icons.icon_profile(), 'internal') }}
+        {{ section_row(_('Внутри организации-разработчика'), icons.icon_user(), 'internal') }}
         {% set presend_key = 'presend-1' %}
         <tr class="track-row track-stage {% if plan.pending_signer_user_id %}track-row-active{% else %}track-row-rejected{% endif %}" data-stage-key="{{ presend_key }}">
           <td class="track-row-type">
@@ -875,12 +877,12 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
             статусом "Ожидание отправки". Сами организации доступ к
             плану получат только после handle_sent_status (подпись +
             реальная отправка). #}
-        {{ section_row(_('Внешние организации'), icons.icon_org(), 'external') }}
+        {{ section_row(_('Внешние организации'), icons.icon_building(), 'external') }}
         {% for step_type, org in pending_chain %}
         <tr class="track-row track-row-pending">
           <td class="track-row-type">
             <div class="track-row-type-inner">
-              <span class="track-row-icon">{{ icons.pending_icon() }}</span>
+              <span class="track-row-icon">{{ icons.icon_clock() }}</span>
               {{ _('Утверждение') if step_type == 'approver' else _('Согласование') }}
             </div>
           </td>
@@ -907,7 +909,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
   {% for cycle in cycles %}
       <tbody class="track-cycle">
         {{ dev_header_row() }}
-        {{ section_row(_('Внутри организации-разработчика'), icons.icon_profile(), 'internal') }}
+        {{ section_row(_('Внутри организации-разработчика'), icons.icon_user(), 'internal') }}
 
         {#  "Направление плана" — одна строка на каждый шаг внутренней
             цепочки (PlanInternalSignStep, cycle.internal_steps) — и тот,
@@ -1000,17 +1002,17 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
         {% endif %}
 
         {% if not cycle.is_returned_internal %}
-        {{ section_row(_('Внешние организации'), icons.icon_org(), 'external') }}
+        {{ section_row(_('Внешние организации'), icons.icon_building(), 'external') }}
         {% elif cycle.planned_route %}
         {#  Попытку вернули на внутреннюю доработку до отправки — показываем,
             куда план должен был пойти (снимок маршрута на строке возврата,
             PlanApprovalPath.route_snapshot), со статусом «Не отправлен». #}
-        {{ section_row(_('Внешние организации'), icons.icon_org(), 'external') }}
+        {{ section_row(_('Внешние организации'), icons.icon_building(), 'external') }}
         {% for step_type, org in cycle.planned_route %}
         <tr class="track-row track-row-abandoned">
           <td class="track-row-type">
             <div class="track-row-type-inner">
-              <span class="track-row-icon">{{ icons.pending_icon() }}</span>
+              <span class="track-row-icon">{{ icons.icon_clock() }}</span>
               {{ _('Утверждение') if step_type == 'approver' else _('Согласование') }}
             </div>
           </td>
@@ -1065,8 +1067,8 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                   <path stroke-linecap="round" d="M18 6L6 18M6 6L18 18" />
                 </svg>
-                {% elif is_abandoned %}{{ icons.error_icon() }}
-                {% else %}{{ icons.pending_icon() }}{% endif %}
+                {% elif is_abandoned %}{{ icons.icon_alert() }}
+                {% else %}{{ icons.icon_clock() }}{% endif %}
               </span>
               {{ action_label }}
               {% if path.step2_history %}{{ stage_toggle(ext_key, path.step2_history|length) }}{% endif %}
@@ -1160,7 +1162,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
   {% else %}
   <div class="no-info-container">
     <div class="empty-state">
-      {{ icons.icon_no_info() }}
+      {{ icons.icon_message_empty() }}
       <h1>{{ _('План ещё не отправлялся') }}</h1>
       <p class="empty-subtitle">
         {{ _('После отправки на согласование здесь появится путь движения плана: направление, согласование, утверждение') }}
@@ -1200,7 +1202,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
       <span class="chat-attach-preview-name" id="chatAttachPreviewName"></span>
       <button type="button" class="chat-attach-remove" id="chatAttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
     </div>
-    <div class="bottom_tickets_arrea">
+    <div class="bottom_tickets_arrea" data-glass="panel">
       <div class="textarea-wrapper">
         <textarea
           class="sent-textarea"
@@ -1223,7 +1225,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
       </label>
       <button id="sent_mesPlanButton" type="submit" class="chat-btn">
         <span class="btn-spinner" aria-hidden="true"></span>
-        {{ icons.icon_chatbtn() }}
+        {{ icons.icon_send() }}
         <span class="btn-text">{{ _('Отправить') }}</span>
       </button>
     </div>
@@ -1264,7 +1266,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
             class="btn-sender-info"
             onclick="togglePlanTicketInfo({{ ticket.id }})"
           >
-            {{ icons.icon_info() }}
+            {{ icons.icon_info(size=16) }}
           </button>
           {# Редактировать можно только самое последнее сообщение в чате
              (а не любое своё за последние 5 минут) — иначе правка задним
@@ -1304,7 +1306,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
             <span class="ticket-attachment-name">{{ ticket.attachment_original_name or _('Файл') }}</span>
           </button>
           {% endif %}
-          <div class="bubble-status">{{ icons.icon_sended() }}</div>
+          <div class="bubble-status">{{ icons.icon_check(size=14, style='color: #34B7F1') }}</div>
         </div>
 
         <div class="message-date">
@@ -1347,7 +1349,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
     {% if can_audit and not step_direct_approve %}
     {% if has_remarks and not is_approver_step %}
     <button type="button" class="chat-inline-btn chat-inline-btn-danger" data-open-step-signer-modal="error">
-      {{ icons.error_icon() }}
+      {{ icons.icon_alert() }}
       <span>{{ _('Не согласовать и направить на подпись') }}</span>
     </button>
     {% endif %}
@@ -1362,7 +1364,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
     {% endif %}
     {% if can_cancel %}
     <button type="button" id="cancelCheckBtn" class="chat-inline-btn chat-inline-btn-secondary">
-      {{ icons.icon_cancel() }}
+      {{ icons.icon_close() }}
       <span>{{ _('Отменить изменения') }}</span>
     </button>
     {% endif %}
@@ -1371,7 +1373,7 @@ progress_width = (completed_steps / total_steps * 100) if total_steps > 0 else 0
   {% else %}
   <div class="no-info-container">
     <div class="empty-state">
-      {{ icons.icon_no_info() }}
+      {{ icons.icon_message_empty() }}
       <h1>{{ _('Нет сообщений') }}</h1>
       <p class="empty-subtitle">
         {{ _('Для получения результатов проверки необходимо отправить план') }}
@@ -1397,7 +1399,7 @@ show_checkboxes %}
   {% set item_latest_cycle = (item_external_paths|map(attribute='cycle')|max) if item_external_paths else none %}
   {% set item_user_path = item_external_paths|selectattr('organization_id', 'equalto', current_user.organization_id)|selectattr('cycle', 'equalto', item_latest_cycle)|first if (current_user and current_user.organization_id and item_external_paths) else none %}
   <div
-    class="plan-cont {% if plan.is_draft %}plan-cont-redac {% elif plan.is_error %}plan-cont-eror {% elif plan.pending_signer_user_id %}plan-cont-signing {% elif plan.is_control %}plan-cont-control {% elif plan.is_queued_for_viewer %}plan-cont-transit {% elif plan.is_sent and current_user and (current_user.has_auditor_access or current_user.has_approver_access) and item_user_path and item_user_path.is_viewed %}plan-cont-sogl {% elif plan.is_sent %}plan-cont-sent {% elif plan.is_approved %}plan-cont-sub {% endif %}"
+    class="plan-cont apple-button {% if plan.is_draft %}plan-cont-redac {% elif plan.is_error %}plan-cont-eror {% elif plan.pending_signer_user_id %}plan-cont-signing {% elif plan.is_control %}plan-cont-control {% elif plan.is_queued_for_viewer %}plan-cont-transit {% elif plan.is_sent and current_user and (current_user.has_auditor_access or current_user.has_approver_access) and item_user_path and item_user_path.is_viewed %}plan-cont-sogl {% elif plan.is_sent %}plan-cont-sent {% elif plan.is_approved %}plan-cont-sub {% endif %}"
     data-plan="choose"
     data-name="{{ (plan.organization.full_name if plan.organization else '') | lower | e }}"
     data-okpo="{{ (plan.organization.okpo if plan.organization else '') | lower | e }}"
@@ -1418,7 +1420,7 @@ show_checkboxes %}
         {% endif %}
         {% if plan.organization and plan.organization.ynp %}
           <div class="plan-org-param" title="УНП: {{ plan.organization.ynp }}">
-            {{ icons.icon_org() }}
+            {{ icons.icon_building() }}
             {{ plan.organization.ynp }}
           </div>
         {% endif %}
@@ -1427,13 +1429,13 @@ show_checkboxes %}
 
       <div class="plan-cont-column-footer">
         <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_eco() }}</div>
+          <div class="date-icon black">{{ icons.icon_bulb() }}</div>
           <a class="data-plan" title="Целевой показатель энергосбережения (%)"
             >{{ plan.energy_saving or '0.0' }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_saving() }}</div>
+          <div class="date-icon black">{{ icons.icon_leaf() }}</div>
           <a
             class="data-plan"
             title="Целевой показатель по экономии ТЭР (т у.т.)"
@@ -1441,7 +1443,7 @@ show_checkboxes %}
           >
         </div>
         <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_half() }}</div>
+          <div class="date-icon black">{{ icons.icon_pie() }}</div>
           <a
             class="data-plan"
             title="Целевой показатель по доле местных ТЭР в КПТ (%)"
@@ -1449,7 +1451,7 @@ show_checkboxes %}
           >
         </div>
         <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_half() }}</div>
+          <div class="date-icon black">{{ icons.icon_pie() }}</div>
           <a class="data-plan" title="Целевой показатель по доле ВИЭ в КПТ"
             >{{ plan.share_energy or '0.0' }}</a
           >
@@ -1487,6 +1489,7 @@ show_checkboxes %}
         <button
           type="button"
           class="svg-btn tooltip-btn"
+          data-glass="button"
           {% if is_queued %}
           disabled
           title="{{ _('План ещё не дошёл до вашей организации по цепочке согласования') }}"
@@ -1494,7 +1497,7 @@ show_checkboxes %}
           onclick="window.location.href='{{ view_url }}'"
           {% endif %}
         >
-          {{ icons.icon_view() }}
+          {{ icons.icon_eye() }}
           <span class="tooltip-text">{{ _('В ожидании') if is_queued else _('Просмотр') }}</span>
           <span class="btn-text">{{ _('В ожидании') if is_queued else _('Просмотр') }}</span>
         </button>
@@ -1511,8 +1514,9 @@ show_checkboxes %}
             data-plan-id="{{ plan.id }}"
             type="submit"
             class="svg-btn delete-button tooltip-btn"
+            data-glass="button"
           >
-            {{ icons.icon_delete() }}
+            {{ icons.icon_trash() }}
             <span class="tooltip-text">{{ _('Удалить') }}</span>
           </button>
         </form>
@@ -1528,7 +1532,7 @@ show_checkboxes %}
 <div class="choose-plan">
   <div class="no-info-container">
     <div class="empty-state">
-      {{ icons.icon_no_info() }}
+      {{ icons.icon_message_empty() }}
       <h1>
         {{ custom_empty_message or _('По вашему запросу планов не найдено') }}
       </h1>
@@ -1577,9 +1581,9 @@ selected_status='all', selected_year='all') %}
     <div class="custom-dropdown org-search-type" data-filter-type="search-field">
       <button type="button" class="dropdown-toggle" aria-haspopup="listbox" aria-expanded="false" aria-label="{{ _('Искать по') }}">
         <span class="selected-option">{{ ns.label }}</span>
-        {{ icons.dropdown_arrow() }}
+        {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
       </button>
-      <div class="dropdown-menu-filter" role="listbox">
+      <div class="dropdown-menu-filter" data-glass="panel" role="listbox">
         {% for field, id, arg, label, placeholder in search_fields %}
         <div class="dropdown-item" role="option" tabindex="-1" data-field="{{ field }}" data-label="{{ label }}" data-placeholder="{{ placeholder }}" aria-selected="{{ 'true' if field == ns.field else 'false' }}">{{ placeholder }}</div>
         {% endfor %}
@@ -1619,9 +1623,9 @@ selected_status='all', selected_year='all') %}
         _('Есть ошибки') }} {% elif selected_status == 'approved' %} {{
         _('Утвержденные') }} {% else %} {{ _('Статус') }} {% endif %}
       </span>
-      {{ icons.dropdown_arrow() }}
+      {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
     </button>
-    <div class="dropdown-menu-filter">
+    <div class="dropdown-menu-filter" data-glass="panel">
       <div class="dropdown-item" data-value="all">{{ _('Все') }}</div>
 
       {% if current_user and (current_user.has_auditor_access or current_user.has_approver_access) and not (current_user.organization and current_user.organization.is_regular) %}
@@ -1673,9 +1677,9 @@ selected_status='all', selected_year='all') %}
         {% if selected_year == 'all' %}{{ _('Год') }} {% else %}{{ selected_year
         }}{% endif %}
       </span>
-      {{ icons.dropdown_arrow() }}
+      {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
     </button>
-    <div class="dropdown-menu-filter">
+    <div class="dropdown-menu-filter" data-glass="panel">
       <div class="dropdown-item" data-value="all">{{ _('Все года') }}</div>
       {% for year in years %}
       <div class="dropdown-item" data-value="{{ year }}">{{ year }}</div>
@@ -1694,9 +1698,9 @@ selected_status='all', selected_year='all') %}
         selected_region == '6' %}Минск {% elif selected_region =='7' %}Могилев
         {%else %}{{ _('Регион') }} {% endif %}
       </span>
-      {{ icons.dropdown_arrow() }}
+      {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
     </button>
-    <div class="dropdown-menu-filter">
+    <div class="dropdown-menu-filter" data-glass="panel">
       <div class="dropdown-item" data-value="all">{{ _('Все регионы') }}</div>
       <div class="dropdown-item" data-value="1">Брест</div>
       <div class="dropdown-item" data-value="2">Витебск</div>
@@ -1719,7 +1723,7 @@ selected_status='all', selected_year='all') %}
     <div class="per-page-select">
       <button type="button" class="per-page-toggle" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="per-page-label per-page-value">
         <span id="per-page-value">10</span>
-        {{ icons.dropdown_arrow() }}
+        {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
       </button>
       <div class="per-page-menu" role="listbox" aria-labelledby="per-page-label">
         {% for n in [10, 25, 50, 100] %}
@@ -1905,7 +1909,7 @@ selected_status='all', selected_year='all') %}
       <div class="app-group" style="margin: 0;">
       <label>Наименование</label>
       <div class="input-with-icon">
-        {{ icons.icon_org() }}
+        {{ icons.icon_building() }}
         <input type="text" value="{{ organization.full_name }}" placeholder="Наименование организации" class="app-input">
       </div>
       </div>
@@ -1917,8 +1921,8 @@ selected_status='all', selected_year='all') %}
       <span class="org-code-value">{{ organization.okpo or '—' }}</span>
       {% if organization.okpo %}
       <button type="button" class="org-code-copy" data-copy-value="{{ organization.okpo }}" title="{{ _('Скопировать') }}">
-        <span class="org-copy-icon">{{ icons.icon_coppy() }}</span>
-        <span class="org-copy-icon org-copy-done">{{ icons.icon_confirm() }}</span>
+        <span class="org-copy-icon">{{ icons.icon_copy() }}</span>
+        <span class="org-copy-icon org-copy-done">{{ icons.icon_check() }}</span>
       </button>
       {% endif %}
     </div>
@@ -1927,13 +1931,13 @@ selected_status='all', selected_year='all') %}
       <span class="org-code-value">{{ organization.ynp or _('Нет данных') }}</span>
       {% if organization.ynp %}
       <button type="button" class="org-code-copy" data-copy-value="{{ organization.ynp }}" title="{{ _('Скопировать') }}">
-        <span class="org-copy-icon">{{ icons.icon_coppy() }}</span>
-        <span class="org-copy-icon org-copy-done">{{ icons.icon_confirm() }}</span>
+        <span class="org-copy-icon">{{ icons.icon_copy() }}</span>
+        <span class="org-copy-icon org-copy-done">{{ icons.icon_check() }}</span>
       </button>
       {% endif %}
     </div>
     <div class="org-code-chip">
-      {{ icons.icon_region() }}
+      {{ icons.icon_map_pin() }}
       <span class="org-code-value">{{ organization.region.name or _('Нет данных') }}</span>
     </div>
     {#  Функции организации в маршруте плана — по флагам САМОЙ организации,
@@ -1948,7 +1952,7 @@ selected_status='all', selected_year='all') %}
     {% if current_user and current_user.is_support %}{% set _ignore = org_roles.append(_('Техподдержка')) %}{% endif %}
     {% for role_label in org_roles %}
     <div class="org-code-chip org-role-chip">
-      {{ icons.icon_org() }}
+      {{ icons.icon_building() }}
       <span class="org-code-value">{{ role_label }}</span>
     </div>
     {% endfor %}
@@ -1986,7 +1990,7 @@ selected_status='all', selected_year='all') %}
     <div class="app-group">
       <label>{{ label if loop.index == 1 else _('Дополнительный телефон') }}</label>
       <div class="input-with-icon">
-        {{ icons.icon_contacts() }}
+        {{ icons.icon_phone() }}
         <input type="text" value="{{ phone }}" class="app-input" />
       </div>
     </div>
@@ -1995,7 +1999,7 @@ selected_status='all', selected_year='all') %}
     <div class="app-group">
       <label>{{ label }}</label>
       <div class="input-with-icon">
-        {{ icons.icon_contacts() }}
+        {{ icons.icon_phone() }}
         <input type="text" value="" placeholder="{{ placeholder }}" class="app-input" />
       </div>
     </div>
@@ -2016,7 +2020,7 @@ selected_status='all', selected_year='all') %}
   <div class="modal-content ecp-modal-content" style="width: 480px; max-width: 92vw;">
     <div class="modal-header">
       <a id="modal-title">{{ _('Проверка ЭЦП') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
 
     <div class="ecp-modal-slides">
@@ -2024,7 +2028,7 @@ selected_status='all', selected_year='all') %}
         <p class="ecp-modal-hint">{{ _('Выберите способ подписания') }}</p>
         <div class="ecp-method-list">
           <button type="button" class="ecp-method-card" data-ecp-method="key" disabled>
-            <span class="ecp-method-icon">{{ icons.icon_sign() }}</span>
+            <span class="ecp-method-icon">{{ icons.icon_login() }}</span>
             <span class="ecp-method-body">
               <span class="ecp-method-title">{{ _('Аппаратный ключ ЭЦП') }}</span>
               <span class="ecp-method-desc">{{ _('Подпись с помощью USB-ключа') }}</span>
@@ -2032,7 +2036,7 @@ selected_status='all', selected_year='all') %}
             <span class="ecp-method-badge">{{ _('Скоро') }}</span>
           </button>
           <button type="button" class="ecp-method-card" data-ecp-method="cert">
-            <span class="ecp-method-icon">{{ icons.icon_file() }}</span>
+            <span class="ecp-method-icon">{{ icons.icon_file_text() }}</span>
             <span class="ecp-method-body">
               <span class="ecp-method-title">{{ _('Сертификат ЭЦП') }}</span>
               <span class="ecp-method-desc">{{ _('Файл сертификата (.cer)') }}</span>
@@ -2053,14 +2057,14 @@ selected_status='all', selected_year='all') %}
 
       <div class="ecp-modal-slide" data-ecp-slide="cert">
         <p class="ecp-cert-privacy-note">
-          {{ icons.icon_password() }}
+          {{ icons.icon_lock() }}
           {{ _('Сертификат используется только для проверки и никак не сохраняется сайтом.') }}
         </p>
 
         <div class="drop-certificate-container" data-ecp-cert-drop-container>
           <div class="drop-certificate-area" data-ecp-cert-drop>
             <div class="drop-certificate-content">
-              <div class="drop-certificate-icon">{{ icons.icon_add() }}</div>
+              <div class="drop-certificate-icon">{{ icons.icon_list_add() }}</div>
               <p class="drop-certificate-text">
                 {{ _('Перетащите файл сертификата сюда или') }}
                 <label class="drop-certificate-label" data-ecp-cert-label>{{ _('нажмите для выбора') }}</label>
@@ -2096,12 +2100,12 @@ selected_status='all', selected_year='all') %}
         </div>
 
         <div class="button-auth-area">
-          <button type="button" class="main-btn main-btn-primary" disabled data-ecp-cert-check-btn>
+          <button type="button" class="main-btn main-btn-primary apple-button" disabled data-ecp-cert-check-btn>
             <span class="btn-spinner" aria-hidden="true"></span>
-            {{ icons.icon_confirm() }}
+            {{ icons.icon_check() }}
             <span class="btn-text">{{ _('Проверить ЭЦП') }}</span>
           </button>
-          <button type="button" class="svg-btn" style="display:none;" data-ecp-cert-retry-btn>
+          <button type="button" class="svg-btn" data-glass="button" style="display:none;" data-ecp-cert-retry-btn>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
               <polyline points="21 3 21 9 15 9"/>
@@ -2112,13 +2116,13 @@ selected_status='all', selected_year='all') %}
       </div>
 
       <div class="ecp-modal-slide" data-ecp-slide="success">
-        <div class="ecp-success-icon">{{ icons.icon_confirm() }}</div>
+        <div class="ecp-success-icon">{{ icons.icon_check() }}</div>
         <p class="ecp-success-title">{{ _('Проверка ЭЦП пройдена') }}</p>
       </div>
     </div>
 
-    <button type="button" class="svg-btn ecp-modal-back" style="display:none;" data-ecp-back-btn>
-      {{ icons.back_icon() }}
+    <button type="button" class="svg-btn ecp-modal-back" data-glass="button" style="display:none;" data-ecp-back-btn>
+      {{ icons.icon_arrow_left() }}
       <span class="btn-text">{{ _('Назад') }}</span>
     </button>
   </div>

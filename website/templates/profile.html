@@ -4,7 +4,7 @@
 <div class="pers-page">
   {{ component.navigation_header('account', current_user) }}
   <div class="personal-acc-conteiner">
-    <!-- {{ component.page_title(_('Личный кабинет'), icons.icon_profile()) }} -->
+    <!-- {{ component.page_title(_('Личный кабинет'), icons.icon_user()) }} -->
     <div class="short-acc-info">
       <div class="circle-fi">
         {{ current_user.first_name[:1] | upper }}{{ current_user.last_name[:1] | upper }}
@@ -22,13 +22,13 @@
 
     <div class="profile-tabs" id="profileTabs" role="tablist">
       <button type="button" class="profile-tab active" data-tab="user" role="tab" aria-selected="true">
-        {{ icons.icon_profile() }}
+        {{ icons.icon_user() }}
         <span>{{ _('Данные пользователя') }}</span>
       </button>
       {# у техподдержки организации нет — вкладку не показываем #}
       {% if current_user.organization %}
       <button type="button" class="profile-tab" data-tab="org" role="tab" aria-selected="false">
-        {{ icons.icon_org() }}
+        {{ icons.icon_building() }}
         <span>{{ _('Организация') }}</span>
       </button>
       {% endif %}
@@ -49,7 +49,7 @@
         <span>{{ _('Сессия') }}</span>
       </button>
       <button type="button" class="profile-tab" data-tab="security" role="tab" aria-selected="false">
-        {{ icons.icon_password() }}
+        {{ icons.icon_lock() }}
         <span>{{ _('Безопасность') }}</span>
       </button>
     </div>
@@ -61,8 +61,8 @@
         </div>
         <div class="header-content-right">
           <div class="dropdown-menu-container">
-            <button type="button" class="svg-btn dots-btn" id="dots-profile-user" data-tooltip="Действия с профилем">
-                {{ icons.icon_dots() }}
+            <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-user" data-tooltip="Действия с профилем">
+                {{ icons.icon_more_vertical() }}
             </button>
 
             <div class="dropdown-menu" id="menu-profile-user">
@@ -73,7 +73,7 @@
                   </button>
                   {% if current_user.email %}
                   <button class="nav-menu-item" onclick="window.location.href='/change-email'">
-                      {{ icons.icon_email() }}
+                      {{ icons.icon_mail() }}
                       <span>{{ _('Изменить эл. адрес') }}</span>
                   </button>
                   {% endif %}
@@ -85,7 +85,7 @@
       <div class="app-group">
         <label>{{ _('ФИО') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_profile() }}
+          {{ icons.icon_user() }}
           <input
             type="text"
             value="{{ current_user.full_name }}"
@@ -98,14 +98,14 @@
         <div class="app-group">
           <label>{{ _('Логин') }}</label>
           <div class="input-with-icon">
-            {{ icons.icon_profile() }}
+            {{ icons.icon_user() }}
             <input type="text" value="{{ current_user.login or '' }}" placeholder="—" class="app-input" />
           </div>
         </div>
         <div class="app-group">
           <label>{{ _('Email') if (current_user.email or not current_user.organization) else _('Почта организации') }}</label>
           <div class="input-with-icon">
-            {{ icons.icon_email() }}
+            {{ icons.icon_mail() }}
             <input type="text" value="{{ current_user.contact_email or '' }}" placeholder="—" class="app-input" />
           </div>
         </div>
@@ -114,7 +114,7 @@
       <div class="app-group">
         <label>{{ _('Структурное подразделение') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_department() }}
+          {{ icons.icon_card_text(size=24) }}
           <input type="text" value="{{ current_user.department.name }}" class="app-input" />
         </div>
       </div>
@@ -123,7 +123,7 @@
       <div class="app-group">
         <label>{{ _('Должность') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_profile() }}
+          {{ icons.icon_user() }}
           <input
             type="text"
             value="{{ current_user.post or '' }}"
@@ -138,7 +138,7 @@
       <div class="app-group">
         <label>{{ _('Роль') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_settings() if (current_user.is_admin or support_only) else icons.icon_org() }}
+          {{ icons.icon_settings() if (current_user.is_admin or support_only) else icons.icon_building() }}
           <input
             type="text"
             value="{% if current_user.is_admin %}{{ _('Администратор') }}{% elif support_only %}{{ _('Техподдержка') }}{% else %}{{ {'executor': _('Исполнитель'), 'dept_head': _('Руководитель структурного подразделения'), 'org_head': _('Руководитель организации'), 'org_head_deputy': _('Заместитель руководителя организации')}.get(current_user.org_role, current_user.org_role) }}{% endif %}"
@@ -171,7 +171,7 @@
           <!-- {% if current_user.is_admin or current_user.org_role or support_only %}
           <div class="date-item">
             <div class="date-icon">
-              {{ icons.icon_settings() if (current_user.is_admin or support_only) else icons.icon_org() }}
+              {{ icons.icon_settings() if (current_user.is_admin or support_only) else icons.icon_building() }}
             </div>
             <div class="date-content">
               <div class="date-info">
@@ -197,14 +197,14 @@
         </div>
         <div class="header-content-right">
             <div class="dropdown-menu-container">
-                <button type="button" class="svg-btn dots-btn" id="dots-profile-org" data-tooltip="Действия с организацией">
-                    {{ icons.icon_dots() }}
+                <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-org" data-tooltip="Действия с организацией">
+                    {{ icons.icon_more_vertical() }}
                 </button>
 
                 <div class="dropdown-menu" id="menu-profile-org">
                     <div class="nav-menu-list">
                       <button class="nav-menu-item" id="orgUserbutton" {% if not can_change_modal %}disabled{% endif %}>
-                          {{ icons.icon_org() }}
+                          {{ icons.icon_building() }}
                           <span>{{ _('Сменить организацию') }}</span>
                       </button>
                       {#  Обновить данные организации из ЕГР по УНП — руководитель
@@ -348,7 +348,7 @@
       <div class="plan-executor-card role-card{% if employee.id == current_user.id %} plan-executor-card-self{% endif %}{% if not registered %} plan-executor-card-pending{% endif %}"
            data-role-card tabindex="0" role="button" aria-expanded="false"
            title="{{ _('Нажмите, чтобы узнать, что может эта роль') }}">
-        <div class="plan-executor-card-icon">{{ icons.icon_profile() }}</div>
+        <div class="plan-executor-card-icon">{{ icons.icon_user() }}</div>
         <div class="plan-executor-card-body">
           <span class="plan-executor-card-name">
             {% if registered %}
@@ -394,7 +394,7 @@
         <div class="plan-executor-card plan-executor-card-vacant role-card"
              data-role-card tabindex="0" role="button" aria-expanded="false"
              title="{{ _('Нажмите, чтобы узнать, что может эта роль') }}">
-          <div class="plan-executor-card-icon">{{ icons.icon_profile() }}</div>
+          <div class="plan-executor-card-icon">{{ icons.icon_user() }}</div>
           <div class="plan-executor-card-body">
             <span class="plan-executor-card-name">{{ meta.label }}</span>
             <span class="plan-executor-card-meta">{{ _('Место свободно') }}</span>
@@ -509,8 +509,8 @@
         </div>
         {% endfor %}
       </div>
-      <button type="button" class="main-btn main-btn-primary employees-invite-btn" data-open-admin-invite>
-        {{ icons.icon_add() }}
+      <button type="button" class="main-btn main-btn-primary employees-invite-btn apple-button" data-open-admin-invite>
+        {{ icons.icon_list_add() }}
         <span class="btn-text">{{ _('Пригласить администратора') }}</span>
       </button>
 
@@ -518,29 +518,29 @@
         <div class="modal-content invite-modal">
           <div class="modal-header">
             <a id="modal-title">{{ _('Пригласить администратора') }}</a>
-            {{ icons.icon_close() }}
+            {{ icons.icon_close(cls='close') }}
           </div>
           <form action="{{ url_for('views.invite_admin') }}" method="POST" id="inviteAdminForm" novalidate>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
             <div class="app-group">
               <label for="inviteAdminEmail">{{ _('Email администратора') }} <span class="required-star">*</span></label>
               <div class="input-with-icon">
-                {{ icons.icon_email() }}
+                {{ icons.icon_mail() }}
                 <input type="email" name="email" id="inviteAdminEmail" class="app-input" placeholder="name@company.by" autocomplete="off" required />
               </div>
               <span class="invite-field-error" id="inviteAdminEmailError">{{ _('Введите корректный email') }}</span>
             </div>
             <div class="invite-modal-note">
-              {{ icons.icon_info() }}
+              {{ icons.icon_info(size=16) }}
               <span>{{ _('На email придёт ссылка для входа — администратор задаст пароль и заполнит ФИО и телефон сам. Ссылка действует 1 час.') }}</span>
             </div>
             <div class="button-auth-area">
-              <button type="submit" class="main-btn main-btn-primary" id="inviteAdminSubmit" disabled>
+              <button type="submit" class="main-btn main-btn-primary apple-button" id="inviteAdminSubmit" disabled>
                 <span class="btn-spinner" aria-hidden="true"></span>
                 {{ icons.icon_send() }}
                 <span class="btn-text">{{ _('Отправить приглашение') }}</span>
               </button>
-              <button type="button" class="svg-btn" data-close-admin-invite>
+              <button type="button" class="svg-btn" data-glass="button" data-close-admin-invite>
                 <span class="btn-text">{{ _('Отмена') }}</span>
               </button>
             </div>
@@ -655,14 +655,14 @@
         </div>
         <div class="header-content-right">
           <div class="dropdown-menu-container">
-            <button type="button" class="svg-btn dots-btn" id="dots-profile-session" data-tooltip="Действия с сессией">
-                {{ icons.icon_dots() }}
+            <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-session" data-tooltip="Действия с сессией">
+                {{ icons.icon_more_vertical() }}
             </button>
 
             <div class="dropdown-menu" id="menu-profile-session">
                 <div class="nav-menu-list">
                   <button class="nav-menu-item" disabled>
-                      {{ icons.icon_cancel() }}
+                      {{ icons.icon_close() }}
                       <span>{{ _('Завершить все другие сессии') }}</span>
                   </button>
                 </div>
@@ -758,14 +758,14 @@
         {% if current_user.email %}
         <div class="header-content-right">
           <div class="dropdown-menu-container">
-            <button type="button" class="svg-btn dots-btn" id="dots-profile-password" data-tooltip="Действия с паролем">
-                {{ icons.icon_dots() }}
+            <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-password" data-tooltip="Действия с паролем">
+                {{ icons.icon_more_vertical() }}
             </button>
 
             <div class="dropdown-menu" id="menu-profile-password">
                 <div class="nav-menu-list">
                   <button class="nav-menu-item" onclick="window.location.href='/forgot-password'">
-                      {{ icons.icon_password() }}
+                      {{ icons.icon_lock() }}
                       <span>{{ _('Изменить пароль') }}</span>
                   </button>
                 </div>
@@ -810,7 +810,7 @@
                               <span class="confirm-delete-check" aria-hidden="true">{{ icons.icon_check() }}</span>
                           </div>
                           <button type="button" id="deleteProfileBtn" class="danger-zone-btn">
-                              {{ icons.icon_delete() }}
+                              {{ icons.icon_trash() }}
                               <span>{{ _('Удалить аккаунт') }}</span>
                           </button>
                       </div>
@@ -831,7 +831,7 @@
         <div class="dates-list">
           <div class="date-item">
             <div class="date-icon">
-              {{ icons.icon_profile() }}
+              {{ icons.icon_user() }}
             </div>
             <div class="date-content">
               <div class="date-info">

@@ -1,14 +1,13 @@
 {% extends "base.html" %}
+{% import 'macros/svg_icons.html' as icons %}
 {% block title %}{{ post.title }} - EnPlans{% endblock %}
 
 
 {% block content %}
 <div class="news_portal">
     <nav class="nav_flow">
-        <a href="/news" class="back_orbital">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M10 4L6 8L10 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+        <a href="/news" data-glass="button" class="svg-btn">
+            {{ icons.icon_arrow_left() }}
             Назад к новостям
         </a>
     </nav>

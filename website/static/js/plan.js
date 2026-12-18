@@ -2728,11 +2728,11 @@ function initEditableHeaders() {
             toggle.className = 'dropdown-toggle header-label-toggle';
             toggle.innerHTML = `
                 <span class="selected-option">${currentLabel}</span>
-                <svg class="dropdown-arrow" width="12" height="8" viewBox="0 0 12 8" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1 1L6 6L11 1" stroke="#666" stroke-width="2" stroke-linecap="round"/></svg>
+                <svg class="dropdown-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             `;
 
             const menu = document.createElement('div');
-            menu.className = 'dropdown-menu-filter header-label-menu';
+            menu.className = 'dropdown-menu-filter header-label-menu'; menu.setAttribute('data-glass', 'panel');
             menu.innerHTML = LABEL_OPTIONS.map(opt => `<div class="dropdown-item" data-value="${opt}">${opt}</div>`).join('');
 
             link.textContent = '';

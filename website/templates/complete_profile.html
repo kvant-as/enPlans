@@ -16,7 +16,7 @@
   <form class="steps-wrapper" method="POST" action="{{ url_for('auth.complete_profile') }}" id="complete-profile-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
     <div class="step auth-step-1 active auth-container">
-      <div class="auth-choose" style="justify-content: center" role="tablist">
+      <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
         <a class="auth-tab active wave-effect" role="tab" style="width: 100%" aria-selected="true">
           {{ _('Ввод персональных данных') }}
         </a>
@@ -51,7 +51,7 @@
           <input type="text" name="post" id="post" maxlength="35" placeholder="{{ _('Введите должность') }}" class="auth-input" required />
         </div>
         <div class="button-auth-area">
-          <button type="submit" class="main-btn main-btn-primary" id="complete-profile-submit" disabled>
+          <button type="submit" class="main-btn main-btn-primary apple-button" id="complete-profile-submit" disabled>
             {{ icons.icon_login() }}
             <span class="btn-text">{{ _('Зарегистрироваться') }}</span>
           </button>

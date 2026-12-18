@@ -19,14 +19,14 @@
   <div class="personal-acc-conteiner planed">
     <div class="header-content">
       <div class="header-content-left">
-        {{ component.page_title(_('Действия с планом'), icons.icon_main()) }}
+        {{ component.page_title(_('Действия с планом'), icons.icon_home()) }}
         <span id="planStatusBadgeWrap">{{ component.status_plan(plan, current_user) }}</span>
       </div>
     </div>
 
     <!-- {% if is_owner and last_internal_return_ticket %}
     <div class="plan-send-warning" style="margin-bottom: 16px;">
-      {{ icons.error_icon() }}
+      {{ icons.icon_alert() }}
       <div>
         <p class="plan-send-warning-title">{{ _('План возвращён на доработку') }}</p>
         <p>{{ last_internal_return_ticket.note }}</p>
@@ -49,7 +49,7 @@
         class="plan-action-tile"
 
       >
-        {{ icons.icon_profile() }}
+        {{ icons.icon_user() }}
         <span class="plan-action-tile-title">{{ _('Разработчик плана') }}</span>
         <span class="plan-action-tile-sub">{{ _('Кто фактически готовил план') }}</span>
       </button>
@@ -59,7 +59,7 @@
       <form action="{{ url_for('audit_bp.print_tickets', token=plan.token) }}" method="GET" target="_blank">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         <button type="submit" class="plan-action-tile" {% if not plan.tickets %}disabled{% endif %}>
-          {{ icons.icon_print() }}
+          {{ icons.icon_printer(size=24) }}
           <span class="plan-action-tile-title">{{ _('Распечатать сообщения') }}</span>
           <span class="plan-action-tile-sub">{{ _('Все сообщения по плану в печатную форму') }}</span>
         </button>
@@ -69,7 +69,7 @@
       <form action="{{ url_for('audit_bp.print_signatures', token=plan.token) }}" method="GET" target="_blank">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         <button type="submit" class="plan-action-tile" {% if not plan.sent_time %}disabled{% endif %}>
-          {{ icons.icon_print() }}
+          {{ icons.icon_printer(size=24) }}
           <span class="plan-action-tile-title">{{ _('Печать подписей') }}</span>
           <span class="plan-action-tile-sub">{{ _('Путь согласования плана в печатную форму') }}</span>
         </button>
@@ -95,7 +95,7 @@
           class="plan-action-tile plan-action-tile-danger"
           {% if plan.is_sent or plan.is_approved or plan.pending_signer_user_id or plan.is_historical %}disabled{% endif %}
         >
-          {{ icons.icon_delete() }}
+          {{ icons.icon_trash() }}
           <span class="plan-action-tile-title">{{ _('Удалить') }}</span>
           <span class="plan-action-tile-sub">{{ _('Безвозвратно удалить этот план') }}</span>
         </button>
@@ -115,7 +115,7 @@
           class="plan-action-tile"
           {% if not plan.is_draft or plan.pending_signer_user_id or plan.is_historical %}disabled{% endif %}
         >
-          {{ icons.control_icon() }}
+          {{ icons.icon_shield_check() }}
           <span class="plan-action-tile-title">{{ _('Пройти контроль') }}</span>
           <span class="plan-action-tile-sub">{{ _('Проверить план на ошибки перед отправкой') }}</span>
         </button>
@@ -141,7 +141,7 @@
         data-sent-at="{{ plan.sent_time.isoformat() if plan.sent_time else '' }}"
         {% if not plan.is_sent or plan.is_historical or cancel_send_deadline_passed %}disabled{% endif %}
       >
-        {{ icons.icon_cancel() }}
+        {{ icons.icon_close() }}
         <span class="plan-action-tile-title">{{ _('Отменить отправку') }}</span>
         <span class="plan-action-tile-sub" id="cancelSendBtnSub">{{ _('Доступно первые 5 минут — откат к подписанию, без следов в «Подписях»') }}</span>
       </button>
@@ -165,21 +165,21 @@
 
       {% if not plan.is_signed and plan.pending_signer_user_id == current_user.id %}
       <button type="button" id="internalSignBtn" class="plan-action-tile">
-        {{ icons.icon_confirm() }}
+        {{ icons.icon_check() }}
         <span class="plan-action-tile-title">{{ _('Подписать и отправить') }}</span>
         <span class="plan-action-tile-sub">{{ _('Подписать план ЭЦП и отправить по выбранному маршруту') }}</span>
       </button>
 
       {% if plan_forward_candidates %}
       <button type="button" id="planForwardSignBtn" class="plan-action-tile">
-        {{ icons.icon_add() }}
+        {{ icons.icon_list_add() }}
         <span class="plan-action-tile-title">{{ _('Направить на подпись') }}</span>
         <span class="plan-action-tile-sub">{{ _('Руководителю организации или его заместителю — он подпишет и отправит сам') }}</span>
       </button>
       {% endif %}
 
       <button type="button" id="internalReturnBtn" class="plan-action-tile plan-action-tile-danger">
-        {{ icons.icon_cancel() }}
+        {{ icons.icon_close() }}
         <span class="plan-action-tile-title">{{ _('Вернуть на внутреннюю доработку') }}</span>
         <span class="plan-action-tile-sub">{{ _('Отправить план обратно с указанием причины') }}</span>
       </button>
@@ -205,14 +205,14 @@
     {% if can_audit and not step_direct_approve %}
     <div class="plan-actions-grid plan-actions-grid-status">
       <button type="button" class="plan-action-tile" data-open-step-signer-modal="approved">
-        {{ icons.icon_confirm() }}
+        {{ icons.icon_check() }}
         <span class="plan-action-tile-title">{{ _('Утвердить') if is_approver_step else _('Согласовать') }}</span>
         <span class="plan-action-tile-sub">{{ _('Направить решение руководителю на подпись') }}</span>
       </button>
 
       {% if not is_approver_step %}
       <button type="button" id="stepRejectBtn" class="plan-action-tile plan-action-tile-danger">
-        {{ icons.icon_cancel() }}
+        {{ icons.icon_close() }}
         <span class="plan-action-tile-title">{{ _('Не согласовать и отправить на подпись') }}</span>
         <span class="plan-action-tile-sub">{{ _('Указать ошибки, приложить файл и направить руководителю') }}</span>
       </button>
@@ -231,7 +231,7 @@
     {% if org_head_block == 'no_staff' %}
     {#  В организации только руководитель — решение вынести некому. #}
     <div class="plan-send-warning plan-actions-staff-warning">
-      {{ icons.error_icon() }}
+      {{ icons.icon_alert() }}
       <div>
         <p class="plan-send-warning-title">{{ _('Некому рассмотреть план') }}</p>
         <p>
@@ -247,13 +247,13 @@
     {% endif %}
     <div class="plan-actions-grid plan-actions-grid-status">
       <button type="button" class="plan-action-tile" disabled title="{{ waits_hint }}">
-        {{ icons.icon_confirm() }}
+        {{ icons.icon_check() }}
         <span class="plan-action-tile-title">{{ _('Утвердить') if is_approver_step else _('Согласовать') }}</span>
         <span class="plan-action-tile-sub">{{ waits_hint }}</span>
       </button>
       {% if not is_approver_step %}
       <button type="button" class="plan-action-tile plan-action-tile-danger" disabled title="{{ waits_hint }}">
-        {{ icons.icon_cancel() }}
+        {{ icons.icon_close() }}
         <span class="plan-action-tile-title">{{ _('Не согласовать') }}</span>
         <span class="plan-action-tile-sub">{{ waits_hint }}</span>
       </button>
@@ -296,7 +296,7 @@
     <div class="plan-actions-grid" style="margin-top: 12px;">
       {% if not dept_head_forward_only %}
       <button type="button" id="stepInternalSignBtn" class="plan-action-tile">
-        {{ icons.icon_confirm() }}
+        {{ icons.icon_check() }}
         <span class="plan-action-tile-title">{{ _('Подписать') }}</span>
         <span class="plan-action-tile-sub">{{ _('Подписать решение электронной цифровой подписью и отправить') }}</span>
       </button>
@@ -305,7 +305,7 @@
           вернуть его на повторное рассмотрение нельзя. #}
       <button type="button" id="stepInternalReturnBtn" class="plan-action-tile plan-action-tile-danger"
               {% if is_approver_step %}disabled title="{{ _('На этапе утверждения решение только положительное') }}"{% endif %}>
-        {{ icons.icon_cancel() }}
+        {{ icons.icon_close() }}
         <span class="plan-action-tile-title">{{ _('Вернуть на повторное рассмотрение') }}</span>
         <span class="plan-action-tile-sub">
           {% if is_approver_step %}{{ _('Недоступно на этапе утверждения') }}{% else %}{{ _('Отправить решение обратно с указанием причины') }}{% endif %}
@@ -332,7 +332,7 @@
     {% if step_direct_approve %}
     <div class="plan-actions-grid" style="margin-top: 12px;">
       <button type="button" id="stepInternalSignBtn" class="plan-action-tile">
-        {{ icons.icon_confirm() }}
+        {{ icons.icon_check() }}
         <span class="plan-action-tile-title">{{ _('Одобрить') }}</span>
         <span class="plan-action-tile-sub">{{ _('Утвердить план электронной цифровой подписью') }}</span>
       </button>
@@ -344,11 +344,11 @@
 
     <div class="profile-tabs" id="planActionsInfoTabs" role="tablist">
       <button type="button" class="profile-tab active" data-tab="org" role="tab" aria-selected="true">
-        {{ icons.icon_org() }}
+        {{ icons.icon_building() }}
         <span>{{ _('Организация') }}</span>
       </button>
       <button type="button" class="profile-tab" data-tab="respondent" role="tab" aria-selected="false">
-        {{ icons.icon_profile() }}
+        {{ icons.icon_user() }}
         <span>{{ _('Ответственный исполнитель') }}</span>
       </button>
     </div>
@@ -366,7 +366,7 @@
       <div class="plan-executors-list">
         {% if not plan_executors_list and plan.user %}
         <div class="plan-executor-card">
-          <div class="plan-executor-card-icon">{{ icons.icon_profile() }}</div>
+          <div class="plan-executor-card-icon">{{ icons.icon_user() }}</div>
           <div class="plan-executor-card-body">
             <span class="plan-executor-card-name">{{ plan.user.last_name }} {{ plan.user.first_name }} {{ plan.user.patronymic_name or '' }}</span>
             <span class="plan-executor-card-meta">
@@ -377,7 +377,7 @@
         {% else %}
         {% for ex in plan_executors_list %}
         <div class="plan-executor-card">
-          <div class="plan-executor-card-icon">{{ icons.icon_profile() }}</div>
+          <div class="plan-executor-card-icon">{{ icons.icon_user() }}</div>
           <div class="plan-executor-card-body">
             <span class="plan-executor-card-name">{{ ex.user.last_name }} {{ ex.user.first_name }} {{ ex.user.patronymic_name or '' }}</span>
             <span class="plan-executor-card-meta">
@@ -400,7 +400,7 @@
       <div class="signer-picker plan-executor-picker" id="executorPicker">
         <button type="button" class="signer-picker-toggle" id="executorPickerToggle">
           <span class="signer-picker-value">{{ _('Добавить сотрудника') }}</span>
-          {{ icons.dropdown_arrow() }}
+          {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
         </button>
         <div class="signer-picker-menu" id="executorPickerMenu">
           {% for c in plan_executor_candidates %}
@@ -478,7 +478,7 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
       <a id="modal-title">{{ _('Отменить отправку') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     {#  «Отменить отправку» — просто откат последнего действия («Подписать и
         отправить»): причина не нужна, в «Подписях» ничего не остаётся
@@ -491,10 +491,10 @@
       </p>
       <div class="button-auth-area">
         <button type="submit" id="cancelSendSubmit" class="no-submit-button blue">
-          {{ icons.icon_cancel() }}
+          {{ icons.icon_close() }}
           <span class="btn-text">{{ _('Отменить отправку') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-close-modal-btn="cancelSendModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="cancelSendModal">
           <span class="btn-text">{{ _('Не отменять') }}</span>
         </button>
       </div>
@@ -506,7 +506,7 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
       <a id="modal-title">{{ _('Отменить изменения') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="cancelCheckForm" action="{{ url_for('plan_bp.api_change_plan_status', token=plan.token) }}" method="POST" data-ajax-status-form data-close-modal="cancelCheckModal">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -525,10 +525,10 @@
       </div>
       <div class="button-auth-area">
         <button type="submit" id="cancelCheckSubmit" class="no-submit-button blue" disabled>
-          {{ icons.icon_confirm() }}
+          {{ icons.icon_check() }}
           <span class="btn-text">{{ _('Подтвердить отмену') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-close-modal-btn="cancelCheckModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="cancelCheckModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
       </div>
@@ -544,7 +544,7 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw; min-height: 480px">
     <div class="modal-header">
       <a id="modal-title">{% if step_can_self_sign %}{{ _('Кто подписывает решение') }}{% else %}{{ _('Выберите руководителя для подписания решения') }}{% endif %}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="stepSignerForm" action="{{ url_for('plan_bp.step_submit_for_signature', token=plan.token) }}" method="POST">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -554,7 +554,7 @@
         <div class="signer-picker" id="stepSignerPicker">
           <button type="button" class="signer-picker-toggle" id="stepSignerPickerToggle" {% if not step_signer_candidates and not step_can_self_sign %}disabled{% endif %}>
             <span class="signer-picker-value" id="stepSignerPickerValue">{{ _('Выберите руководителя') }}</span>
-            {{ icons.dropdown_arrow() }}
+            {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
           </button>
           <div class="signer-picker-menu" id="stepSignerPickerMenu">
             {% if step_can_self_sign %}
@@ -575,7 +575,7 @@
       </div>
       {% if not step_signer_candidates and not step_can_self_sign %}
       <div class="plan-send-warning">
-        {{ icons.error_icon() }}
+        {{ icons.icon_alert() }}
         <div>
           <p class="plan-send-warning-title">{{ _('Некому подписать') }}</p>
           <p>{{ _('В организации не назначен ни руководитель структурного подразделения, ни руководитель организации.') }}</p>
@@ -584,10 +584,10 @@
       {% endif %}
       <div class="button-auth-area">
         <button type="submit" id="stepSignerSubmit" class="no-submit-button blue" disabled>
-          {{ icons.icon_confirm() }}
+          {{ icons.icon_check() }}
           <span class="btn-text">{{ _('Подтвердить отправку') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-close-modal-btn="stepSignerModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="stepSignerModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
       </div>
@@ -599,7 +599,7 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw; min-height: 480px">
     <div class="modal-header">
       <a id="modal-title">{{ _('Выберите руководителя организации') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="forwardSignerForm" action="{{ url_for('plan_bp.step_forward_signature', token=plan.token) }}" method="POST">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -608,7 +608,7 @@
         <div class="signer-picker" id="forwardSignerPicker">
           <button type="button" class="signer-picker-toggle" id="forwardSignerPickerToggle" {% if not step_org_head_candidates %}disabled{% endif %}>
             <span class="signer-picker-value" id="forwardSignerPickerValue">{{ _('Выберите руководителя') }}</span>
-            {{ icons.dropdown_arrow() }}
+            {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
           </button>
           <div class="signer-picker-menu" id="forwardSignerPickerMenu">
             {% for candidate in step_org_head_candidates %}
@@ -623,7 +623,7 @@
       </div>
       {% if not step_org_head_candidates %}
       <div class="plan-send-warning">
-        {{ icons.error_icon() }}
+        {{ icons.icon_alert() }}
         <div>
           <p class="plan-send-warning-title">{{ _('Некому подписать') }}</p>
           <p>{{ _('В организации не назначен руководитель организации.') }}</p>
@@ -632,10 +632,10 @@
       {% endif %}
       <div class="button-auth-area">
         <button type="submit" id="forwardSignerSubmit" class="no-submit-button blue" disabled>
-          {{ icons.icon_confirm() }}
+          {{ icons.icon_check() }}
           <span class="btn-text">{{ _('Подтвердить отправку') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-close-modal-btn="forwardSignerModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="forwardSignerModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
       </div>
@@ -647,7 +647,7 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw; min-height: 480px">
     <div class="modal-header">
       <a id="modal-title">{{ _('Выберите, кому направить план на подпись') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="planForwardSignerForm" action="{{ url_for('plan_bp.forward_internal_signature', token=plan.token) }}" method="POST">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -656,7 +656,7 @@
         <div class="signer-picker" id="planForwardSignerPicker">
           <button type="button" class="signer-picker-toggle" id="planForwardSignerPickerToggle" {% if not plan_forward_candidates %}disabled{% endif %}>
             <span class="signer-picker-value" id="planForwardSignerPickerValue">{{ _('Выберите руководителя') }}</span>
-            {{ icons.dropdown_arrow() }}
+            {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
           </button>
           <div class="signer-picker-menu" id="planForwardSignerPickerMenu">
             {% for candidate in plan_forward_candidates %}
@@ -671,7 +671,7 @@
       </div>
       {% if not plan_forward_candidates %}
       <div class="plan-send-warning">
-        {{ icons.error_icon() }}
+        {{ icons.icon_alert() }}
         <div>
           <p class="plan-send-warning-title">{{ _('Некому направить') }}</p>
           <p>{{ _('В организации не назначен руководитель организации или его заместитель.') }}</p>
@@ -680,10 +680,10 @@
       {% endif %}
       <div class="button-auth-area">
         <button type="submit" id="planForwardSignerSubmit" class="no-submit-button blue" disabled>
-          {{ icons.icon_confirm() }}
+          {{ icons.icon_check() }}
           <span class="btn-text">{{ _('Направить') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-close-modal-btn="planForwardSignerModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="planForwardSignerModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
       </div>
@@ -695,7 +695,7 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
       <a id="modal-title">{{ _('Вернуть на повторное рассмотрение') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="stepReturnForm" action="{{ url_for('plan_bp.step_internal_return', token=plan.token) }}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -706,7 +706,7 @@
           <span class="chat-attach-preview-name" id="stepReturnAttachPreviewName"></span>
           <button type="button" class="chat-attach-remove" id="stepReturnAttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
         </div>
-        <div class="bottom_tickets_arrea">
+        <div class="bottom_tickets_arrea" data-glass="panel">
           <div class="textarea-wrapper">
             <textarea
               name="note"
@@ -732,7 +732,7 @@
       </div>
       <div class="button-auth-area">
         <div></div>
-        <button type="button" class="svg-btn" data-close-modal-btn="stepReturnModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="stepReturnModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
       </div>
@@ -744,7 +744,7 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
       <a id="modal-title">{{ _('Вернуть на внутреннюю доработку') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="internalReturnForm" action="{{ url_for('plan_bp.internal_return', token=plan.token) }}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -755,7 +755,7 @@
           <span class="chat-attach-preview-name" id="internalReturnAttachPreviewName"></span>
           <button type="button" class="chat-attach-remove" id="internalReturnAttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
         </div>
-        <div class="bottom_tickets_arrea">
+        <div class="bottom_tickets_arrea" data-glass="panel">
           <div class="textarea-wrapper">
             <textarea
               name="note"
@@ -781,7 +781,7 @@
       </div>
       <div class="button-auth-area">
         <div></div>
-        <button type="button" class="svg-btn" data-close-modal-btn="internalReturnModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="internalReturnModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
       </div>
@@ -797,13 +797,13 @@
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
       <a id="modal-title">{{ _('Не согласовать и отправить на подпись') }}</a>
-      {{ icons.icon_close() }}
+      {{ icons.icon_close(cls='close') }}
     </div>
     <form id="stepRejectForm" action="{{ url_for('plan_bp.step_submit_for_signature', token=plan.token) }}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <input type="hidden" name="decision" value="error" />
       <div class="plan-send-warning" style="margin-bottom: 12px;">
-        {{ icons.error_icon() }}
+        {{ icons.icon_alert() }}
         <div>
           <p class="plan-send-warning-title">{{ _('Чтобы не согласовать план') }}</p>
           <p>{{ _('Необходимо написать текст ошибки и прикрепить файл с замечаниями — оба поля обязательны.') }}</p>
@@ -816,7 +816,7 @@
           <span class="chat-attach-preview-name" id="stepRejectAttachPreviewName"></span>
           <button type="button" class="chat-attach-remove" id="stepRejectAttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
         </div>
-        <div class="bottom_tickets_arrea">
+        <div class="bottom_tickets_arrea" data-glass="panel">
           <div class="textarea-wrapper">
             <textarea
               name="note"
@@ -840,7 +840,7 @@
         <div class="signer-picker" id="stepRejectSignerPicker">
           <button type="button" class="signer-picker-toggle" id="stepRejectSignerPickerToggle" {% if not step_signer_candidates and not step_can_self_sign %}disabled{% endif %}>
             <span class="signer-picker-value" id="stepRejectSignerPickerValue">{{ _('Выберите руководителя') }}</span>
-            {{ icons.dropdown_arrow() }}
+            {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
           </button>
           <div class="signer-picker-menu" id="stepRejectSignerPickerMenu">
             {% if step_can_self_sign %}
@@ -861,7 +861,7 @@
       </div>
       {% if not step_signer_candidates and not step_can_self_sign %}
       <div class="plan-send-warning">
-        {{ icons.error_icon() }}
+        {{ icons.icon_alert() }}
         <div>
           <p class="plan-send-warning-title">{{ _('Некому подписать') }}</p>
           <p>{{ _('В организации не назначен ни руководитель структурного подразделения, ни руководитель организации.') }}</p>
@@ -873,7 +873,7 @@
           {{ icons.icon_send() }}
           <span class="btn-text">{{ _('Отправить на подпись') }}</span>
         </button>
-        <button type="button" class="svg-btn" data-close-modal-btn="stepRejectModal">
+        <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="stepRejectModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
       </div>

@@ -5,23 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <script>
-      // Применяем тему до отрисовки страницы, чтобы не было "мигания".
-      // По умолчанию — светлая тема, независимо от системных настроек;
-      // тёмная включается только явным выбором пользователя (переключатель).
-      // Пока тёмная тема выключена (DARK_THEME_ENABLED), всегда светлая —
-      // сохранённый ранее выбор не применяется.
-      (function () {
-        var darkEnabled = {{ 'true' if config.DARK_THEME_ENABLED else 'false' }};
-        try {
-          var saved = darkEnabled ? localStorage.getItem('enplans-theme') : null;
-          document.documentElement.setAttribute('data-theme', saved || 'light');
-        } catch (e) {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
-        window.ENPLANS_DARK_THEME_ENABLED = darkEnabled;
-      })();
-    </script>
 
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet">
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
@@ -40,19 +23,19 @@
         <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
     {% endblock %}
 
-    <!-- Тёмная тема — подключается последней, чтобы её переопределения всегда побеждали -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
 
     <title>{% block title %}{{ _('EnPlans') }}{% endblock %}</title>
     <script src="https://unpkg.com/lenis@1.1.18/dist/lenis.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/gh/millkivey/liquid-glass@1.4.1/dist/liquid-glass.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/gh/millkivey/apple-buttons@1.0.0/apple-buttons.min.js"></script>
   </head>
   <body>
     {% import 'macros/svg_icons.html' as icons %}
     {% import 'macros/affects.html' as affects %}
     {% import 'macros/components.html' as component %}
 
-    <header class="fixed-header">
+    <header class="fixed-header" data-glass="panel">
         <nav>
             <div class="header-aside" onclick="window.location.href='/'">
                 <div class="logo-wrapper {% if current_user and current_user.is_authenticated %}
@@ -69,15 +52,10 @@
             </div>
             
             <div class="header-bside">
-                {% if not current_user.is_authenticated %}        
-                    <button type="button" class="svg-btn tooltip-btn contacts" onclick="navigateToSection('contacts-cont')">
-                        {{ icons.icon_contacts() }}
-                        <span class="tooltip-text">{{ _('Контакты') }}</span>
-                    </button>
-                {% else %}
+                {% if current_user.is_authenticated %}
                     <div class="notif-wrapper">
-                        <button type="button" class="svg-btn tooltip-btn" id="notifBtn">
-                            {{ icons.icon_notif() }} 
+                        <button type="button" data-glass="button" class="svg-btn tooltip-btn" id="notifBtn">
+                            {{ icons.icon_bell() }} 
                             <span class="tooltip-text">{{ _('Уведомления') }}</span>
                             <span id="notifCount" class="notif-count" style="display: none;">0</span>
                         </button>
@@ -88,45 +66,42 @@
                                     <span class="notif-header-count" id="notifHeaderCount" style="display: none;">0</span>
                                 </div>
                                 <button id="markAllRead" type="button" class="notif-read-all">
-                                    {{ icons.icon_read_all() }}
+                                    {{ icons.icon_check_double() }}
                                     <span>{{ _('Прочитать все') }}</span>
                                 </button>
                             </div>
                             <div class="notif-body" id="notifList"></div>
                         </div>
                     </div>
-                    <!-- <button type="button" class="svg-btn tooltip-btn helper" onclick="ChatModule.toggleChat()">
-                        {{ icons.icon_helper() }}
+                    <!-- <button type="button" data-glass="button" class="svg-btn tooltip-btn helper" onclick="ChatModule.toggleChat()">
+                        {{ icons.icon_chat() }}
                         <span class="tooltip-text">{{ _('Консультант') }}</span>
                     </button> -->
                 {% endif %}
-                <button type="button" class="svg-btn tooltip-btn help" onclick="window.location.href='/FAQ'">
+                <button type="button" data-glass="button" class="svg-btn tooltip-btn contacts" onclick="navigateToSection('contacts-cont')">
+                    {{ icons.icon_phone() }}
+                    <span class="tooltip-text">{{ _('Контакты') }}</span>
+                </button>
+                <button type="button" data-glass="button" class="svg-btn tooltip-btn help" onclick="window.location.href='/FAQ'">
                     {{ icons.icon_help() }} 
                     <span class="tooltip-text">{{ _('Помощь') }}</span>
                 </button>
-                <button type="button" class="svg-btn tooltip-btn news" onclick="window.location.href='/news'">
-                    {{ icons.icon_news() }}
+                <button type="button" data-glass="button" class="svg-btn tooltip-btn news" onclick="window.location.href='/news'">
+                    {{ icons.icon_newspaper() }}
                     <span class="tooltip-text">{{ _('Новости') }}</span>
                 </button>
-                {% if config.DARK_THEME_ENABLED %}
-                <button type="button" class="svg-btn tooltip-btn theme-toggle" id="themeToggle">
-                    {{ icons.icon_theme_sun() }}
-                    {{ icons.icon_theme_moon() }}
-                    <span class="tooltip-text">{{ _('Тема оформления') }}</span>
-                </button>
-                {% endif %}
 
 
                 {#
-                <button type="button" class="svg-btn tooltip-btn" onclick="window.location.href='{{ url_for('auth.login') }}'">
-                    {{ icons.icon_proflie() }}
+                <button type="button" data-glass="button" class="svg-btn tooltip-btn" onclick="window.location.href='{{ url_for('auth.login') }}'">
+                    {{ icons.icon_user() }}
                     <span class="tooltip-text">{{ _('Войти') }}</span>
                     <span class="btn-text">{{ _('Войти') }}</span>
                 </button>#}
 
                 <div class="divider"></div>
 
-                <div class="user-container" id="user-profile-panel-trigger">
+                <div class="user-container" id="user-profile-panel-trigger" data-glass="button">
                     <div class="avatar-wrapper">
                         <div class="avatar-circle">
                             {% if current_user.is_authenticated %}
@@ -141,7 +116,7 @@
                     <span class="chevron-icon">›</span>
                 </div>
 
-                <div class="user-profile-panel" id="user-profile-panel" role="dialog" aria-modal="true" aria-label="{{ _('Меню') }}" tabindex="-1">
+                <div class="user-profile-panel" data-glass="panel" id="user-profile-panel" role="dialog" aria-modal="true" aria-label="{{ _('Меню') }}" tabindex="-1">
                     <div class="user-profile-panel-head">
                         <span class="user-profile-panel-title">{{ _('Меню') }}</span>
                         <button type="button" class="user-profile-panel-close" id="user-profile-panel-close" aria-label="{{ _('Закрыть меню') }}">
@@ -175,16 +150,16 @@
                             <hr>
                         {% endif %}
                         <button type="button" class="nav-menu-item" onclick="window.location.href='/'">
-                            {{ icons.icon_main() }}
+                            {{ icons.icon_home() }}
                             <span>{{ _('Главная') }}</span>
                         </button>
                         {% if current_user.is_authenticated %}
                             <button type="button" class="nav-menu-item" onclick="window.location.href='/plans'">
-                                {{ icons.icon_plans() }}
+                                {{ icons.icon_calendar() }}
                                 <span>{{ _('Планы') }}</span>
                             </button>
                             <button type="button" class="nav-menu-item" onclick="ChatModule.toggleChat()">
-                                {{ icons.icon_helper() }}
+                                {{ icons.icon_chat() }}
                                 <span>{{ _('Консультант') }}</span>
                             </button>
                         {% endif %}
@@ -201,11 +176,11 @@
                             <span>{{ _('Помощь') }}</span>
                         </button>
                         <button type="button" class="nav-menu-item" onclick="window.location.href='/news'">
-                            {{ icons.icon_news() }}
+                            {{ icons.icon_newspaper() }}
                             <span>{{ _('Новости') }}</span>
                         </button>
                         <button type="button" class="nav-menu-item" onclick="navigateToSection('contacts-cont')">
-                            {{ icons.icon_contacts() }}
+                            {{ icons.icon_phone() }}
                             <span>{{ _('Контакты') }}</span>
                         </button>
                         <button type="button" class="nav-menu-item newyear-toggle" role="switch" aria-checked="false" data-newyear-toggle>
@@ -255,7 +230,7 @@
                     <span class="btn-text">{{ _('Отмена') }}</span>
                 </button>
                 <button type="submit" class="no-submit-button red" id="confirmYes">
-                    {{ icons.icon_confirm() }}
+                    {{ icons.icon_check() }}
                     <span class="btn-text" id="confirm-yes-text">{{ _('«Да» (безвозвратное удаление записи)') }}</span>
                 </button>
             </div> 
@@ -274,7 +249,7 @@
             <label>
               <input type="radio" name="entity_type" value="organization_org_small" class="radio-org-input" checked />
               <div class="radio-org-card" data-type="organization">
-                {{ icons.icon_half() }}
+                {{ icons.icon_pie() }}
                 <div class="radio-org-subtitle">Организация с потреблением</div>
                 <div class="radio-org-title">До 25 тыс. т у. т. включительно</div>
               </div>
@@ -283,7 +258,7 @@
             <label>
               <input type="radio" name="entity_type" value="organization_org_large" class="radio-org-input" />
               <div class="radio-org-card" data-type="organization">
-                {{ icons.icon_org() }}
+                {{ icons.icon_building() }}
                 <div class="radio-org-subtitle">Организация с потреблением</div>
                 <div class="radio-org-title">Более 25 тыс. т у. т.</div>
               </div>
@@ -291,7 +266,7 @@
           </div>
           <div class="button-auth-area">
             <button type="submit" class="no-submit-button blue">
-              {{ icons.icon_confirm() }}
+              {{ icons.icon_check() }}
               <span class="btn-text">{{ _('Подтвердить') }}</span>
             </button>
           </div>
@@ -302,14 +277,14 @@
 
     {% if context_menu and current_user and current_user.org_role in ('executor', 'dept_head') and current_user.organization and current_user.organization.is_regular %}
         {% set is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or (plan.org_id != current_user.organization_id)%}
-        <div id="MenuMainTable" class="white-panel" style="display:none;">
+        <div id="MenuMainTable" class="white-panel" data-glass="panel" style="display:none;">
             <button {% if is_disabled %}disabled{% endif %}  id="contextEditButton">
                 {{ icons.icon_edit() }}
                 <span>{{ _('Редактировать') }}</span>
             </button>
             <form id="removeForm" method="POST">
                 <button type="button" {% if is_disabled %}disabled{% endif %} id="contextDeleteButton">
-                    {{ icons.icon_delete() }}
+                    {{ icons.icon_trash() }}
                     <span>{{ _('Удалить') }}</span>
                 </button>
             </form>
@@ -321,7 +296,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h1 id="modal-title">{{ _('Выберите Организация') }}</h1>
-                    {{ icons.icon_close() }}  
+                    {{ icons.icon_close(cls='close') }}  
                 </div>
                 
                 <div class="modal-body">
@@ -379,8 +354,8 @@
                             <input type="hidden" name="item_type" data-action="selected-item-type">
                             
                             <div class="button-auth-area">
-                                <button type="submit" class="main-btn main-btn-primary" data-action="submit">
-                                    {{ icons.icon_confirm() }}
+                                <button type="submit" class="main-btn main-btn-primary apple-button" data-action="submit">
+                                    {{ icons.icon_check() }}
                                     <span class="btn-text">{{ _('Сохранить организацию') }}</span>
                                 </button>
                             </div>
@@ -395,7 +370,7 @@
 
     <div id="system-welcom-modal-profile" class="modal" style="display: none;">
         <div class="info-modal-content">
-            {{ icons.icon_close() }}
+            {{ icons.icon_close(cls='close') }}
             <div class="info-modal-content">
                 <div class="modal-slides-container">
                     <div class="modal-slide active">
@@ -443,11 +418,11 @@
                     </div>  
 
                     <div class="slides-navigation-vertical">
-                        <button class="slide-prev-vertical" aria-label="Предыдущий слайд">
-                            {{ icons.icon_prev_slide() }}
+                        <button class="slide-prev-vertical" data-glass="button" aria-label="Предыдущий слайд">
+                            {{ icons.icon_chevron_left() }}
                         </button>
-                        <button class="slide-next-vertical" aria-label="Следующий слайд">
-                            {{ icons.icon_next_slide() }}
+                        <button class="slide-next-vertical" data-glass="button" aria-label="Следующий слайд">
+                            {{ icons.icon_chevron_right() }}
                         </button>
                     </div>
                 </div>
@@ -488,7 +463,6 @@
         <script src="{{ url_for('static', filename='js/plan.js') }}"></script>
         <script src="{{ url_for('static', filename='js/cookie.js') }}"></script>
         <script src="{{ url_for('static', filename='js/header.js') }}"></script>
-        <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     <script src="{{ url_for('static', filename='js/snow.js') }}"></script>
         {% if current_user and current_user.is_authenticated %}
         <script src="{{ url_for('static', filename='js/session-guard.js') }}"></script>
@@ -634,20 +608,20 @@
                     <h4>Контакты</h4>
                     <div class="contact-info">
                         <div class="contact-item">
-                            {{ icons.icon_email() }}
+                            {{ icons.icon_mail() }}
                             <a href="mailto:energoeffect@gosstandart.gov.by">energoeffect@gosstandart.gov.by</a>
                         </div>
                         <div class="contact-item">
-                            {{ icons.icon_location() }}
+                            {{ icons.icon_map_pin() }}
                             <span>пл. Свободы 17, г. Минск</span>
                         </div>
                         <div class="contact-item">
-                            {{ icons.icon_contacts() }}
+                            {{ icons.icon_phone() }}
                             <a href="tel:+375173270000">+375 (17) 338-50-51</a>
                         </div>
                         {% if current_user.is_authenticated %}
                         <div class="contact-item">
-                            {{ icons.icon_support() }}
+                            {{ icons.icon_headset() }}
                             <a href="#" onclick="ChatModule.open(); return false;">Чат поддержки</a>
                         </div>
                         {% endif %}

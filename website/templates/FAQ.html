@@ -208,7 +208,7 @@
                (вид акта, дата, номер, название) и убрать предупреждение ниже. #}
             <h3>Нормативная основа</h3>
             <div class="callout callout--warning">
-              <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+              <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
               <div class="callout-body">
                 <p class="callout-title">Информация уточняется</p>
                 <p>Перечень документов ниже предварительный: реквизиты и формулировки могут быть неточными и будут уточнены.</p>
@@ -243,7 +243,7 @@
               <div></div>
               <a href="#before-register" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -278,7 +278,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </span>
             <div class="role-flow-card role-flow-card--approve">
-              <span class="role-flow-icon">{{ icons.approved_icon() }}</span>
+              <span class="role-flow-icon">{{ icons.icon_check_circle() }}</span>
               <h5 class="role-flow-title">Утверждающая организация</h5>
               <p class="role-flow-text">Завершает маршрут рассмотрения и утверждает планы мероприятий</p>
             </div>
@@ -294,7 +294,7 @@
           <div class="org-roles">
             <div class="org-role-card org-role-card--oh">
               <div class="org-role-head">
-                <span class="org-role-icon">{{ icons.icon_org() }}</span>
+                <span class="org-role-icon">{{ icons.icon_building() }}</span>
                 <div>
                   <h4 class="org-role-title">Руководитель организации</h4>
                 </div>
@@ -307,7 +307,7 @@
             </div>
             <div class="org-role-card org-role-card--dp">
               <div class="org-role-head">
-                <span class="org-role-icon">{{ icons.icon_sign() }}</span>
+                <span class="org-role-icon">{{ icons.icon_login() }}</span>
                 <div>
                   <h4 class="org-role-title">Заместитель руководителя</h4>
                 </div>
@@ -319,7 +319,7 @@
             </div>
             <div class="org-role-card org-role-card--dh">
               <div class="org-role-head">
-                <span class="org-role-icon">{{ icons.icon_profile() }}</span>
+                <span class="org-role-icon">{{ icons.icon_user() }}</span>
                 <div>
                   <h4 class="org-role-title">Руководитель структурного подразделения</h4>
                 </div>
@@ -345,7 +345,7 @@
           </div>
 
           <div class="callout callout--warning">
-            <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+            <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
             <div class="callout-body">
               <p class="callout-title">Важно!</p>
               <p>В профиле одной организации может быть не более 7 активных учетных записей (по одному руководителю организации и его заместителю, а также несколько исполнителей и руководителей структурных подразделений). У каждого сотрудника может быть только одна роль.</p>
@@ -354,12 +354,12 @@
 
           <div class="answer-navigation">
             <a href="#what-is" class="nav-btn prev">
-              {{ icons.back_icon() }}
+              {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
             <a href="#getting-started" class="nav-btn next">
               <span>Следующий вопрос</span>
-              {{ icons.next_icon() }}
+              {{ icons.icon_arrow_right() }}
             </a>
           </div>
         </div>
@@ -438,7 +438,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                   </span>
                   <div class="role-flow-card role-flow-card--approve">
-                    <span class="role-flow-icon">{{ icons.approved_icon() }}</span>
+                    <span class="role-flow-icon">{{ icons.icon_check_circle() }}</span>
                     <h5 class="role-flow-title">Утверждающая организация</h5>
                     <p class="role-flow-text">Последняя в маршруте — утверждает план</p>
                   </div>
@@ -504,7 +504,7 @@
                   <img src="/static/img/faq/register-step7.png" alt="Добавление сотрудников" class="faq-image">
                 </div>
                 <div class="callout callout--warning">
-                  <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+                  <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
                   <div class="callout-body">
                     <p class="callout-title">Важно</p>
                     <p>После регистрации руководитель организации обязательно должен добавить в систему хотя бы одного сотрудника (исполнителя или руководителя структурного подразделения).
@@ -555,12 +555,12 @@
 
           <div class="answer-navigation">
             <a href="#before-register" class="nav-btn prev">
-              {{ icons.back_icon() }}
+              {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
             <a href="#create-plan" class="nav-btn next">
               <span>Следующий вопрос</span>
-              {{ icons.next_icon() }}
+              {{ icons.icon_arrow_right() }}
             </a>
           </div>
         </div>
@@ -629,14 +629,14 @@
 
                   <div class="plan-type-cards">
                     <div class="plan-type-card">
-                      <div class="plan-type-icon">{{ icons.icon_plans() }}</div>
+                      <div class="plan-type-icon">{{ icons.icon_calendar() }}</div>
                       <h5 class="plan-type-title">До 25 тыс. т у. т. включительно</h5>
                       <p class="plan-type-description">
                         Для организаций с меньшим потреблением
                       </p>
                     </div>
                     <div class="plan-type-card">
-                      <div class="plan-type-icon">{{ icons.icon_stats() }}</div>
+                      <div class="plan-type-icon">{{ icons.icon_chart_up() }}</div>
                       <h5 class="plan-type-title">Более 25 тыс. т у. т.</h5>
                       <p class="plan-type-description">
                         Для крупных потребителей
@@ -650,7 +650,7 @@
             </div>
 
             <div class="callout callout--warning">
-              <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+              <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
               <div class="callout-body">
                 <p class="callout-title">Важно</p>
                 <p>Изменения сохраняются после нажатия кнопки в окне: <strong>«Добавить показатель»</strong>, <strong>«Добавить мероприятие»</strong>, <strong>«Сохранить изменения»</strong> или <strong>«Применить изменения»</strong>.</p>
@@ -659,12 +659,12 @@
 
             <div class="answer-navigation">
               <a href="#getting-started" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#fill-plan" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -786,14 +786,14 @@
               <div class="inspection-outcomes">
                 <div class="outcomes-grid">
                   <div class="outcome-item outcome-approved">
-                    <div class="outcome-icon">{{ icons.approved_icon() }}</div>
+                    <div class="outcome-icon">{{ icons.icon_check_circle() }}</div>
                     <h4 class="outcome-title">Если согласовано</h4>
                     <p class="outcome-description">
                       План уходит следующей организации маршрута, у вас он остается на вкладке <strong>«Согласованные»</strong>. После подписи утверждающей организации план получает статус <strong>«Утвержден»</strong>
                     </p>
                   </div>
                   <div class="outcome-item outcome-error">
-                    <div class="outcome-icon">{{ icons.error_icon() }}</div>
+                    <div class="outcome-icon">{{ icons.icon_alert() }}</div>
                     <h4 class="outcome-title">Если не согласовано</h4>
                     <p class="outcome-description">
                       План возвращается разработчику со статусом <strong>«Есть ошибки»</strong>, замечания и файл видны на вкладке «Подписи». После исправления план снова проходит весь маршрут
@@ -811,7 +811,7 @@
             </div>
 
             <div class="callout callout--warning">
-              <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+              <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
               <div class="callout-body">
                 <p class="callout-title">Важно</p>
                 <p>Все решения и подписи сохраняются на вкладке <strong>«Подписи»</strong> плана: по каждой организации видно, кто рассмотрел план, кто подписал и с каким результатом.</p>
@@ -820,12 +820,12 @@
 
             <div class="answer-navigation">
               <a href="#plans" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#approval-route" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -1030,7 +1030,7 @@
             </div>
 
             <div class="callout callout--warning">
-              <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+              <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
               <div class="callout-body">
                 <p class="callout-title">Если нашли ошибки</p>
                 <p>План с решением «Не согласован» возвращается разработчику: создаётся его новая версия для исправления, а вся история подписей остаётся на вкладке «Подписи». После исправления план снова проходит весь маршрут с начала.</p>
@@ -1039,12 +1039,12 @@
 
             <div class="answer-navigation">
               <a href="#audit-data" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#ecp-obtain" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -1108,7 +1108,7 @@
 
             <div class="features-grid">
               <div class="feature-card">
-                <div class="feature-icon">{{ icons.icon_stats() }}</div>
+                <div class="feature-icon">{{ icons.icon_chart_up() }}</div>
                 <h4>Формат .xlsx</h4>
                 <p>
                   Для анализа и работы с данными. Полные таблицы планов и
@@ -1116,7 +1116,7 @@
                 </p>
               </div>
               <div class="feature-card">
-                <div class="feature-icon">{{ icons.icon_plans() }}</div>
+                <div class="feature-icon">{{ icons.icon_calendar() }}</div>
                 <h4>Формат .pdf</h4>
                 <p>
                   Для официальной подачи. Форматированный проект плана, готов к
@@ -1124,7 +1124,7 @@
                 </p>
               </div>
               <div class="feature-card">
-                <div class="feature-icon">{{ icons.icon_export() }}</div>
+                <div class="feature-icon">{{ icons.icon_download() }}</div>
                 <h4>Формат .xml</h4>
                 <p>
                   Для интеграции с другими программами. Структурированные данные в
@@ -1135,12 +1135,12 @@
 
             <div class="answer-navigation">
               <a href="#plan-control-send" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#plans" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -1161,7 +1161,7 @@
               <div class="status-grid-container">
                 <div class="status-card status-draft">
                   <div class="status-header">
-                    <div class="status-icon">{{ icons.draft_icon() }}</div>
+                    <div class="status-icon">{{ icons.icon_edit() }}</div>
                     <span class="status-badge">В редакции</span>
                   </div>
                   <h4 class="status-title">В процессе редактирования</h4>
@@ -1171,7 +1171,7 @@
                 </div>
                 <div class="status-card status-control">
                   <div class="status-header">
-                    <div class="status-icon">{{ icons.control_icon() }}</div>
+                    <div class="status-icon">{{ icons.icon_shield_check() }}</div>
                     <span class="status-badge">Контроль пройден</span>
                   </div>
                   <h4 class="status-title">Проверка программой</h4>
@@ -1181,7 +1181,7 @@
                 </div>
                 <div class="status-card status-signing">
                   <div class="status-header">
-                    <div class="status-icon">{{ icons.icon_sign() }}</div>
+                    <div class="status-icon">{{ icons.icon_login() }}</div>
                     <span class="status-badge">На подписании</span>
                   </div>
                   <h4 class="status-title">Подпись внутри организации</h4>
@@ -1191,7 +1191,7 @@
                 </div>
                 <div class="status-card status-sent">
                   <div class="status-header">
-                    <div class="status-icon">{{ icons.pending_icon() }}</div>
+                    <div class="status-icon">{{ icons.icon_clock() }}</div>
                     <span class="status-badge">На согласовании</span>
                   </div>
                   <h4 class="status-title">Проходит маршрут</h4>
@@ -1201,7 +1201,7 @@
                 </div>
                 <div class="status-card status-error">
                   <div class="status-header">
-                    <div class="status-icon">{{ icons.error_icon() }}</div>
+                    <div class="status-icon">{{ icons.icon_alert() }}</div>
                     <span class="status-badge">Есть ошибки</span>
                   </div>
                   <h4 class="status-title">Не согласован</h4>
@@ -1211,7 +1211,7 @@
                 </div>
                 <div class="status-card status-approved">
                   <div class="status-header">
-                    <div class="status-icon">{{ icons.approved_icon() }}</div>
+                    <div class="status-icon">{{ icons.icon_check_circle() }}</div>
                     <span class="status-badge">Утвержден</span>
                   </div>
                   <h4 class="status-title">Маршрут пройден</h4>
@@ -1246,7 +1246,7 @@
                 </div>
                 <div class="status-card status-sogl">
                   <div class="status-header">
-                    <div class="status-icon">{{ icons.icon_confirm() }}</div>
+                    <div class="status-icon">{{ icons.icon_check() }}</div>
                     <span class="status-badge">Согласованные</span>
                   </div>
                   <h4 class="status-title">Ваш этап пройден</h4>
@@ -1263,7 +1263,7 @@
 
             <div class="consumption-types">
               <div class="consumption-type">
-                <div class="consumption-type-icon">{{ icons.icon_plans() }}</div>
+                <div class="consumption-type-icon">{{ icons.icon_calendar() }}</div>
                 <div class="consumption-type-body">
                   <span class="consumption-type-value">До 25 тыс. т у.т.</span>
                   <!-- <span class="consumption-type-label">Малые организации</span> -->
@@ -1271,7 +1271,7 @@
                 </div>
               </div>
               <div class="consumption-type">
-                <div class="consumption-type-icon">{{ icons.icon_stats() }}</div>
+                <div class="consumption-type-icon">{{ icons.icon_chart_up() }}</div>
                 <div class="consumption-type-body">
                   <span class="consumption-type-value">Более 25 тыс. т у.т.</span>
                   <!-- <span class="consumption-type-label">Крупные организации</span> -->
@@ -1284,21 +1284,21 @@
               <h3>Как отслеживать статусы планов?</h3>
               <div class="features-grid">
                 <div class="feature-card">
-                  <div class="feature-icon">{{ icons.icon_stats() }}</div>
+                  <div class="feature-icon">{{ icons.icon_chart_up() }}</div>
                   <h4>Вкладки статусов</h4>
                   <p>
                     Счетчики планов по статусам на странице «Планы» и фильтры по году, региону и организации
                   </p>
                 </div>
                 <div class="feature-card">
-                  <div class="feature-icon">{{ icons.icon_notif() }}</div>
+                  <div class="feature-icon">{{ icons.icon_bell() }}</div>
                   <h4>Уведомления</h4>
                   <p>
                     Оповещения, когда план ждет вашей подписи, возвращен, не согласован или утвержден
                   </p>
                 </div>
                 <div class="feature-card">
-                  <div class="feature-icon">{{ icons.icon_plans() }}</div>
+                  <div class="feature-icon">{{ icons.icon_calendar() }}</div>
                   <h4>Вкладка «Подписи»</h4>
                   <p>
                     Все этапы маршрута: кто рассмотрел и подписал план, когда и с каким решением
@@ -1308,12 +1308,12 @@
             </div>
             <div class="answer-navigation">
               <a href="#export" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#audit-data" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -1486,7 +1486,7 @@
             </div>
 
             <div class="callout callout--warning">
-              <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+              <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
               <div class="callout-body">
                 <p class="callout-title">Важно</p>
                 <p>Разница пересчитывается <strong>автоматически</strong> при любом изменении значений. Для корректного расчета убедитесь, что коэффициенты пересчета установлены правильно.</p>
@@ -1495,12 +1495,12 @@
 
             <div class="answer-navigation">
               <a href="#fill-plan" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#plan-control-send" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -1582,7 +1582,7 @@
                       <span class="convert-stat-label">Ввод в</span>
                       <div class="convert-stat-value">натуральных единицах</div>
                     </div>
-                    <span class="convert-arrow">{{ icons.next_icon() }}</span>
+                    <span class="convert-arrow">{{ icons.icon_arrow_right() }}</span>
                     <div class="convert-stat">
                       <span class="convert-stat-label">Автоматический пересчет в</span>
                       <div class="convert-stat-value">т у.т.</div>
@@ -1623,7 +1623,7 @@
                     Выделите строку показателя и нажмите <strong>«Редактировать»</strong> или <strong>«Удалить»</strong> в панели над таблицей. То же доступно в контекстном меню по правой кнопке мыши. После правки нажмите <strong>«Сохранить изменения»</strong>.
                   </p>
                   <div class="callout callout--warning">
-                    <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+                    <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
                     <div class="callout-body">
                       <p class="callout-title">Обратите внимание</p>
                       <p>Некоторые показатели не могут быть удалены:</p>
@@ -1763,7 +1763,7 @@
                     </div>
                   </div>
                   <div class="callout callout--warning">
-                    <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+                    <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
                     <div class="callout-body">
                       <p> Объем финансирования в текущем году, руб.
                         <span class="text-danger">не может превышать</span>
@@ -1907,7 +1907,7 @@
                     </div>
                   </div>
                   <div class="callout callout--warning">
-                    <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+                    <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
                     <div class="callout-body">
                       <p>Данные в графе <strong>«Срок окупаемости»</strong> по мероприятия, имеющим <strong>«двойной эффект»</strong> 
                         (как экономия ТЭР, так и увеличение использования местных ТЭР), рассчитываются исходя из условно-годового 
@@ -1983,12 +1983,12 @@
 
             <div class="answer-navigation">
               <a href="#create-plan" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#difference-calculation" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -2038,7 +2038,7 @@
               </div>
 
               <div class="control-flow-step control-flow-step--action">
-                <div class="control-flow-step-icon">{{ icons.icon_confirm() }}</div>
+                <div class="control-flow-step-icon">{{ icons.icon_check() }}</div>
                 <div class="control-flow-step-text">
                   <strong>2. Нажмите «Пройти контроль»</strong>
                   <span>Кнопка находится на вкладке «Действия» плана</span>
@@ -2053,7 +2053,7 @@
               </div>
 
               <div class="control-flow-step control-flow-step--check">
-                <div class="control-flow-step-icon">{{ icons.icon_stats() }}</div>
+                <div class="control-flow-step-icon">{{ icons.icon_chart_up() }}</div>
                 <div class="control-flow-step-text">
                   <strong>Система автоматически проверяет план</strong>
                   <span>Все 4 раздела сразу — обязательные поля, Часть 1, Часть 2, Часть 3</span>
@@ -2095,7 +2095,7 @@
             <div class="control-grid">
               <div class="control-card blue">
                 <div class="control-card-header">
-                  <span class="icon">{{ icons.icon_plans() }}</span>
+                  <span class="icon">{{ icons.icon_calendar() }}</span>
                   <h4>Обязательные поля</h4>
                 </div>
                 <ul class="control-list">
@@ -2111,7 +2111,7 @@
 
               <div class="control-card green">
                 <div class="control-card-header">
-                  <span class="icon">{{ icons.icon_stats() }}</span>
+                  <span class="icon">{{ icons.icon_chart_up() }}</span>
                   <h4>Часть 1. Показатели ТЭР</h4>
                 </div>
                 <ul class="control-list">
@@ -2124,7 +2124,7 @@
 
               <div class="control-card orange">
                 <div class="control-card-header">
-                  <span class="icon">{{ icons.icon_stats() }}</span>
+                  <span class="icon">{{ icons.icon_chart_up() }}</span>
                   <h4>Часть 2. Мероприятия по экономии</h4>
                 </div>
                 <ul class="control-list">
@@ -2273,12 +2273,12 @@
 
             <div class="answer-navigation">
               <a href="#difference-calculation" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#export" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -2358,12 +2358,12 @@
 
             <div class="answer-navigation">
               <a href="#approval-route" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#ecp-check" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -2433,12 +2433,12 @@
 
             <div class="answer-navigation">
               <a href="#ecp-obtain" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#ecp-token" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -2456,12 +2456,12 @@
 
             <div class="answer-navigation">
               <a href="#ecp-check" class="nav-btn prev">
-                {{ icons.back_icon() }}
+                {{ icons.icon_arrow_left() }}
                 <span>Предыдущий вопрос</span>
               </a>
               <a href="#change-email" class="nav-btn next">
                 <span>Следующий вопрос</span>
-                {{ icons.next_icon() }}
+                {{ icons.icon_arrow_right() }}
               </a>
             </div>
           </div>
@@ -2488,7 +2488,7 @@
               <div class="step-content">
                 <h4>Откройте настройки профиля</h4>
                 <p>
-                  На странице профиля нажмите на значок <span class="inline-icon">{{ icons.icon_dots() }}</span> в правом верхнем углу и выберите <strong>«Изменить эл. адрес»</strong>.
+                  На странице профиля нажмите на значок <span class="inline-icon">{{ icons.icon_more_vertical() }}</span> в правом верхнем углу и выберите <strong>«Изменить эл. адрес»</strong>.
                 </p>
               </div>
             </div>
@@ -2518,7 +2518,7 @@
           </div>
 
           <div class="callout callout--warning">
-            <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+            <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
             <div class="callout-body">
               <p class="callout-title">Важно</p>
               <p>После подтверждения кода вход в систему нужно будет выполнять по новому email — старый адрес перестанет действовать.</p>
@@ -2527,12 +2527,12 @@
 
           <div class="answer-navigation">
             <a href="#ecp-token" class="nav-btn prev">
-              {{ icons.back_icon() }}
+              {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
             <a href="#change-password" class="nav-btn next">
               <span>Следующий вопрос</span>
-              {{ icons.next_icon() }}
+              {{ icons.icon_arrow_right() }}
             </a>
           </div>
         </div>
@@ -2561,7 +2561,7 @@
               <div class="step-content">
                 <h4>Откройте настройки профиля</h4>
                 <p>
-                  На странице профиля нажмите на значок <span class="inline-icon">{{ icons.icon_dots() }}</span> в правом верхнем углу и выберите <strong>«Изменить пароль»</strong>.
+                  На странице профиля нажмите на значок <span class="inline-icon">{{ icons.icon_more_vertical() }}</span> в правом верхнем углу и выберите <strong>«Изменить пароль»</strong>.
                 </p>
               </div>
             </div>
@@ -2594,7 +2594,7 @@
           </div>
 
           <div class="callout callout--warning">
-            <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+            <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
             <div class="callout-body">
               <p class="callout-title">Важно</p>
               <p>Ссылка для сброса пароля действительна <strong>1 час</strong>. Если она устарела, запросите новую на странице <strong>«Забыли пароль?»</strong>.</p>
@@ -2603,12 +2603,12 @@
 
           <div class="answer-navigation">
             <a href="#change-email" class="nav-btn prev">
-              {{ icons.back_icon() }}
+              {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
             <a href="#org-egr" class="nav-btn next">
               <span>Следующий вопрос</span>
-              {{ icons.next_icon() }}
+              {{ icons.icon_arrow_right() }}
             </a>
           </div>
         </div>
@@ -2632,7 +2632,7 @@
               <div class="step-content">
                 <h4>Откройте карточку организации</h4>
                 <p>
-                  В профиле перейдите на вкладку <strong>«Организация»</strong>, нажмите на значок <span class="inline-icon">{{ icons.icon_dots() }}</span> справа и выберите <strong>«Обновить данные организации»</strong>.
+                  В профиле перейдите на вкладку <strong>«Организация»</strong>, нажмите на значок <span class="inline-icon">{{ icons.icon_more_vertical() }}</span> справа и выберите <strong>«Обновить данные организации»</strong>.
                 </p>
                 <p>
                   Кнопка доступна руководителю организации. У остальных сотрудников она неактивна, а если у организации не указан УНП — неактивна у всех.
@@ -2693,7 +2693,7 @@
           </div>
 
           <div class="callout callout--warning">
-            <span class="icon-badge icon-badge--warning">{{ icons.error_icon() }}</span>
+            <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
             <div class="callout-body">
               <p class="callout-title">Важно</p>
               <p>Перед отправкой плана по маршруту («Подписать и отправить») система сама сверяет организацию с ЕГР. Если ЕГР не отвечает, план остается на подписи — отправку можно повторить позже.</p>
@@ -2703,12 +2703,12 @@
 
           <div class="answer-navigation">
             <a href="#change-password" class="nav-btn prev">
-              {{ icons.back_icon() }}
+              {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
             <a href="#support-chat" class="nav-btn next">
               <span>Следующий вопрос</span>
-              {{ icons.next_icon() }}
+              {{ icons.icon_arrow_right() }}
             </a>
           </div>
         </div>
@@ -2764,7 +2764,7 @@
                 <h4>Получите ответ</h4>
                 <p>
                   Ответ появится в окне чата. Если окно свернуто, сообщение всплывет над кнопкой чата — нажмите на него, чтобы открыть переписку.
-                  Об ответе также придет уведомление в колокольчике <span class="inline-icon">{{ icons.icon_notif() }}</span> в шапке сайта.
+                  Об ответе также придет уведомление в колокольчике <span class="inline-icon">{{ icons.icon_bell() }}</span> в шапке сайта.
                   Закрывать страницу или ждать в чате не обязательно.
                 </p>
               </div>
@@ -2807,12 +2807,12 @@
 
           <div class="answer-navigation">
             <a href="#org-egr" class="nav-btn prev">
-              {{ icons.back_icon() }}
+              {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
             <a href="#cookies" class="nav-btn next">
               <span>Следующий вопрос</span>
-              {{ icons.next_icon() }}
+              {{ icons.icon_arrow_right() }}
             </a>
           </div>
         </div>
@@ -2941,7 +2941,7 @@
 
           <div class="answer-navigation">
             <a href="#support-chat" class="nav-btn prev">
-              {{ icons.back_icon() }}
+              {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
             <div></div>
