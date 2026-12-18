@@ -399,7 +399,7 @@ plan=None, current_user=None) %}
       data-tooltip="{{ _('Часть 1. Показатели использования ТЭР') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_gauge() }} {% if active_plan_tab == 'indicators' %}
+        {{ icons.icon_clipboard_list() }} {% if active_plan_tab == 'indicators' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -1399,7 +1399,7 @@ show_checkboxes %}
   {% set item_latest_cycle = (item_external_paths|map(attribute='cycle')|max) if item_external_paths else none %}
   {% set item_user_path = item_external_paths|selectattr('organization_id', 'equalto', current_user.organization_id)|selectattr('cycle', 'equalto', item_latest_cycle)|first if (current_user and current_user.organization_id and item_external_paths) else none %}
   <div
-    class="plan-cont apple-button {% if plan.is_draft %}plan-cont-redac {% elif plan.is_error %}plan-cont-eror {% elif plan.pending_signer_user_id %}plan-cont-signing {% elif plan.is_control %}plan-cont-control {% elif plan.is_queued_for_viewer %}plan-cont-transit {% elif plan.is_sent and current_user and (current_user.has_auditor_access or current_user.has_approver_access) and item_user_path and item_user_path.is_viewed %}plan-cont-sogl {% elif plan.is_sent %}plan-cont-sent {% elif plan.is_approved %}plan-cont-sub {% endif %}"
+    class="plan-cont {% if plan.is_draft %}plan-cont-redac {% elif plan.is_error %}plan-cont-eror {% elif plan.pending_signer_user_id %}plan-cont-signing {% elif plan.is_control %}plan-cont-control {% elif plan.is_queued_for_viewer %}plan-cont-transit {% elif plan.is_sent and current_user and (current_user.has_auditor_access or current_user.has_approver_access) and item_user_path and item_user_path.is_viewed %}plan-cont-sogl {% elif plan.is_sent %}plan-cont-sent {% elif plan.is_approved %}plan-cont-sub {% endif %}"
     data-plan="choose"
     data-name="{{ (plan.organization.full_name if plan.organization else '') | lower | e }}"
     data-okpo="{{ (plan.organization.okpo if plan.organization else '') | lower | e }}"
@@ -1443,7 +1443,7 @@ show_checkboxes %}
           >
         </div>
         <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_pie() }}</div>
+          <div class="date-icon black">{{ icons.icon_tree() }}</div>
           <a
             class="data-plan"
             title="Целевой показатель по доле местных ТЭР в КПТ (%)"
@@ -1451,7 +1451,7 @@ show_checkboxes %}
           >
         </div>
         <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_pie() }}</div>
+          <div class="date-icon black">{{ icons.icon_wind() }}</div>
           <a class="data-plan" title="Целевой показатель по доле ВИЭ в КПТ"
             >{{ plan.share_energy or '0.0' }}</a
           >
@@ -1583,7 +1583,7 @@ selected_status='all', selected_year='all') %}
         <span class="selected-option">{{ ns.label }}</span>
         {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
       </button>
-      <div class="dropdown-menu-filter" data-glass="panel" role="listbox">
+      <div class="dropdown-menu-filter" role="listbox">
         {% for field, id, arg, label, placeholder in search_fields %}
         <div class="dropdown-item" role="option" tabindex="-1" data-field="{{ field }}" data-label="{{ label }}" data-placeholder="{{ placeholder }}" aria-selected="{{ 'true' if field == ns.field else 'false' }}">{{ placeholder }}</div>
         {% endfor %}
@@ -1625,7 +1625,7 @@ selected_status='all', selected_year='all') %}
       </span>
       {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
     </button>
-    <div class="dropdown-menu-filter" data-glass="panel">
+    <div class="dropdown-menu-filter">
       <div class="dropdown-item" data-value="all">{{ _('Все') }}</div>
 
       {% if current_user and (current_user.has_auditor_access or current_user.has_approver_access) and not (current_user.organization and current_user.organization.is_regular) %}
@@ -1679,7 +1679,7 @@ selected_status='all', selected_year='all') %}
       </span>
       {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
     </button>
-    <div class="dropdown-menu-filter" data-glass="panel">
+    <div class="dropdown-menu-filter">
       <div class="dropdown-item" data-value="all">{{ _('Все года') }}</div>
       {% for year in years %}
       <div class="dropdown-item" data-value="{{ year }}">{{ year }}</div>
@@ -1700,7 +1700,7 @@ selected_status='all', selected_year='all') %}
       </span>
       {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
     </button>
-    <div class="dropdown-menu-filter" data-glass="panel">
+    <div class="dropdown-menu-filter">
       <div class="dropdown-item" data-value="all">{{ _('Все регионы') }}</div>
       <div class="dropdown-item" data-value="1">Брест</div>
       <div class="dropdown-item" data-value="2">Витебск</div>

@@ -2732,7 +2732,7 @@ function initEditableHeaders() {
             `;
 
             const menu = document.createElement('div');
-            menu.className = 'dropdown-menu-filter header-label-menu'; menu.setAttribute('data-glass', 'panel');
+            menu.className = 'dropdown-menu-filter header-label-menu';
             menu.innerHTML = LABEL_OPTIONS.map(opt => `<div class="dropdown-item" data-value="${opt}">${opt}</div>`).join('');
 
             link.textContent = '';

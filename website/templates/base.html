@@ -116,7 +116,7 @@
                     <span class="chevron-icon">›</span>
                 </div>
 
-                <div class="user-profile-panel" data-glass="panel" id="user-profile-panel" role="dialog" aria-modal="true" aria-label="{{ _('Меню') }}" tabindex="-1">
+                <div class="user-profile-panel" id="user-profile-panel" role="dialog" aria-modal="true" aria-label="{{ _('Меню') }}" tabindex="-1">
                     <div class="user-profile-panel-head">
                         <span class="user-profile-panel-title">{{ _('Меню') }}</span>
                         <button type="button" class="user-profile-panel-close" id="user-profile-panel-close" aria-label="{{ _('Закрыть меню') }}">
@@ -277,7 +277,7 @@
 
     {% if context_menu and current_user and current_user.org_role in ('executor', 'dept_head') and current_user.organization and current_user.organization.is_regular %}
         {% set is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or (plan.org_id != current_user.organization_id)%}
-        <div id="MenuMainTable" class="white-panel" data-glass="panel" style="display:none;">
+        <div id="MenuMainTable" class="white-panel" style="display:none;">
             <button {% if is_disabled %}disabled{% endif %}  id="contextEditButton">
                 {{ icons.icon_edit() }}
                 <span>{{ _('Редактировать') }}</span>

@@ -29,7 +29,7 @@
           <span class="selected-option" data-placeholder="{{ _('Роль') }}">{{ _('Роль') }}</span>
           {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
         </button>
-        <div class="dropdown-menu-filter" data-glass="panel" role="listbox">
+        <div class="dropdown-menu-filter" role="listbox">
           <div class="dropdown-item is-selected" data-value="">{{ _('Все роли') }}</div>
           {% for key, label in role_labels.items() %}
           <div class="dropdown-item" data-value="{{ key }}">{{ label }}</div>
@@ -41,7 +41,7 @@
           <span class="selected-option" data-placeholder="{{ _('Статус') }}">{{ _('Статус') }}</span>
           {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
         </button>
-        <div class="dropdown-menu-filter" data-glass="panel" role="listbox">
+        <div class="dropdown-menu-filter" role="listbox">
           <div class="dropdown-item is-selected" data-value="">{{ _('Все') }}</div>
           <div class="dropdown-item" data-value="active">{{ _('Активна') }}</div>
           <div class="dropdown-item" data-value="inactive">{{ _('Деактивирована') }}</div>
@@ -91,7 +91,7 @@
           <td data-label="{{ _('Создана') }}" class="cabinet-date">{{ m.begin_time.strftime('%d.%m.%Y') if m.begin_time else '—' }}</td>
           <td class="cabinet-col-actions">
             <div class="dropdown-menu-container">
-              <button type="button" class="svg-btn dots-btn" data-glass="button" data-cabinet-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{ _('Действия с учётной записью') }}">
+              <button type="button" class="svg-btn dots-btn" data-cabinet-menu aria-haspopup="menu" aria-expanded="false" aria-label="{{ _('Действия с учётной записью') }}">
                 {{ icons.icon_more_vertical() }}
               </button>
               <div class="dropdown-menu cabinet-menu" role="menu">

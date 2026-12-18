@@ -61,7 +61,7 @@
         </div>
         <div class="header-content-right">
           <div class="dropdown-menu-container">
-            <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-user" data-tooltip="Действия с профилем">
+            <button type="button" class="svg-btn dots-btn" id="dots-profile-user" data-tooltip="Действия с профилем">
                 {{ icons.icon_more_vertical() }}
             </button>
 
@@ -138,7 +138,7 @@
       <div class="app-group">
         <label>{{ _('Роль') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_settings() if (current_user.is_admin or support_only) else icons.icon_building() }}
+          {{ icons.icon_briefcase() }}
           <input
             type="text"
             value="{% if current_user.is_admin %}{{ _('Администратор') }}{% elif support_only %}{{ _('Техподдержка') }}{% else %}{{ {'executor': _('Исполнитель'), 'dept_head': _('Руководитель структурного подразделения'), 'org_head': _('Руководитель организации'), 'org_head_deputy': _('Заместитель руководителя организации')}.get(current_user.org_role, current_user.org_role) }}{% endif %}"
@@ -197,7 +197,7 @@
         </div>
         <div class="header-content-right">
             <div class="dropdown-menu-container">
-                <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-org" data-tooltip="Действия с организацией">
+                <button type="button" class="svg-btn dots-btn" id="dots-profile-org" data-tooltip="Действия с организацией">
                     {{ icons.icon_more_vertical() }}
                 </button>
 
@@ -655,7 +655,7 @@
         </div>
         <div class="header-content-right">
           <div class="dropdown-menu-container">
-            <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-session" data-tooltip="Действия с сессией">
+            <button type="button" class="svg-btn dots-btn" id="dots-profile-session" data-tooltip="Действия с сессией">
                 {{ icons.icon_more_vertical() }}
             </button>
 
@@ -758,7 +758,7 @@
         {% if current_user.email %}
         <div class="header-content-right">
           <div class="dropdown-menu-container">
-            <button type="button" class="svg-btn dots-btn" data-glass="button" id="dots-profile-password" data-tooltip="Действия с паролем">
+            <button type="button" class="svg-btn dots-btn" id="dots-profile-password" data-tooltip="Действия с паролем">
                 {{ icons.icon_more_vertical() }}
             </button>
 

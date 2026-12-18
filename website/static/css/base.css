@@ -387,12 +387,6 @@ body {
   border: 1px solid rgba(20, 60, 70, 0.1);
   box-shadow: 0 8px 28px rgba(15, 45, 55, 0.14), 0 1px 3px rgba(15, 45, 55, 0.08);
 }
-/* Всплывающие меню поверх контента — плотнее, чтобы текст читался */
-.user-profile-panel.lg-host,
-.dropdown-menu-filter.lg-host,
-.white-panel.lg-host {
-  --glass-tint: rgba(255, 255, 255, 0.75);
-}
 /* Кнопки-иконки — чуть белее остального стекла */
 .svg-btn.lg-host:not(.delete-button) {
   --glass-tint: rgba(255, 255, 255, 0.4);
@@ -857,9 +851,7 @@ body {
   max-width: 240px;
   isolation: isolate;
   overflow: hidden;
-  background: rgba(255, 255, 255, 1);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: var(--white);
   border-radius: 16px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.6);
   border: 1px solid var(--glass-surface-border);
@@ -2731,42 +2723,50 @@ hr {
     opacity: 1;
   }
 }
+/* Обычная (второстепенная) кнопка окон: светло-серая, той же формы, что красная и синяя */
 .no-submit-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-12);
+  gap: var(--space-8);
   width: fit-content;
   height: fit-content;
-  padding: var(--space-8) var(--space-20);
-  border: 1px solid var(--border-color);
+  padding: var(--space-10) var(--space-20);
+  border: 1px solid rgba(20, 60, 70, 0.08);
   color: var(--black);
-  background-color: var(--white);
-  border-radius: 8px;
-  border: none;
-  font-size: 13px;
+  background-color: #eef2f4;
+  border-radius: 10px;
+  font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.3s ease-out;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
 }
 .no-submit-button svg {
   width: 17px;
   height: 17px;
   object-fit: contain;
 }
+/* Красная кнопка подтверждения — по образцу .main-btn-primary, только в красном */
 .no-submit-button.red {
+  --nsr-top: #f25555;
+  --nsr-bottom: #d42f2f;
+  --nsr-hover-top: #f76b6b;
+  --nsr-hover-bottom: #e03c3c;
+  --nsr-active: #b92424;
+  --nsr-shadow: 212, 47, 47;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-20);
-  border: none;
-  border-radius: 6px;
+  padding: var(--space-10) var(--space-20);
+  border: 1px solid transparent;
+  border-radius: 10px;
   color: #ffffff;
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.01em;
-  background: linear-gradient(210deg, #ff4a4a 0%, #af0000 100%) !important;
+  background: linear-gradient(180deg, var(--nsr-top) 0%, var(--nsr-bottom) 100%) !important;
   box-shadow:
-    0 1px 2px rgba(220, 38, 38, 0.25),
-    0 4px 12px -2px rgba(220, 38, 38, 0.35),
+    0 1px 2px rgba(var(--nsr-shadow), 0.25),
+    0 4px 12px -2px rgba(var(--nsr-shadow), 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
   transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, color 0.2s ease;
   margin-top: 0;
@@ -2774,15 +2774,16 @@ hr {
 .no-submit-button.red svg {
   width: 16px;
   height: 16px;
+  transition: transform 0.2s ease;
 }
 .no-submit-button.red:active:not(:disabled) {
-  background: #b91c1c !important;
+  background: var(--nsr-active) !important;
   transform: translateY(0);
-  box-shadow: 0 1px 2px rgba(220, 38, 38, 0.3), inset 0 2px 4px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 2px rgba(var(--nsr-shadow), 0.3), inset 0 2px 4px rgba(0, 0, 0, 0.15);
 }
 .no-submit-button.red:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--body-background, #fafafa), 0 0 0 5px rgba(239, 68, 68, 0.55);
+  box-shadow: 0 0 0 3px var(--body-background, #fafafa), 0 0 0 5px rgba(var(--nsr-shadow), 0.55);
 }
 .no-submit-button.red:disabled {
   opacity: 1;
@@ -2852,8 +2853,7 @@ hr {
   transform: none;
 }
 .no-submit-button:hover {
-  background-color: var(--button-grey-hover);
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+  background-color: #e3e9ec;
 }
 .no-submit-button:disabled {
   opacity: 0.55;
@@ -2864,11 +2864,11 @@ hr {
   box-shadow: none;
 }
 .no-submit-button.red:hover:not(:disabled) {
-  background: linear-gradient(180deg, #f05252 0%, #e02d2d 100%) !important;
+  background: linear-gradient(180deg, var(--nsr-hover-top) 0%, var(--nsr-hover-bottom) 100%) !important;
   transform: translateY(-1px);
   box-shadow:
-    0 2px 4px rgba(220, 38, 38, 0.25),
-    0 8px 20px -4px rgba(220, 38, 38, 0.45),
+    0 2px 4px rgba(var(--nsr-shadow), 0.25),
+    0 8px 20px -4px rgba(var(--nsr-shadow), 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 .auth-page {
@@ -3845,13 +3845,18 @@ input::placeholder {
     transform: translateY(0);
   }
 }
+/* Заголовки разделов — мелкие серые прописные, как подписи разделов в iOS */
 .personal-acc-conteiner .name,
 .personal-plan-conteiner .name {
-  font-weight: 500;
-  padding-bottom: var(--space-20);
-  font-size: 16px;
-  color: rgb(0, 27, 0);
-  text-shadow: 2px 2px 14px rgba(0, 32, 37, 0.3);
+  display: block;
+  font-weight: 600;
+  padding-bottom: var(--space-12);
+  font-size: 12px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7a878e;
+  text-shadow: none;
 }
 /* Заголовок страницы (macros/components.html :: page_title). */
 .personal-acc-conteiner .name.page-title,
@@ -3866,6 +3871,8 @@ input::placeholder {
   line-height: 1.2;
   color: #ffffff;
   text-shadow: none;
+  text-transform: none;
+  letter-spacing: normal;
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;
@@ -5530,9 +5537,7 @@ input[type="checkbox"]:focus {
   top: calc(100% + 4px);
   left: 0;
   min-width: fit-content;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--white);
   border-radius: 8px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
   margin-top: 0;
@@ -5612,16 +5617,6 @@ input[type="checkbox"]:focus {
 .plan-cont:hover {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   border-color: rgba(0, 0, 0, 0.5);
-}
-/* Нажатие как у кнопок apple-buttons: библиотека задаёт кнопочные размеры и шрифт,
-   карточке оставляем свои; масштаб ведёт пружина, без CSS-сглаживания */
-.plan-cont.apple-button {
-  min-height: 0;
-  font: inherit;
-  color: inherit;
-  text-align: inherit;
-  transition-property: background, background-color, box-shadow, border-color;
-  transition-duration: 0.3s;
 }
 .plan-cont-redac {
   background: linear-gradient(135deg, #f3f0ff 0%, #d7cbff 100%);
@@ -5714,6 +5709,10 @@ input[type="checkbox"]:focus {
   display: flex;
   flex-direction: row;
   gap: var(--space-4);
+}
+/* Кнопки карточки плана — у верхнего края, а не по центру высоты */
+.plan-cont > .plan-cont-column:last-child {
+  align-self: flex-start;
 }
 .plan-cont-column-header {
   display: flex;
@@ -8421,13 +8420,19 @@ input[type="checkbox"]:focus {
 #period-step[style*="display: block"] {
   display: block !important;
 }
+/* Кнопки окна подтверждения: в одну строку, а если не помещаются —
+   во всю ширину, главная (вторая) кнопка сверху */
 .modal-buttons-area {
   width: 100%;
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap-reverse;
   justify-content: right;
   gap: var(--space-8);
   margin-top: var(--space-20);
+}
+.modal-buttons-area > .no-submit-button {
+  flex: 1 1 auto;
 }
 .close-btn svg {
   width: 23px;
@@ -9576,10 +9581,8 @@ button[disabled] {
   flex-direction: column;
   padding: var(--space-4);
   gap: var(--space-4);
-  background: rgba(255, 255, 255, 0.5);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: var(--white);
+  border: 1px solid var(--border-color);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   z-index: 1;
@@ -11897,7 +11900,6 @@ button.contact-method {
     gap: var(--space-8);
   }
   .personal-acc-conteiner .name {
-    font-size: 16px;
     min-width: 0;
   }
   .personal-acc-conteiner .status-plan {
@@ -12282,12 +12284,11 @@ button.contact-method {
   border: 1.5px dashed var(--border-color);
   border-radius: 10px;
   cursor: pointer;
-  background: var(--input-background, rgba(34, 197, 94, 0.03));
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 .teo-dropzone:hover {
   border-color: var(--green);
-  background-color: rgba(34, 197, 94, 0.06);
+  /* background-color: rgba(34, 197, 94, 0.06); */
 }
 .teo-dropzone-icon {
   display: inline-flex;
@@ -12296,13 +12297,14 @@ button.contact-method {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: rgba(34, 197, 94, 0.12);
+  background: var(--color-green-text-main-hover);
   color: var(--green);
   flex-shrink: 0;
 }
 .teo-dropzone-icon svg {
   width: 18px;
   height: 18px;
+  color: white;
 }
 .teo-dropzone-text {
   display: flex;
@@ -12606,9 +12608,6 @@ a.teo-file-card-name:hover {
   .submit-button {
     padding: var(--space-8);
     justify-content: center;
-  }
-  .personal-acc-conteiner .name {
-    font-size: 14px;
   }
 }
 .news_page {
