@@ -8,7 +8,7 @@ from common_models import (
     org_accounts_cell, org_egr_state_display, org_egr_refresh,
     User, Application, UserAppActivity, UserAppDailyActivity, Organization, Region, Ministry, News,
     Plan, PlanApprovalPath, PlanColumnConfig, PlanTicket,
-    Unit, Direction, Event, Indicator, IndicatorUsage,
+    DirUnit, Direction, Event, Indicator, IndicatorUsage,
     Notification, StatPlan, StatPlanValue, Chat, ChatMessage, Role, user_roles,
 )
 
@@ -22,7 +22,7 @@ site = AdminSite(
     now=current_utc_time,
 )
 
-site.link("Обращения «Другое»", "admin_support.list_view", group="Вспомогательные", icon="message")
+site.link("Обращения в поддержку", "cm_assistant_admin.list_view", group="Вспомогательные", icon="message")
 
 
 def _scope_to_this_app(query):
@@ -103,11 +103,10 @@ def _news_scope_to_this_app(query):
 
 
 def _support_chat_rows():
-    """Превью обращений «Другое» для панели на главной странице админки —
-    полная логика и отдельная страница со всеми обращениями теперь в
-    routes/admin_support.py (list_view/dashboard_rows)."""
-    from .routes.admin_support import dashboard_rows
-    return dashboard_rows(limit=12)
+    """Превью обращений в поддержку для панели на главной странице админки
+    (общий компонент common_models.assistant)."""
+    from common_models.assistant import support_dashboard_rows
+    return support_dashboard_rows(limit=12)
 
 # --------------------------------------------------------------------------- #
 #  Основные
@@ -117,7 +116,8 @@ site.register(
     User, name="Пользователи", group="Основные", stat_label="Пользователей",
     list_display=["id", "login", "email", "organization", "org_role", "begin_time"],
     list_badges=["is_admin", ("has_auditor_access", "Проверяющая организация"),
-                 ("has_approver_access", "Утверждающая организация"), "is_reader", "is_verified"],
+                 ("has_approver_access", "Утверждающая организация"), "is_reader",
+                 ("is_support", "Техподдержка"), "is_verified"],
     search=["login", "email", "last_name", "first_name", "telephone"],
     scope_query=_scope_to_this_app,
     on_save=_user_on_save,
@@ -130,6 +130,8 @@ site.register(
         F("telephone", "Телефон"), F("post", "Должность"),
         F("is_admin", "Администратор", type="bool"),
         F("is_reader", "Читатель", type="bool"),
+        F("is_support", "Техподдержка", type="bool",
+          help="Видит в виртуальном помощнике обращения всех пользователей и отвечает на них. Доступа к админ-панели не даёт."),
         F("is_verified", "Верифицирован (ЭЦП)", type="bool",
           help="Прошёл проверку ЭЦП на регистрации (или приглашён уже верифицированным руководителем). Блокирует регистрацию новых аккаунтов на его организацию."),
         F("org_role", "Роль в организации", type="select", choices=[
@@ -301,10 +303,12 @@ site.register(
 #  Справочники
 # --------------------------------------------------------------------------- #
 
+# Общий с erespondentN справочник (бывшая таблица units слита в DirUnit).
 site.register(
-    Unit, name="Единицы измерения", group="Справочники",
-    list_display=["id", "name"], search=["name"], order_by="name",
-    fields=[F("name", "Название", required=True)],
+    DirUnit, name="Единицы измерения", group="Справочники", key="dir-unit",
+    list_display=["IdUnit", "CodeUnit", "NameUnit"], search=["CodeUnit", "NameUnit"],
+    order_by="NameUnit",
+    fields=[F("CodeUnit", "Код", required=True), F("NameUnit", "Название", required=True)],
 )
 
 site.register(
@@ -313,7 +317,7 @@ site.register(
     search=["code", "name"],
     fields=[
         F("code", "Код"), F("name", "Название"),
-        F("id_unit", "Единица", type="fk", target=Unit, target_label="name"),
+        F("id_unit", "Единица", type="fk", target=DirUnit, target_label="NameUnit"),
         F("is_econom", "Экономия", type="bool"),
         F("is_increase", "Прирост", type="bool"),
         F("DateStart", "Действует с", type="datetime"),
@@ -328,7 +332,7 @@ site.register(
     search=["code", "name"],
     fields=[
         F("code", "Код"), F("name", "Название"),
-        F("id_unit", "Единица", type="fk", target=Unit, target_label="name", required=True),
+        F("id_unit", "Единица", type="fk", target=DirUnit, target_label="NameUnit", required=True),
         F("CoeffToTut", "Коэфф. в т.у.т.", type="float"),
         F("Group", "Группа", type="float"),
         F("RowN", "№ строки", type="int"),
@@ -569,10 +573,10 @@ site.dashboard(
     ],
     panels=[
         {
-            "title": "Обращения «Другое»",
+            "title": "Обращения в поддержку",
             "rows": _support_chat_rows,
             "empty": "Открытых обращений нет",
-            "more_endpoint": "admin_support.list_view",
+            "more_endpoint": "cm_assistant_admin.list_view",
             "more_label": "Все обращения",
         },
     ],

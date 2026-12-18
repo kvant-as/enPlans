@@ -15,7 +15,8 @@ window.CookieConsent = (function () {
     const CONSENT_DAYS = 365;
     const VERSION = 'v2';
     // Удаляются при отказе / отзыве согласия.
-    const FUNCTIONAL_COOKIES = ['enplans-profile', 'stat_indicators_enabled', 'stat_logs_visible'];
+    // enplans-profile — прежнее имя enplans-info-modal, удаляется тоже.
+    const FUNCTIONAL_COOKIES = ['enplans-info-modal', 'enplans-profile', 'stat_indicators_enabled', 'stat_logs_visible'];
 
     function readCookie(name) {
         const match = document.cookie.split('; ').find((part) => part.startsWith(name + '='));
@@ -75,7 +76,8 @@ window.CookieConsent = (function () {
         const dlg = dialog();
         if (!dlg) return;
         const toggle = dlg.querySelector('[data-cookie-category="functional"]');
-        if (toggle) toggle.checked = allows('functional');
+        // Выбора ещё не было — тумблер включён по умолчанию; иначе — как сохранено.
+        if (toggle) toggle.checked = choice ? allows('functional') : true;
         returnFocus = document.activeElement;
         if (typeof dlg.showModal === 'function') dlg.showModal();
         else dlg.setAttribute('open', '');
@@ -129,8 +131,9 @@ window.initCookieBanner = function() {
 
     const MODAL_CONFIG = {
         'system-welcom-modal-profile': {
-            cookieName: 'enplans-profile',
-            pages: ['/profile', '/plans'],
+            cookieName: 'enplans-info-modal',
+            legacyCookieName: 'enplans-profile',   // прежнее имя: уже видевшим окно не показываем снова
+            pages: ['/profile'],                   // только сама страница, не /profile/edit
             hasSlides: true,
             delay: 500
         }
@@ -154,17 +157,29 @@ window.initCookieBanner = function() {
             if (page === '/') {
                 return currentPath === '/' || currentPath === '';
             }
-            return currentPath.startsWith(page);
+            return currentPath.replace(/\/+$/, '') === page;
         });
     }
 
+    // Перенос флага со старого имени cookie на новое.
+    function migrateCookie(config) {
+        if (!config.legacyCookieName || !getCookie(config.legacyCookieName)) return;
+        if (!getCookie(config.cookieName)) setCookie(config.cookieName, 'shown', COOKIE_DAYS);
+        if (getCookie(config.cookieName)) {
+            document.cookie = `${config.legacyCookieName}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; SameSite=Lax`;
+        }
+    }
+
     function initModal(modalId, config) {
+        migrateCookie(config);
         const modal = document.getElementById(modalId);
         if (!modal) return;
-        
+
         const shouldShowOnPage = checkCurrentPage(config.pages);
-        
-        if (shouldShowOnPage && !getCookie(config.cookieName)) {
+        const alreadyShown = getCookie(config.cookieName) ||
+            (config.legacyCookieName && getCookie(config.legacyCookieName));
+
+        if (shouldShowOnPage && !alreadyShown) {
             setTimeout(() => {
                 modal.style.display = 'flex';
                 setTimeout(() => {

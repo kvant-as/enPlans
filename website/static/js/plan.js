@@ -2747,6 +2747,7 @@ function initEditableHeaders() {
                 menu.style.minWidth = `${rect.width}px`;
             }
             positionMenu();
+            requestAnimationFrame(() => menu.classList.add('is-open'));
 
             function cleanup(restoreText) {
                 closeActiveDropdown = null;

@@ -418,13 +418,18 @@ class PlanSendWizard {
         setCount(this.approverCount, this.selectedApprover ? 1 : 0);
     }
 
+    // Скелетон в виде строк списка: при первой загрузке/поиске — 5 строк,
+    // при подгрузке следующей порции (в списке уже есть строки) — 2.
     showLoading(list) {
         if (!list) return;
         let loadingRow = list.querySelector('.org-picker-loading-row');
         if (!loadingRow) {
+            const count = list.querySelector('.org-picker-row') ? 2 : 5;
             loadingRow = document.createElement('div');
             loadingRow.className = 'org-picker-loading-row';
-            loadingRow.innerHTML = `<span class="loading-spinner"></span> Загрузка...`;
+            loadingRow.setAttribute('role', 'status');
+            loadingRow.setAttribute('aria-label', 'Загрузка...');
+            loadingRow.innerHTML = '<div class="org-picker-sk-row"><span class="sk org-picker-sk-check"></span><span class="org-picker-sk-info"><span class="sk org-picker-sk-name"></span><span class="sk org-picker-sk-meta"></span></span></div>'.repeat(count);
             list.appendChild(loadingRow);
         }
         loadingRow.style.display = '';
