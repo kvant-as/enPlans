@@ -68,8 +68,6 @@ def create_app():
         SEND_FILE_MAX_AGE_DEFAULT=0,
         SESSION_COOKIE_NAME=os.getenv('SESSION_COOKIE_NAME'),
         APP_NAME=os.getenv('APP_NAME', 'enplans'),
-        AI_API_URL=os.getenv('AI_API_URL'),
-        AI_X_API_KEY=os.getenv('AI_X_API_KEY'),
         LOG_LEVEL=os.getenv('LOG_LEVEL', 'DEBUG'),
         LOG_JSON=os.getenv('LOG_JSON'),
         LOG_STATIC_REQUESTS=os.getenv('LOG_STATIC_REQUESTS'),
@@ -162,23 +160,57 @@ def create_app():
 
     from .routes.views import views
     from .routes.auth import auth
-    from .routes.chat_bp import chat_bp
     from .routes.plan_bp import plan_bp
     from .routes.api_bp import api_bp
     from .routes.audit_bp import audit_bp
     from .routes.stat_bp import bp as stat_bp
     from .routes.db_bp import db_bp
-    from .routes.admin_support import admin_support_bp
-    
+
     app.register_blueprint(views, url_prefix='/')
     app.register_blueprint(auth, url_prefix='/')
-    app.register_blueprint(chat_bp, url_prefix='/api/chat')
     app.register_blueprint(plan_bp, url_prefix='/plans/plan')
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(audit_bp, url_prefix='/')
     app.register_blueprint(stat_bp, url_prefix='/stat-reports')
     app.register_blueprint(db_bp, url_prefix='/database')
-    app.register_blueprint(admin_support_bp, url_prefix='/admin/support-chats')
+    # Виртуальный помощник — общий компонент common_models.assistant
+    # (API /api/chat, обращения в админке /admin/support-chats)
+    from common_models.assistant import Topic, init_assistant
+    # Тексты help — короткий пересказ соответствующих разделов FAQ
+    # (templates/FAQ.html); при правке FAQ стоит обновить и их.
+    init_assistant(app, topics=[
+        Topic(
+            'compl-plan', 'Заполнение плана', 'как заполнить части плана',
+            help=(
+                'План состоит из трёх частей: показатели использования ТЭР, '
+                'мероприятия по экономии ТЭР и мероприятия по увеличению '
+                'использования местных ТЭР.\n\n'
+                '1. В нужной части нажмите «Добавить» над таблицей.\n'
+                '2. Найдите строку в справочнике по коду или наименованию, '
+                'выберите её и нажмите «Далее».\n'
+                '3. Введите значения в натуральных единицах — пересчёт '
+                'в т у.т. выполнится автоматически.'
+            ),
+            help_url='/FAQ#fill-plan',
+        ),
+        Topic(
+            'org-edit', 'Редактировать данные организации',
+            'наименование, адрес, регион, статус',
+            help=(
+                'Данные организации загружаются из ЕГР по УНП — вручную '
+                'их менять не нужно.\n\n'
+                '1. В профиле откройте вкладку «Организация».\n'
+                '2. Нажмите на значок «⋯» справа и выберите «Обновить '
+                'данные организации».\n'
+                '3. Появится список изменившихся полей или сообщение, '
+                'что данные совпадают с ЕГР.\n\n'
+                'Кнопка доступна руководителю организации и только если '
+                'у организации указан УНП.'
+            ),
+            help_url='/FAQ#org-egr',
+        ),
+        Topic('dif', 'Другое', 'все остальные вопросы'),
+    ])
     from .routes.admin_org import admin_org_bp
     app.register_blueprint(admin_org_bp, url_prefix='/admin/org-by-unp')
     from .routes.admin_test_users import admin_test_users_bp

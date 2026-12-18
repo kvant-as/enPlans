@@ -17,7 +17,7 @@
   --background-redaced: #E1DBFF;
   --background-controled: #cefff1;
   --background-sented: #CFE2FF;
-  --background-erorsed: #ffb2b3;
+  --background-erorsed: #ffd6d6;
   --background-submited: #D8FFDC;
   --background-warning: #f9ffd8;
   --faq-info: #2f6fed;
@@ -1192,10 +1192,10 @@ h3 {
   color: rgb(38, 22, 68);
 }
 .status-control .status-icon {
-  background: rgba(96, 255, 228, 0.2);
+  background: rgba(0, 175, 146, 0.2);
 }
 .status-control .status-badge {
-  background: rgba(96, 255, 228, 0.2);
+  background: rgba(59, 158, 142, 0.2);
   color: rgb(37, 108, 96);
 }
 .status-sent .status-icon {
@@ -1403,6 +1403,42 @@ h3 {
   font-weight: 600;
   text-align: center;
 }
+/* Справочные таблицы FAQ (данные из ЕГР, cookie): шапка с подложкой,
+   разделители колонок, зебра и подсветка строки при наведении. */
+.egr-table {
+  font-size: 13.5px;
+  line-height: 1.5;
+  background: #ffffff;
+}
+.egr-table thead th {
+  padding: var(--space-12) var(--space-16);
+  background: #eef5f7;
+  border-bottom: 2px solid rgba(0, 121, 143, 0.25);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #3d5a63;
+  white-space: nowrap;
+}
+.egr-table td {
+  padding: var(--space-12) var(--space-16);
+  vertical-align: top;
+  border-bottom: 1px solid #e8edf0;
+}
+.egr-table th + th,
+.egr-table td + td {
+  border-left: 1px solid #e8edf0;
+}
+.egr-table tbody tr:nth-child(even) td {
+  background: #f8fafb;
+}
+.egr-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+.egr-table tbody tr:hover td {
+  background: #f0f7f9;
+}
 .egr-table td:last-child {
   font-weight: 400;
   text-align: left;
@@ -1410,6 +1446,7 @@ h3 {
 }
 .egr-table td:first-child {
   font-weight: 600;
+  color: var(--faq-text-secondary);
   white-space: nowrap;
 }
 .egr-note {
@@ -1429,7 +1466,7 @@ h3 {
 }
 .org-role-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-12);
   margin-bottom: var(--space-12);
 }

@@ -75,11 +75,16 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    if (window.location.hash) {
+    function openQuestionFromHash() {
+        if (!window.location.hash) return;
         const hash = window.location.hash.substring(1);
         const targetLink = document.querySelector(`.question-link-modern[href="#${hash}"]`);
         if (targetLink) setTimeout(() => targetLink.click(), 100);
     }
+    openQuestionFromHash();
+    // ссылка на вопрос, открытая уже на этой странице (например, из
+    // виртуального помощника), меняет только якорь
+    window.addEventListener('hashchange', openQuestionFromHash);
 
     document.querySelectorAll('.faq-toc-link').forEach(link => {
         link.addEventListener('click', function(e) {

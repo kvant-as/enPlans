@@ -211,6 +211,7 @@ class NewsLoader {
     // Скелетон вместо крутилки — карточки повторяют getNewsCardHTML():
     // картинка, дата, заголовок в 2 строки, 3 строки текста, подвал.
     // Показывается и при смене сортировки/страницы, а не только в первый раз.
+    // Одна карточка, а не целая сетка.
     showLoading() {
         const grid = document.getElementById(this.gridId);
         if (!grid) return;
@@ -235,7 +236,7 @@ class NewsLoader {
                 </div>
             </div>`;
         grid.setAttribute('aria-busy', 'true');
-        grid.innerHTML = `<span class="visually-hidden" role="status">Загрузка новостей…</span>` + card.repeat(6);
+        grid.innerHTML = `<span class="visually-hidden" role="status">Загрузка новостей…</span>` + card;
     }
     
     hideLoading() {
