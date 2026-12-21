@@ -4,7 +4,7 @@ import uuid
 from flask import current_app
 from sqlalchemy import event as sa_event
 
-from common_models.models import PlanTicket
+from website.models import PlanTicket
 from common_models.timeutils import current_utc_time
 
 ALLOWED_TICKET_ATTACHMENT_EXTENSIONS = {'.pdf', '.doc', '.docx', '.xls', '.xlsx', '.jpg', '.jpeg', '.png'}

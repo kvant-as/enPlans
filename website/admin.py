@@ -1,5 +1,6 @@
 """EnPlans admin — описание моделей для движка eres-admin."""
 
+from flask import current_app
 from werkzeug.security import generate_password_hash
 
 from eres_admin import AdminSite, Field as F
@@ -7,9 +8,11 @@ from common_models import (
     db, current_utc_time, count_online, get_current_application_id,
     org_accounts_cell, org_egr_state_display, org_egr_refresh,
     User, Application, UserAppActivity, UserAppDailyActivity, Organization, Region, Ministry, News,
+    DirUnit, Notification, Chat, ChatMessage, Role, user_roles,
+)
+from .models import (
     Plan, PlanApprovalPath, PlanColumnConfig, PlanTicket,
-    DirUnit, Direction, Event, Indicator, IndicatorUsage,
-    Notification, StatPlan, StatPlanValue, Chat, ChatMessage, Role, user_roles,
+    Direction, Event, Indicator, IndicatorUsage, StatPlan, StatPlanValue,
 )
 
 site = AdminSite(
@@ -218,7 +221,8 @@ site.register(
         F("title", "Заголовок", required=True),
         F("text", "Текст", type="text", rows=8),
         F("img_name", "Картинка (обложка)", type="file",
-          upload_to="static/img/news", accept="image/*"),
+          upload_to=lambda: current_app.config["NEWS_IMG_FOLDER"],
+          public_url="/news/img", hashed_name=True, accept="image/*"),
         F("is_published", "Опубликовано", type="bool", default=True,
           help="Снимите галочку, чтобы скрыть новость с сайта"),
         F("application_id", "Приложение", readonly=True, display=_user_application_display,
@@ -428,10 +432,17 @@ site.register(
 #  Вспомогательные / служебные
 # --------------------------------------------------------------------------- #
 
+def _notifications_scope_to_this_app(query):
+    """Таблица уведомлений общая — админка видит только своих пользователей."""
+    return query.join(User, Notification.user).filter(
+        User.application_id == get_current_application_id())
+
+
 site.register(
     Notification, name="Уведомления", group="Вспомогательные",
     list_display=["id", "user", "message", "created_at"], list_badges=["is_read"],
     search=["message"], order_by="-id", per_page=50,
+    scope_query=_notifications_scope_to_this_app,
     fields=[
         F("user_id", "Пользователь", type="fk", target=User, target_label="email", required=True),
         F("message", "Сообщение", required=True),

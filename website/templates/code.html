@@ -14,7 +14,7 @@ EnPlans{% endblock %} {% block content %}
   <div class="auth-container">
     <!-- <div class="auth-container-title">{{ _('Подтверждение email') }}</div> -->
 
-    <div class="auth-choose" style="justify-content: center" role="tablist">
+    <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
       <a
         class="auth-tab active wave-effect"
         role="tab"
@@ -26,7 +26,7 @@ EnPlans{% endblock %} {% block content %}
 
     {% if email %}
     <div class="code-recipient">
-      <span class="code-recipient-icon">{{ icons.icon_email() }}</span>
+      <span class="code-recipient-icon">{{ icons.icon_mail() }}</span>
       <div class="code-recipient-text">
         <span class="code-recipient-label">{{ _('Код отправлен на почту') }}</span>
         {% set email_parts = email.rsplit('@', 1) %}
@@ -49,7 +49,7 @@ EnPlans{% endblock %} {% block content %}
         {% endfor %}
       </div>
 
-      <button type="submit" class="main-btn main-btn-primary" disabled>
+      <button type="submit" class="main-btn main-btn-primary apple-button" disabled>
         {{ icons.icon_send() }}
         <span class="btn-text">{{ _('Проверить') }}</span>
       </button>

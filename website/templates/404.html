@@ -5,21 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ _('Страница не найдена') }} — EnPlans</title>
 
-  <script>
-    // Та же логика, что в base.html — подхватываем тему пользователя (по
-    // умолчанию светлая), чтобы страница не мигала не тем цветом при заходе
-    // "в никуда".
-    // Пока тёмная тема выключена (DARK_THEME_ENABLED) — всегда светлая.
-    (function () {
-      var darkEnabled = {{ 'true' if config.DARK_THEME_ENABLED else 'false' }};
-      try {
-        var saved = darkEnabled ? localStorage.getItem('enplans-theme') : null;
-        document.documentElement.setAttribute('data-theme', saved || 'light');
-      } catch (e) {
-        document.documentElement.setAttribute('data-theme', 'light');
-      }
-    })();
-  </script>
 
   <style>
     :root {
@@ -36,20 +21,6 @@
       --filament-off: #c2d6d0;
       --bulb-on: #c3fffa;
       --bulb-glow: rgba(0, 255, 170, 0.55);
-    }
-    html[data-theme="dark"] {
-      --bg: #12151a;
-      --card-bg: #1c2027;
-      --card-border: #2b313b;
-      --ink: #eef1f5;
-      --muted: #9aa3af;
-      --muted-2: #6b7480;
-      --accent: #44cce4;
-      --accent-2: #67d6e9;
-      --glow: rgba(103, 214, 233, 0.6);
-      --filament-off: #423c33;
-      --bulb-on: #ffd166;
-      --bulb-glow: rgba(255, 209, 102, 0.65);
     }
 
     * { box-sizing: border-box; }

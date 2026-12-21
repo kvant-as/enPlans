@@ -44,7 +44,7 @@ endblock %} {% block content %}
       <!-- <div class="auth-container-title">
         {{ _('Шаг 1') }}
       </div> -->
-      <div class="auth-choose" style="justify-content: center" role="tablist">
+      <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
         <a
           class="auth-tab active wave-effect"
           role="tab"
@@ -151,7 +151,7 @@ endblock %} {% block content %}
                 placeholder="{{ _('Номер телефона') }}"
               />
               <button type="button" class="phone-row-remove" aria-label="{{ _('Удалить номер') }}" style="display: none">
-                {{ icons.icon_delete() }}
+                {{ icons.icon_trash() }}
               </button>
             </div>
           </div>
@@ -176,16 +176,16 @@ endblock %} {% block content %}
           />
         </div>
         <div class="button-auth-area">
-          <button type="button" class="svg-btn blue" id="next-btn-1">
+          <button type="button" class="svg-btn blue" data-glass="button" id="next-btn-1">
             <span class="btn-text">{{ _('Далее') }}</span>
-            {{ icons.next_icon() }}
+            {{ icons.icon_arrow_right() }}
           </button>
         </div>
       </div>
     </div>
 
     <div class="step auth-step-2 auth-container" style="display: none;">
-      <div class="auth-choose" style="justify-content: center" role="tablist">
+      <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
         <a
           class="auth-tab active wave-effect"
           role="tab"
@@ -206,7 +206,7 @@ endblock %} {% block content %}
             checked
           />
           <div class="radio-org-card" data-type="respondent">
-            {{ icons.icon_profile() }}
+            {{ icons.icon_user() }}
             <div class="radio-org-title">Организация-разработчик</div>
             <div class="radio-org-subtitle">Юридическое лицо, создающее, редактирующее и направляющее планы на согласование</div>
           </div>
@@ -220,7 +220,7 @@ endblock %} {% block content %}
             class="radio-org-input"
           />
           <div class="radio-org-card" data-type="auditor">
-            {{ icons.icon_profile() }}
+            {{ icons.icon_user() }}
             <div class="radio-org-title">Согласовывающая организация</div>
             <div class="radio-org-subtitle">Проверяющее юридическое лицо, по результатам рассмотрения которого документ согласовывается либо не согласовывается</div>
           </div>
@@ -234,7 +234,7 @@ endblock %} {% block content %}
             class="radio-org-input"
           />
           <div class="radio-org-card" data-type="approving">
-            {{ icons.icon_profile() }}
+            {{ icons.icon_user() }}
             <div class="radio-org-title">Утверждающая организация</div>
             <div class="radio-org-subtitle">Проверяющее юридическое лицо, по результатам рассмотрения которого документ утверждается</div>
           </div>
@@ -242,12 +242,12 @@ endblock %} {% block content %}
       </div>
       
       <div class="button-auth-area">
-        <button type="button" class="svg-btn blue" id="next-btn-2">
+        <button type="button" class="svg-btn blue" data-glass="button" id="next-btn-2">
           <span class="btn-text">{{ _('Далее') }}</span>
-          {{ icons.next_icon() }}
+          {{ icons.icon_arrow_right() }}
         </button>
-        <button type="button" class="svg-btn" id="prev-btn-2">
-          {{ icons.back_icon() }}
+        <button type="button" class="svg-btn" data-glass="button" id="prev-btn-2">
+          {{ icons.icon_arrow_left() }}
           <span class="btn-text">{{ _('Назад') }}</span>
         </button>
       </div>
@@ -256,7 +256,7 @@ endblock %} {% block content %}
     <div class="step auth-step-3 auth-container" style="display: none">
       <div class="auth-step3-layout">
         <div class="auth-step3-main">
-          <div class="auth-choose" style="justify-content: center" role="tablist">
+          <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
             <a
               class="auth-tab active wave-effect"
               role="tab"
@@ -270,7 +270,7 @@ endblock %} {% block content %}
           <div class="selected-role-display">
             <div class="selected-role-card" id="selected-role-card">
               <div class="selected-role-icon" id="selected-role-icon">
-                {{ icons.icon_profile() }}
+                {{ icons.icon_user() }}
               </div>
               <div class="selected-role-info">
                 <div  class="selected-role-title">
@@ -299,12 +299,12 @@ endblock %} {% block content %}
           </div>
           <hr>
           <div class="button-auth-area">
-            <button type="button" class="svg-btn" id="submit-btn" disabled>
-              {{ icons.next_icon() }}
+            <button type="button" class="svg-btn" data-glass="button" id="submit-btn" disabled>
+              {{ icons.icon_arrow_right() }}
               <span class="btn-text">{{ _('Далее') }}</span>
             </button>
-            <button type="button" class="svg-btn" id="prev-btn-3">
-              {{ icons.back_icon() }}
+            <button type="button" class="svg-btn" data-glass="button" id="prev-btn-3">
+              {{ icons.icon_arrow_left() }}
               <span class="btn-text">{{ _('Назад') }}</span>
             </button>
           </div>
@@ -341,7 +341,7 @@ endblock %} {% block content %}
     </div>
 
     <div class="step auth-step-4 auth-container" style="display: none">
-      <div class="auth-choose" style="justify-content: center" role="tablist">
+      <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
         <a
           class="auth-tab active wave-effect"
           role="tab"
@@ -359,7 +359,7 @@ endblock %} {% block content %}
       <div class="ecp-step-illustration">
         <div class="ecp-verify-card" aria-hidden="true">
           <div class="ecp-verify-card-top">
-            <span class="ecp-verify-card-avatar">{{ icons.icon_profile() }}</span>
+            <span class="ecp-verify-card-avatar">{{ icons.icon_user() }}</span>
             <div class="ecp-verify-card-lines">
               <span class="ecp-verify-card-line ecp-verify-card-line-lg"></span>
               <span class="ecp-verify-card-line ecp-verify-card-line-sm"></span>
@@ -370,19 +370,19 @@ endblock %} {% block content %}
           <span class="ecp-verify-card-line ecp-verify-card-line-mid"></span>
           <div class="ecp-verify-scan"></div>
           <div class="ecp-verify-seal">
-            {{ icons.icon_confirm() }}
+            {{ icons.icon_check() }}
           </div>
         </div>
         <button type="button" class="ecp-illustration-cta" id="ecp-verify-btn">
-          {{ icons.icon_confirm() }}
+          {{ icons.icon_check() }}
           <span class="btn-text">{{ _('Пройти проверку ЭЦП') }}</span>
         </button>
       </div>
 
       <div class="button-auth-area">
         <div></div>
-        <button type="button" class="svg-btn" id="prev-btn-4">
-          {{ icons.back_icon() }}
+        <button type="button" class="svg-btn" data-glass="button" id="prev-btn-4">
+          {{ icons.icon_arrow_left() }}
           <span class="btn-text">{{ _('Назад') }}</span>
         </button>
       </div>
