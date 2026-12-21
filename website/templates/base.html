@@ -37,7 +37,7 @@
 
     <header class="fixed-header" data-glass="panel">
         <nav>
-            <div class="header-aside" onclick="window.location.href='/'">
+            <div class="header-aside" data-nav-href="/">
                 <div class="logo-wrapper {% if current_user and current_user.is_authenticated %}
                         {% if current_user.is_admin %}red-shadow
                         {% elif current_user.has_auditor_access %}green-shadow
@@ -82,18 +82,18 @@
                     {{ icons.icon_phone() }}
                     <span class="tooltip-text">{{ _('Контакты') }}</span>
                 </button>
-                <button type="button" data-glass="button" class="svg-btn tooltip-btn help" onclick="window.location.href='/FAQ'">
+                <button type="button" data-glass="button" class="svg-btn tooltip-btn help" data-nav-href="/FAQ">
                     {{ icons.icon_help() }} 
                     <span class="tooltip-text">{{ _('Помощь') }}</span>
                 </button>
-                <button type="button" data-glass="button" class="svg-btn tooltip-btn news" onclick="window.location.href='/news'">
+                <button type="button" data-glass="button" class="svg-btn tooltip-btn news" data-nav-href="/news">
                     {{ icons.icon_newspaper() }}
                     <span class="tooltip-text">{{ _('Новости') }}</span>
                 </button>
 
 
                 {#
-                <button type="button" data-glass="button" class="svg-btn tooltip-btn" onclick="window.location.href='{{ url_for('auth.login') }}'">
+                <button type="button" data-glass="button" class="svg-btn tooltip-btn" data-nav-href="{{ url_for('auth.login') }}">
                     {{ icons.icon_user() }}
                     <span class="tooltip-text">{{ _('Войти') }}</span>
                     <span class="btn-text">{{ _('Войти') }}</span>
@@ -132,7 +132,7 @@
                                 'executor': _('Исполнитель'),
                             }.get(current_user.org_role) %}
                             {% if not account_role_label and current_user.is_support %}{% set account_role_label = _('Техподдержка') %}{% endif %}
-                            <button type="button" class="nav-menu-item account-info-item" onclick="window.location.href='/profile'">
+                            <button type="button" class="nav-menu-item account-info-item" data-nav-href="/profile">
                                 <div class="account-info-avatar">
                                     {{ current_user.first_name[:1] | upper if current_user.first_name else 'U' }}{{ current_user.last_name[:1] | upper if current_user.last_name else 'S' }}
                                 </div>
@@ -149,12 +149,12 @@
                             </button>
                             <hr>
                         {% endif %}
-                        <button type="button" class="nav-menu-item" onclick="window.location.href='/'">
+                        <button type="button" class="nav-menu-item" data-nav-href="/">
                             {{ icons.icon_home() }}
                             <span>{{ _('Главная') }}</span>
                         </button>
                         {% if current_user.is_authenticated %}
-                            <button type="button" class="nav-menu-item" onclick="window.location.href='/plans'">
+                            <button type="button" class="nav-menu-item" data-nav-href="/plans">
                                 {{ icons.icon_calendar() }}
                                 <span>{{ _('Планы') }}</span>
                             </button>
@@ -165,17 +165,17 @@
                         {% endif %}
 
                         {% if current_user and current_user.is_admin == true %}
-                            <button type="button" class="nav-menu-item" onclick="window.location.href='/admin'">
+                            <button type="button" class="nav-menu-item" data-nav-href="/admin">
                                 {{ icons.icon_settings() }}
                                 <span>{{ _('Админ-панель') }}</span>
                             </button>
                         
                         {% endif %}
-                        <button type="button" class="nav-menu-item" onclick="window.location.href='/FAQ'">
+                        <button type="button" class="nav-menu-item" data-nav-href="/FAQ">
                             {{ icons.icon_help() }}
                             <span>{{ _('Помощь') }}</span>
                         </button>
-                        <button type="button" class="nav-menu-item" onclick="window.location.href='/news'">
+                        <button type="button" class="nav-menu-item" data-nav-href="/news">
                             {{ icons.icon_newspaper() }}
                             <span>{{ _('Новости') }}</span>
                         </button>
@@ -202,7 +202,7 @@
                             </form>
                         {% else %}
                             <hr>
-                            <button class="nav-menu-item green" onclick="window.location.href='/login'">
+                            <button class="nav-menu-item green" data-nav-href="/login">
                                 {{ icons.icon_login() }}
                                 <span>{{ _('Войти в аккаунт') }}</span>
                             </button>
@@ -241,7 +241,7 @@
     <div id="planTypeModal" class="modal active-delay">
       <div class="modal-content" style="width: fit-content">
         <div class="modal-header">
-          <a>{{ _('Какое у вас потребление?') }}</a>
+          <h1>{{ _('Какое у вас потребление?') }}</h1>
         </div>
         <form action="{{ url_for('views.edit_plan_type', token=plan.token) }}" method="POST" class="radio-org-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
@@ -444,7 +444,7 @@
     {% endif %}
 
     {#  #page-content — то, что подменяет AJAX-навигация (static/js/page-nav.js)
-        при переходах между /plans, /export и /profile. display: contents —
+        при переходах между страницами сайта. display: contents —
         обёртка не участвует в раскладке, вёрстка страниц не меняется. #}
     <div id="page-content" class="page-content">
       {% block content %}
@@ -587,15 +587,15 @@
         <div class="footer-container">
             <div class="footer-row">
                 <div class="footer-col">
-                    <h4 onclick="window.location.href='/'">EnPlans</h4>
+                    <h4 data-nav-href="/">EnPlans</h4>
                     <ul>
-                    <li onclick="window.location.href='/#contacts-cont'">
+                    <li data-nav-href="/#contacts-cont">
                         <a>Контакты</a>
                     </li>
-                    <li onclick="window.location.href='/FAQ'">
+                    <li data-nav-href="/FAQ">
                         <a>Помощь</a>
                     </li>
-                    <li onclick="window.location.href='/FAQ#what-is'">
+                    <li data-nav-href="/FAQ#what-is">
                         <a>О проекте</a>
                     </li>
                     <li>

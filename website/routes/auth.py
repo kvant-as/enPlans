@@ -202,22 +202,44 @@ def resend_code():
     
     return redirect(url_for('auth.code'))
 
-@auth.route('/param', methods=['GET', 'POST'])
+@auth.route('/param')
 @login_or_registration_required
-# @user_without_param()
 def param():
+    """Открывает тот этап регистрации, на котором остановились."""
+    from ..registration import current_step, get_draft
+    return redirect(url_for('auth.param_step', step=current_step(get_draft())))
+
+@auth.route('/param/<any(personal, profile, organization, ecp):step>', methods=['GET', 'POST'])
+@login_or_registration_required
+def param_step(step):
+    """Этапы регистрации, у каждого своя страница — см. website/registration.py."""
+    from ..models import Organization
+    from ..registration import ENTITY_TYPES, STEPS, get_draft, is_open, next_step, save_step
+
+    draft = get_draft()
+    if not is_open(step, draft):
+        flash('Сначала заполните предыдущие этапы', 'error')
+        return redirect(url_for('auth.param'))
+
     if request.method == 'GET':
-        return render_template('param.html')
-    elif request.method == 'POST':
-        first_name = request.form.get('first_name')
-        last_name = request.form.get('last_name')
-        patronymic_name = request.form.get('patronymic_name')
-        telephone = request.form.get('telephone')
-        post = request.form.get('post')
-        organization_id = request.form.get('organization_id')
-        user_type = request.form.get('entity_type')
+        organization_id = draft.get('organization_id')
+        return render_template(
+            f'param_{step}.html', step=step, steps=STEPS, draft=draft, entity_types=ENTITY_TYPES,
+            organization=db.session.get(Organization, organization_id) if organization_id else None,
+        )
+
+    if step == 'ecp':
         from ..user import add_param
-        return add_param(first_name, last_name, patronymic_name, telephone, organization_id, user_type, post)
+        return add_param(
+            draft['first_name'], draft['last_name'], draft['patronymic_name'], draft['telephone'],
+            draft['organization_id'], draft['entity_type'], draft['post'],
+        )
+
+    error = save_step(step, request.form)
+    if error:
+        flash(error, 'error')
+        return redirect(url_for('auth.param_step', step=step))
+    return redirect(url_for('auth.param_step', step=next_step(step)))
 
 @auth.route('/complete-profile', methods=['GET', 'POST'])
 @login_required
@@ -254,7 +276,7 @@ def complete_profile():
     current_user.post = post
     current_user.telephone = normalized_telephone
     # Приглашённый руководителем сотрудник сам никогда не проходит ЭЦП
-    # (см. auth.param/param.html — полный визард с проверкой сертификата
+    # (см. website/registration.py — полный визард с проверкой сертификата
     # тут не нужен, organization_id уже проставлен views.invite_employee),
     # но доверие к нему наследуется от организации: она уже занята
     # верифицированным аккаунтом (самим руководителем), иначе этого
@@ -268,18 +290,35 @@ def complete_profile():
 @auth.route('/verify-certificate', methods=['POST'])
 @login_or_registration_required
 def verify_certificate_route():
-    """Проверка сертификата ЭЦП на финальном шаге регистрации (param.html,
-    шаг 4) — та же демо-модалка EcpMockModal, что и на отправке плана, но
-    без привязки к конкретному плану (см. plan_bp.api_verify_certificate
-    и website.ecp.verify_certificate — сама проверка сертификата уже не
-    завязана на план)."""
-    from ..ecp import verify_certificate
+    """Проверка сертификата ЭЦП на последнем этапе регистрации
+    (param_ecp.html). Сверяется с ФИО и организацией из черновика — с ними
+    же создаётся аккаунт, см. ecp.take_registration_check."""
+    from ..ecp import CertificateError, check_certificate, check_response, remember_registration_check
+    from ..models import Organization
+    from ..registration import get_draft
     cert_file = request.files.get('certificate')
     if not cert_file or not cert_file.filename:
         return jsonify({'valid': False, 'error': 'Файл сертификата не передан'}), 400
 
-    ok, error = verify_certificate(cert_file)
-    return jsonify({'valid': ok, 'error': error})
+    draft = get_draft()
+    org_id = draft.get('organization_id')
+    organization = Organization.query.filter_by(id=org_id, is_active=True).first() if org_id else None
+    if not organization:
+        return jsonify({'valid': False, 'error': 'Сначала выберите организацию'}), 400
+
+    try:
+        check = check_certificate(
+            cert_file,
+            last_name=draft.get('last_name'),
+            first_name=draft.get('first_name'),
+            patronymic_name=draft.get('patronymic_name'),
+            organization=organization,
+            user=current_user if current_user.is_authenticated else None,
+        )
+    except CertificateError as exc:
+        return jsonify({'valid': False, 'error': str(exc)})
+    remember_registration_check(check)
+    return jsonify(check_response(check))
 
 @auth.route('/edit-param', methods=['POST'])
 def edit_param():

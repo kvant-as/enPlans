@@ -18,7 +18,7 @@ from website.user import send_email
 from website.utils.event import process_event_data, create_event_record, update_double_effect_payback
 from website.utils.teo import save_teo_file, delete_teo_file
 
-from ..ecp import verify_certificate
+from ..ecp import CHECK_REQUIRED, CertificateError, check_certificate, check_response, take_sign_check
 
 from .. import db
 from ..models import Direction, Indicator, IndicatorUsage, Notification, Plan, PlanApprovalPath, PlanColumnConfig, PlanExecutor, PlanTicket, Event, Organization, User
@@ -474,8 +474,8 @@ def submit_for_signature(token):
 @reader_forbidden
 def internal_sign(token):
     """Кнопка [Подписать и отправить] у руководителя, которому план
-    направлен на подпись (см. submit_for_signature) — пока мок-ЭЦП
-    (EcpMockModal), до подключения реального плагина.
+    направлен на подпись (см. submit_for_signature). Нужна свежая отметка о
+    проверке сертификата (api_verify_certificate, website/ecp.py).
 
     ТЗ п.3.3: подпись и отправка — ОДНО действие. Раньше это были два
     запроса подряд из JS (internal_sign, затем change-status status=sent):
@@ -513,6 +513,10 @@ def internal_sign(token):
         db.session.commit()
         return _fail(egr_blocked, 403)
 
+    ecp_check = take_sign_check(current_user, current_plan, 'plan')
+    if not ecp_check:
+        return _fail(CHECK_REQUIRED, 403)
+
     current_plan.is_signed = True
     current_plan.internal_signed_by_user_id = current_user.id
     current_plan.internal_signed_at = current_utc_time()
@@ -526,15 +530,17 @@ def internal_sign(token):
     # дальше"). cycle=0 — зарезервированный "ещё не отправлено".
     next_order = (db.session.query(db.func.max(PlanApprovalPath.step_order))
         .filter_by(plan_id=current_plan.id, cycle=0, is_internal=True).scalar() or 0) + 1
-    db.session.add(PlanApprovalPath(
+    sign_step = PlanApprovalPath(
         plan_id=current_plan.id, step_order=next_order,
         organization_id=current_plan.org_id, step_type='signer', is_internal=True, stage=1,
         created_at=current_utc_time(), cycle=0, is_viewed=True,
         signed_by_user_id=current_user.id, signed_at=current_utc_time(),
         signed_by_snapshot=build_signer_snapshot(current_user),
         forwarded_to_user_id=None,
-    ))
+    )
+    db.session.add(sign_step)
     db.session.flush()
+    ecp_check.approval_path_id = sign_step.id
 
     # handle_sent_status сам делает commit — вместе с подписью выше. Любая
     # его ошибка (в т.ч. валидационная, без собственного rollback) —
@@ -958,7 +964,7 @@ def step_submit_for_signature(token):
 @reader_forbidden
 def step_internal_sign(token):
     """Кнопка [Подписать] у руководителя, которому направлено решение
-    этапа (см. step_submit_for_signature) — тот же мок-ЭЦП, что и в «Шаге
+    этапа (см. step_submit_for_signature) — та же проверка ЭЦП, что и в «Шаге
     1». Подпись сразу же финализирует решение (через _finalize_step_decision)
     — отдельного клика [Отправить] нет: как только руководитель подписал,
     план либо уходит дальше по маршруту, либо этап становится «Есть
@@ -1003,15 +1009,25 @@ def step_internal_sign(token):
         flash('Решение утверждающей организации подписывает только руководитель организации или его заместитель', 'error')
         return redirect(url_for('plan_bp.plan_actions', token=token))
 
+    denied, ecp_check = None, None
+    if not is_direct_approve and (
+        not current_path or current_path.is_signed or current_path.pending_signer_user_id != current_user.id
+    ):
+        denied = 'Решение не направлено вам на подпись'
+    else:
+        ecp_check = take_sign_check(current_user, current_plan, 'decision')
+        if not ecp_check:
+            denied = CHECK_REQUIRED
+    if denied:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({'success': False, 'error': denied}), 403
+        flash(denied, 'error')
+        return redirect(url_for('plan_bp.plan_actions', token=token))
+
+    ecp_check.approval_path_id = current_path.id
     if is_direct_approve:
         current_path.pending_decision = 'approved'
         current_path.submitted_by_user_id = current_user.id
-    elif not current_path or current_path.is_signed or current_path.pending_signer_user_id != current_user.id:
-        message = 'Решение не направлено вам на подпись'
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            return jsonify({'success': False, 'error': message}), 403
-        flash(message, 'error')
-        return redirect(url_for('plan_bp.plan_actions', token=token))
 
     current_path.is_signed = True
     current_path.signed_by_user_id = current_user.id
@@ -1199,16 +1215,26 @@ def step_forward_signature(token):
 @historical_forbidden
 @reader_forbidden
 def api_verify_certificate(token):
-    """AJAX-проверка сертификата ЭЦП на лету — способ "Сертификат ЭЦП" в
-    демо-модалке проверки ЭЦП (см. static/js/ecp-mock-modal.js). Ничего не
-    сохраняет, только проверяет срок действия файла и логирует (DEBUG) всё,
-    что получилось из него достать — для отладки."""
+    """AJAX-проверка сертификата перед подписью (static/js/ecp-mock-modal.js):
+    срок, ФИО подписывающего и УНП его организации. При успехе сохраняет
+    одноразовую отметку, которую забирают internal_sign/step_internal_sign."""
     cert_file = request.files.get('certificate')
     if not cert_file or not cert_file.filename:
         return jsonify({'valid': False, 'error': 'Файл сертификата не передан'}), 400
 
-    ok, error = verify_certificate(cert_file)
-    return jsonify({'valid': ok, 'error': error})
+    try:
+        check = check_certificate(
+            cert_file,
+            last_name=current_user.last_name,
+            first_name=current_user.first_name,
+            patronymic_name=current_user.patronymic_name,
+            organization=current_user.organization,
+            user=current_user,
+            plan=g.current_plan,
+        )
+    except CertificateError as exc:
+        return jsonify({'valid': False, 'error': str(exc)})
+    return jsonify(check_response(check))
 
 
 @plan_bp.route('/indicators/<token>', methods=['GET', 'POST'])
@@ -2185,20 +2211,18 @@ def api_change_plan_status(token):
     
     from website.utils.status_plan import (
         handle_sent_status,
-        handle_approved_status,
         handle_sent_without_check_status,
         handle_draft_status,
         handle_control_status,
-        handle_error_status
     )
     
     status_handlers = {
+        # «Согласовано» и «Есть ошибки» здесь нет: решение этапа выносится
+        # только подписью ЭЦП (step_internal_sign).
         'sent': handle_sent_status,
-        'approved': handle_approved_status,
         'sent_without_check': handle_sent_without_check_status,
         'draft': handle_draft_status,
         'control': handle_control_status,
-        'error': handle_error_status
     }
     
     if status not in status_handlers:
@@ -2241,8 +2265,6 @@ def api_change_plan_status(token):
 
     if status == 'sent':
         result = handler(plan, coordinator_ids, approver_id)
-    elif status == 'approved':
-        result = handler(plan, current_user)
     elif status == 'sent_without_check':
         # TODO: "Отменить изменения" на этапах согласования/утверждения
         # временно отключена (см. get_audit_context::can_cancel) — кнопка
@@ -2282,8 +2304,6 @@ def api_change_plan_status(token):
             flash(error_msg, 'error')
             return redirect(request.referrer or url_for('plan_bp.plan_actions', token=plan.token))
         result = handler(plan)
-    elif status == 'error':
-        result = handler(plan, current_user)
     else:
         result = handler(plan)
     

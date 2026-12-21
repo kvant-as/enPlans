@@ -36,13 +36,14 @@ function navigateToSection(sectionId) {
             }, 100);
         }
     } else {
-        window.location.href = '/';
-        
         sessionStorage.setItem('scrollToSection', sectionId);
+        PageNav.go('/');
     }
 }
 
-document.addEventListener('DOMContentLoaded', function() {
+// Прокрутка к разделу: из «Контакты» с другой страницы или по якорю в
+// адресе. Вызывается на DOMContentLoaded и после AJAX-перехода (page-nav.js).
+function initSectionScroll() {
     const sectionId = sessionStorage.getItem('scrollToSection');
     
     if (sectionId) {
@@ -81,4 +82,5 @@ document.addEventListener('DOMContentLoaded', function() {
             }, 500);
         }
     }
-});
+}
+document.addEventListener('DOMContentLoaded', initSectionScroll);

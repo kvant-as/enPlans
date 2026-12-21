@@ -249,7 +249,7 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       type="button"
       class="svg-btn tooltip-btn"
       data-glass="button"
-      onclick="window.location.href='{{ back_url }}'"
+      data-nav-href="{{ back_url }}"
     >
       {{ icons.icon_arrow_left() }}
       {% set computed_back_text = back_text if back_text is not none else _('Назад') %}
@@ -277,7 +277,7 @@ show_plan_info=True, back_url='/plans', back_text=None, plan_text=None) %}
       type="button"
       class="svg-btn tooltip-btn"
       data-glass="button"
-      onclick="window.location.href='{{ back_url }}'"
+      data-nav-href="{{ back_url }}"
     >
       {{ icons.icon_arrow_left() }}
       {% set computed_back_text = back_text if back_text is not none else _('Назад') %}
@@ -336,7 +336,7 @@ current_user=None)%}
   {#  {% if current_user.is_auditor == false and current_user.is_reader == false %}
     <div
       class="nav-item {% if active_tab == 'create' %} active{% endif %}"
-      onclick="window.location.href = '/create-plan'"
+      data-nav-href="/create-plan"
     >
       <div class="nav-icon-wrapper">
         {{ icons.icon_list_add() }} {% if active_tab == 'create' %}
@@ -350,7 +350,7 @@ current_user=None)%}
  {#
     <div
       class="nav-item disabled-tab {% if active_tab == 'stats' %} active {% endif %}"
-      onclick="window.location.href = '/stats'"
+      data-nav-href="/stats"
     >
       <div class="nav-icon-wrapper">{{ icons.icon_chart_up() }}</div>
       <span class="nav-text">{{ _('Статистика') }}</span>
@@ -1494,7 +1494,7 @@ show_checkboxes %}
           disabled
           title="{{ _('План ещё не дошёл до вашей организации по цепочке согласования') }}"
           {% else %}
-          onclick="window.location.href='{{ view_url }}'"
+          data-nav-href="{{ view_url }}"
           {% endif %}
         >
           {{ icons.icon_eye() }}
@@ -2007,11 +2007,9 @@ selected_status='all', selected_year='all') %}
 </div>
 {% endmacro %}
 
-{#  Модалка-макет "проверка ЭЦП" — пока не привязана ни к какой реальной
-    серверной проверке (убрана вместе со всей верификацией аккаунта),
-    чисто визуальный прототип будущего функционала: выбор способа
-    подписания (аппаратный ключ — демо-анимация, или файл сертификата —
-    демо-проверка), после чего модалка закрывается и вызывает callback
+{#  Окно "проверка ЭЦП": выбор способа подписания (аппаратный ключ —
+    пока выключен, или файл сертификата — проверяется на сервере, см.
+    website/ecp.py), после чего модалка закрывается и вызывает callback
     успеха (см. static/js/ecp-mock-modal.js :: EcpMockModal). Переиспользуемый
     компонент — на одной странице может быть несколько таких модалок с
     разными modal_id (на случай нескольких независимых точек вызова). #}
@@ -2058,7 +2056,7 @@ selected_status='all', selected_year='all') %}
       <div class="ecp-modal-slide" data-ecp-slide="cert">
         <p class="ecp-cert-privacy-note">
           {{ icons.icon_lock() }}
-          {{ _('Сертификат используется только для проверки и никак не сохраняется сайтом.') }}
+          {{ _('Сам файл не сохраняется. В системе остаются номер, владелец, УНП и срок действия сертификата.') }}
         </p>
 
         <div class="drop-certificate-container" data-ecp-cert-drop-container>
@@ -2118,6 +2116,7 @@ selected_status='all', selected_year='all') %}
       <div class="ecp-modal-slide" data-ecp-slide="success">
         <div class="ecp-success-icon">{{ icons.icon_check() }}</div>
         <p class="ecp-success-title">{{ _('Проверка ЭЦП пройдена') }}</p>
+        <p class="ecp-modal-hint" data-ecp-owner></p>
       </div>
     </div>
 

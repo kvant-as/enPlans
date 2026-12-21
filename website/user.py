@@ -78,6 +78,27 @@ def parse_and_validate_phones(raw_telephone):
 
     return '; '.join(validated), None
 
+ORGANIZATION_TAKEN = 'Для этой организации уже зарегистрирован аккаунт. Один УНП — один аккаунт в системе.'
+
+
+def organization_taken(org_id, user=None):
+    """Есть ли у организации верифицированный аккаунт в этом приложении.
+    user — сам регистрирующийся, если учётная запись у него уже есть: его
+    собственная организация занятой не считается."""
+    if user is not None and user.organization_id == org_id:
+        return False
+    query = User.query.filter(
+        User.organization_id == org_id,
+        User.application_id == get_current_application_id(),
+        User.is_verified == True,
+    )
+    # У ещё не созданного пользователя id нет — условие id != NULL в SQL
+    # отсекло бы ВСЕ строки и проверка молча перестала бы работать.
+    if user is not None and user.id is not None:
+        query = query.filter(User.id != user.id)
+    return query.first() is not None
+
+
 def login_taken(login, exclude_user_id=None):
     query = User.query.filter(
         func.lower(User.login) == (login or '').lower(),
@@ -169,6 +190,7 @@ def activate_account():
     return redirect(url_for('auth.param'))
          
 def add_param(first_name, last_name, patronymic_name, telephone, organization_id=None, user_type='respondent', post=None):
+    from website.registration import clear_draft, forget_organization
     required_fields = {
         'first_name': first_name,
         'last_name': last_name,
@@ -211,12 +233,13 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
     # пришёл напрямую через форму в обход поиска.
     org = Organization.query.filter_by(id=org_id, is_active=True).first()
     if not org:
+        forget_organization()
         flash('Организация не найдена или недоступна для регистрации', 'error')
         return redirect(url_for('auth.param'))
 
     # Организация считается занятой только если на ней уже есть
     # ВЕРИФИЦИРОВАННЫЙ аккаунт (прошедший проверку ЭЦП — финальный шаг
-    # регистрации, см. auth.param/param.html). Если организация занята
+    # регистрации, см. website/registration.py). Если организация занята
     # только неверифицированными "самозванцами" — регистрация разрешена, а
     # при успешном прохождении ЭЦП (ниже, после коммита) все их аккаунты
     # удаляются. Фронт прячет уже верифицированные организации из поиска
@@ -251,19 +274,10 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
     else:
         user = current_user
 
-    if user.organization_id != org_id:
-        verified_q = User.query.filter(
-            User.organization_id == org_id,
-            User.application_id == get_current_application_id(),
-            User.is_verified == True,
-        )
-        # У ещё не созданного пользователя id нет — условие id != NULL в SQL
-        # отсекло бы ВСЕ строки и проверка молча перестала бы работать.
-        if user.id is not None:
-            verified_q = verified_q.filter(User.id != user.id)
-        if verified_q.first():
-            flash('Для этой организации уже зарегистрирован аккаунт. Один УНП — один аккаунт в системе.', 'error')
-            return redirect(url_for('auth.param'))
+    if organization_taken(org_id, user):
+        forget_organization()
+        flash(ORGANIZATION_TAKEN, 'error')
+        return redirect(url_for('auth.param'))
 
     if user_type in ('respondent', 'auditor', 'approver'):
         # is_auditor/is_approver больше не проставляются на пользователе —
@@ -281,6 +295,17 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
         flash('Такого типа пользователя не существует', 'error')
         return redirect(url_for('auth.param'))
 
+    # Проверка ЭЦП подтверждается отметкой на сервере, а не тем, что форму
+    # прислала страница: ФИО и организация должны быть те же, что сверялись
+    # с сертификатом. Дальше сохранение данных = подтверждение личности.
+    from website.ecp import CHECK_REQUIRED, SESSION_KEY, take_registration_check
+    with db.session.no_autoflush:
+        ecp_check = take_registration_check(last_name, first_name, patronymic_name, org_id)
+    if not ecp_check:
+        db.session.rollback()
+        flash(CHECK_REQUIRED, 'error')
+        return redirect(url_for('auth.param'))
+
     user.first_name = first_name.strip()
     user.last_name = last_name.strip()
     user.patronymic_name = patronymic_name.strip() if patronymic_name else None
@@ -288,10 +313,6 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
     user.post = post.strip() if post else ''
     user.organization_id = org_id
 
-    # Эта точка достигается только после успешной проверки ЭЦП на клиенте
-    # (см. param.html/base.js::MultiStepForm — шаг 4 вызывает реальную
-    # отправку формы лишь в onSuccess ЭЦП-модалки), поэтому сохранение
-    # данных = подтверждение личности: аккаунт сразу верифицированный.
     user.is_verified = True
 
     # Зарегистрировавшийся с ЭЦП руководитель — ответственный за кабинет:
@@ -306,6 +327,7 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
         if pending:
             db.session.add(user)
         db.session.flush()
+        ecp_check.user_id = user.id
 
         # Прежние НЕверифицированные аккаунты этой же организации (остатки
         # старого порядка регистрации, когда аккаунт создавался сразу после
@@ -326,6 +348,8 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
         flash('Ошибка при сохранении данных — попробуйте ещё раз', 'error')
         return redirect(url_for('auth.param'))
 
+    session.pop(SESSION_KEY, None)
+    clear_draft()
     flash('Добро пожаловать в EnPlans!', 'success')
     if pending:
         # Регистрация завершена: аккаунт создан — входим в него и чистим

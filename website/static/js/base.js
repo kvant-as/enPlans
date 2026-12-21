@@ -620,64 +620,6 @@ function createCodeVerification(options = {}) {
     return new CodeVerificationTimer(options);
 }
 
-// steps in forms
-const formSteps = {
-  init: function () {
-    const step1 = document.querySelector('.auth-step-1');
-    const step2 = document.querySelector('.auth-step-2');
-    const nextBtn = document.getElementById('next-btn');
-    const prevBtn = document.getElementById('prev-btn');
-    const requiredFields = ['#name', '#secondname', '#telephone'];
-
-    if (!step1 || !step2 || !nextBtn) return;
-
-    function checkFields() {
-      return requiredFields.every(field => {
-        const input = document.querySelector(field);
-        return input && input.value.trim() !== '';
-      });
-    }
-
-    function updateNextButtonState() {
-      nextBtn.disabled = !checkFields();
-    
-      if (nextBtn.disabled) {
-        nextBtn.classList.add('disabled');
-      } else {
-        nextBtn.classList.remove('disabled');
-      }
-    }
-
-    requiredFields.forEach(field => {
-      const input = document.querySelector(field);
-      if (input) {
-        input.addEventListener('input', updateNextButtonState);
-        input.addEventListener('change', updateNextButtonState);
-        input.addEventListener('paste', updateNextButtonState);
-        input.addEventListener('cut', updateNextButtonState);
-      }
-    });
-
-    updateNextButtonState();
-
-    nextBtn.addEventListener('click', (e) => {
-      if (!checkFields()) {
-        e.preventDefault();
-        return;
-      }
-      step1.classList.remove('active');
-      step2.classList.add('active');
-    });
-
-    if (prevBtn) {
-      prevBtn.addEventListener('click', () => {
-        step2.classList.remove('active');
-        step1.classList.add('active');
-      });
-    }
-  }
-};
-
 // func to show modals
 function handleModal(modalElement, openLink, closeLink) {
     openLink.addEventListener('click', function(event) {
@@ -708,6 +650,9 @@ var NumericInputHandler = {
         
         var inputs = document.querySelectorAll(selector);
         inputs.forEach(function(input) {
+            // Повторный вызов — только для ещё не обработанных полей.
+            if (input._numericBound) return;
+            input._numericBound = true;
             input.addEventListener('input', function(e) {
                 NumericInputHandler.handleInput(e, settings);
             });
@@ -816,47 +761,51 @@ var NumericInputHandler = {
 };
 
 
-NumericInputHandler.init('.app-numeric-input', {
-    allowNegative: false,
-    decimalPlaces: 2,
-    defaultValue: '0,00'
-});
+// Формат чисел в полях ввода. Вызывается сразу (base.js подключён после
+// контента) и после AJAX-перехода (page-nav.js) — для новых полей.
+function initNumericInputs() {
+    NumericInputHandler.init('.app-numeric-input', {
+        allowNegative: false,
+        decimalPlaces: 2,
+        defaultValue: '0,00'
+    });
 
+    NumericInputHandler.init('.app-numeric-input-coeff', {
+        allowNegative: false,
+        decimalPlaces: 3,
+        defaultValue: '0,000'
+    });
 
-NumericInputHandler.init('.app-numeric-input-coeff', {
-    allowNegative: false,
-    decimalPlaces: 3,
-    defaultValue: '0,000'
-});
+    NumericInputHandler.init('.app-numeric-input-negative', {
+        allowNegative: true,
+        decimalPlaces: 2,
+        defaultValue: '0,00'
+    });
 
-NumericInputHandler.init('.app-numeric-input-negative', {
-    allowNegative: true,
-    decimalPlaces: 2,
-    defaultValue: '0,00'
-});
+    NumericInputHandler.init('.app-numeric-input-one-decimal', {
+        allowNegative: false,
+        decimalPlaces: 1,
+        defaultValue: '0,0'
+    });
 
-NumericInputHandler.init('.app-numeric-input-one-decimal', {
-    allowNegative: false,
-    decimalPlaces: 1,
-    defaultValue: '0,0'
-});
+    // Используется только для "Целевой показатель энергосбережения" — по
+    // смыслу это цель СНИЖЕНИЯ потребления, поэтому допускается только
+    // отрицательное число или 0,0, положительное — нет.
+    NumericInputHandler.init('.app-numeric-input-negative-one-decimal', {
+        allowNegative: true,
+        negativeOnly: true,
+        decimalPlaces: 1,
+        defaultValue: '0,0',
+        negativeOnlyMessage: 'Целевой показатель энергосбережения должен быть отрицательным числом или 0 — это цель снижения потребления'
+    });
 
-// Используется только для "Целевой показатель энергосбережения" — по
-// смыслу это цель СНИЖЕНИЯ потребления, поэтому допускается только
-// отрицательное число или 0,0, положительное — нет.
-NumericInputHandler.init('.app-numeric-input-negative-one-decimal', {
-    allowNegative: true,
-    negativeOnly: true,
-    decimalPlaces: 1,
-    defaultValue: '0,0',
-    negativeOnlyMessage: 'Целевой показатель энергосбережения должен быть отрицательным числом или 0 — это цель снижения потребления'
-});
-
-NumericInputHandler.init('.app-numeric-input-integer', {
-    allowNegative: false,
-    decimalPlaces: 0,
-    defaultValue: '0'
-});
+    NumericInputHandler.init('.app-numeric-input-integer', {
+        allowNegative: false,
+        decimalPlaces: 0,
+        defaultValue: '0'
+    });
+}
+initNumericInputs();
 
 class DirectionsTable {
     constructor({ searchSelector, tableSelector, hiddenInputSelector, nextButtonSelector }) {
@@ -1892,411 +1841,84 @@ class PhoneGroupInput {
     }
 }
 
-class MultiStepForm {
-    constructor(options = {}) {
-        this.config = {
-            step1Selector: '.auth-step-1',
-            step2Selector: '.auth-step-2',
-            step3Selector: '.auth-step-3',
-            step4Selector: '.auth-step-4',
-            formSelector: '#registration-form',
-            nextBtn1Id: 'next-btn-1',
-            nextBtn2Id: 'next-btn-2',
-            prevBtn2Id: 'prev-btn-2',
-            prevBtn3Id: 'prev-btn-3',
-            prevBtn4Id: 'prev-btn-4',
-            submitBtnId: 'submit-btn',
-            ecpVerifyBtnId: 'ecp-verify-btn',
-            minSearchLength: 2,
-            debounceDelay: 300,
-            perPage: 10,
-            ...options
-        };
+// Этап «Личные данные» (param_personal.html): «Далее» доступна, когда
+// заполнены все поля и телефон введён полностью.
+function initRegistrationPersonal() {
+    const form = document.getElementById('registration-form');
+    const phoneList = document.getElementById('phone-group-list');
+    if (!form || !phoneList) return;
 
-        this.currentEntityType = 'respondent';
+    const next = form.querySelector('button[type="submit"]');
+    const update = () => {
+        const filled = Array.from(form.querySelectorAll('input[type="text"][required]'))
+            .every((input) => input.value.trim() !== '');
+        next.disabled = !(phoneInput.validate() && filled);
+    };
+    const phoneInput = new PhoneGroupInput(phoneList, document.getElementById('telephone'),
+        document.getElementById('add-phone-row'), { maxCount: 2, onChange: () => update() });
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    update();
+}
+
+// Этап «Проверка ЭЦП» (param_ecp.html). ФИО и организацию сервер берёт из
+// черновика регистрации, после проверки форма завершает регистрацию.
+function initRegistrationEcp() {
+    const form = document.getElementById('registration-form');
+    const button = document.getElementById('ecp-verify-btn');
+    if (!form || !button) return;
+
+    button.addEventListener('click', () => {
+        if (typeof EcpMockModal === 'undefined') return;
+        new EcpMockModal({
+            modalId: 'ecpRegisterModal',
+            certCheckUrl: '/verify-certificate',
+            onSuccess: () => form.requestSubmit(),
+        }).open();
+    });
+}
+
+// Этап «Организация» (param_organization.html): поиск и выбор из таблицы.
+class OrganizationPicker {
+    constructor() {
+        this.config = { minSearchLength: 2, debounceDelay: 300 };
         this.selectedItem = null;
-        this.currentStep = 1;
-        this.totalSteps = 4;
-        this.searchData = {
-            page: 1,
-            query: '',
-            hasMore: false,
-            loading: false
-        };
+        this.searchData = { page: 1, query: '', hasMore: false, loading: false };
         this.debounceTimer = null;
-        this.init();
-    }
-
-    init() {
-        // MultiStepForm инстанцируется безусловно на КАЖДОЙ странице (см.
-        // низ файла) — без этой проверки document.getElementById('submit-btn')
-        // в getElementReferences() подхватывал чужую кнопку с тем же id на
-        // не связанных страницах (например "Создать план" в create_plan.html)
-        // и вешал на неё обработчик визарда регистрации.
-        if (!document.getElementById(this.config.formSelector.replace('#', ''))) return;
-
-        this.elements = {};
-        this.getElementReferences();
+        this.elements = {
+            searchInput: document.getElementById('organization-search'),
+            hiddenInput: document.getElementById('organization_id'),
+            nextBtn: document.getElementById('organization-next'),
+            dropdown: document.getElementById('organization-dropdown'),
+            list: document.getElementById('organization-list'),
+            loading: document.getElementById('organization-loading'),
+            empty: document.getElementById('organization-empty'),
+            tableWrap: document.querySelector('.org-results-table-wrap'),
+            container: document.querySelector('.auth-step-3'),
+        };
+        this.currentEntityType = this.elements.searchInput.dataset.entityType;
         this.bindEvents();
-        this.phoneInput = new PhoneGroupInput(this.elements.phoneList, this.elements.telephoneHidden, this.elements.addPhoneBtn, {
-            maxCount: 2,
-            onChange: () => this.updateNextButtonState()
-        });
-        this.updateNextButtonState();
-        this.updateSelectedRoleDisplay();
-    }
-
-    getElementReferences() {
-        this.elements.step1 = document.querySelector(this.config.step1Selector);
-        this.elements.step2 = document.querySelector(this.config.step2Selector);
-        this.elements.step3 = document.querySelector(this.config.step3Selector);
-        this.elements.step4 = document.querySelector(this.config.step4Selector);
-        this.elements.form = document.querySelector(this.config.formSelector);
-
-        this.elements.nextBtn1 = document.getElementById(this.config.nextBtn1Id);
-        this.elements.nextBtn2 = document.getElementById(this.config.nextBtn2Id);
-        this.elements.prevBtn2 = document.getElementById(this.config.prevBtn2Id);
-        this.elements.prevBtn3 = document.getElementById(this.config.prevBtn3Id);
-        this.elements.prevBtn4 = document.getElementById(this.config.prevBtn4Id);
-        this.elements.submitBtn = document.getElementById(this.config.submitBtnId);
-        this.elements.ecpVerifyBtn = document.getElementById(this.config.ecpVerifyBtnId);
-        this.elements.entityTypeInput = document.getElementById('entity_type');
-
-        this.stepperDots = Array.from(document.querySelectorAll('#registrationStepper .plan-send-step-dot'));
-
-        this.elements.entityTypeRadioInputs = document.querySelectorAll('input[name="entity_type"]');
-        
-        this.elements.searchInput = document.getElementById('organization-search');
-        this.elements.hiddenInput = document.getElementById('organization_id');
-        this.elements.dropdown = document.getElementById('organization-dropdown');
-        this.elements.list = document.getElementById('organization-list');
-        this.elements.loading = document.getElementById('organization-loading');
-        this.elements.empty = document.getElementById('organization-empty');
-        this.elements.tableWrap = document.querySelector('.org-results-table-wrap');
-        this.elements.step3Container = document.querySelector('.auth-step-3');
-
-        this.elements.phoneList = document.getElementById('phone-group-list');
-        this.elements.addPhoneBtn = document.getElementById('add-phone-row');
-        this.elements.telephoneHidden = document.getElementById('telephone');
     }
 
     bindEvents() {
-        if (this.elements.nextBtn1) {
-            this.elements.nextBtn1.addEventListener('click', () => this.goToStep(2));
-        }
-        
-        if (this.elements.nextBtn2) {
-            this.elements.nextBtn2.addEventListener('click', () => this.goToStep(3));
-        }
-        
-        if (this.elements.prevBtn2) {
-            this.elements.prevBtn2.addEventListener('click', () => this.goToStep(1));
-        }
-        
-        if (this.elements.prevBtn3) {
-            this.elements.prevBtn3.addEventListener('click', () => this.goToStep(2));
-        }
-
-        if (this.elements.prevBtn4) {
-            this.elements.prevBtn4.addEventListener('click', () => this.goToStep(3));
-        }
-
-        if (this.elements.submitBtn) {
-            this.elements.submitBtn.addEventListener('click', () => {
-                if (!this.validateForm()) {
-                    alert('Пожалуйста, заполните все обязательные поля и выберите организацию');
-                    return;
-                }
-                this.goToStep(4);
-            });
-        }
-
-        if (this.elements.ecpVerifyBtn) {
-            this.elements.ecpVerifyBtn.addEventListener('click', () => {
-                if (typeof EcpMockModal === 'undefined') return;
-                const ecpModal = new EcpMockModal({
-                    modalId: 'ecpRegisterModal',
-                    certCheckUrl: '/verify-certificate',
-                    onSuccess: () => this.submitRegistrationForm(),
-                });
-                ecpModal.open();
-            });
-        }
-
-        if (this.elements.entityTypeRadioInputs) {
-            this.elements.entityTypeRadioInputs.forEach(input => {
-                input.addEventListener('change', (e) => this.handleEntityTypeChange(e));
-            });
-        }
-        
-        if (this.elements.searchInput) {
-            this.elements.searchInput.addEventListener('input', (e) => this.handleSearchInput(e));
-            this.elements.searchInput.addEventListener('focus', () => this.handleSearchFocus());
-            this.elements.searchInput.addEventListener('blur', () => setTimeout(() => this.hideDropdown(), 200));
-            this.elements.searchInput.addEventListener('keydown', (e) => this.handleSearchKeydown(e));
-        }
-        
-        if (this.elements.tableWrap) {
-            this.elements.tableWrap.addEventListener('scroll', () => this.handleTableScroll());
-        }
-
-        if (this.elements.form) {
-            // Единственный текстовый инпут в форме (поиск организации) мог
-            // бы неявно отправить форму по Enter — реальная отправка
-            // разрешена только после успешной проверки ЭЦП (шаг 4), см.
-            // submitRegistrationForm().
-            this.elements.form.addEventListener('submit', (e) => e.preventDefault());
-        }
-
+        const { searchInput, tableWrap } = this.elements;
+        searchInput.addEventListener('input', (e) => this.handleSearchInput(e));
+        searchInput.addEventListener('focus', () => this.handleSearchFocus());
+        searchInput.addEventListener('blur', () => setTimeout(() => this.hideDropdown(), 200));
+        searchInput.addEventListener('keydown', (e) => this.handleSearchKeydown(e));
+        if (tableWrap) tableWrap.addEventListener('scroll', () => this.handleTableScroll());
         document.addEventListener('click', (e) => this.handleDocumentClick(e));
-        
-        this.setupStep1Validation();
-    }
-
-    handleEntityTypeChange(e) {
-        this.currentEntityType = e.target.value;
-        if (this.elements.entityTypeInput) {
-            this.elements.entityTypeInput.value = this.currentEntityType;
-        }
-        
-        this.updateSelectedRoleDisplay();
-        
-        this.selectedItem = null;
-        if (this.elements.hiddenInput) {
-            this.elements.hiddenInput.value = '';
-        }
-        if (this.elements.submitBtn) {
-            this.elements.submitBtn.disabled = true;
-        }
-        if (this.elements.searchInput) {
-            this.elements.searchInput.value = '';
-            this.elements.searchInput.placeholder = this.getPlaceholder();
-        }
-        this.clearSearchResults();
-        this.hideDropdown();
-    }
-
-    updateSelectedRoleDisplay() {
-        const roles = {
-            'respondent': {
-                title: 'Организация-разработчик',
-                subtitle: 'Юридическое лицо, создающее, редактирующее и направляющее планы на согласование'
-            },
-            'auditor': {
-                title: 'Согласовывающая организация',
-                subtitle: 'Проверяющее юридическое лицо, по результатам рассмотрения которого документ согласовывается либо не согласовывается'
-            },
-            'approver': {
-                title: 'Утверждающая организация',
-                subtitle: 'Проверяющее юридическое лицо, по результатам рассмотрения которого документ утверждается'
-            }
-        };
-        
-        const role = roles[this.currentEntityType] || roles['respondent'];
-        
-        const titleElement = document.getElementById('selected-role-title');
-        const subtitleElement = document.getElementById('selected-role-subtitle');
-        
-        if (titleElement) titleElement.textContent = role.title;
-        if (subtitleElement) subtitleElement.textContent = role.subtitle;
-    }
-
-    getPlaceholder() {
-        const placeholders = {
-            'respondent': 'Введите наименование или УНП',
-            'auditor': 'Введите наименование или УНП',
-            'approver': 'Введите наименование или УНП'
-        };
-        return placeholders[this.currentEntityType] || 'Введите наименование или УНП';
     }
 
     selectItem(item) {
-        document.querySelectorAll('.org-result-row').forEach(el => {
-            el.classList.remove('selected');
+        // Строка результата просто подсвечивается — поле поиска не трогаем,
+        // чтобы не перетирать то, что ввёл пользователь.
+        document.querySelectorAll('.org-result-row').forEach((row) => {
+            row.classList.toggle('selected', row.dataset.id === String(item.id));
         });
-
-        const clickedElement = document.querySelector(`.org-result-row[data-id="${item.id}"]`);
-        if (clickedElement) {
-            clickedElement.classList.add('selected');
-        }
-
-        // Строка результата просто подсвечивается — поле поиска не трогаем
-        // (раньше туда подставлялось полное наименование организации,
-        // перетирая то, что ввёл пользователь).
-        if (this.elements.hiddenInput) {
-            this.elements.hiddenInput.value = item.id;
-        }
-
-        if (this.elements.entityTypeInput) {
-            this.elements.entityTypeInput.value = this.currentEntityType;
-        }
-
-        if (this.elements.submitBtn) {
-            this.elements.submitBtn.disabled = false;
-        }
-
+        this.elements.hiddenInput.value = item.id;
+        this.elements.nextBtn.disabled = false;
         this.selectedItem = item;
-    }
-
-    submitRegistrationForm() {
-        // Вызывается только из onSuccess ЭЦП-модалки (шаг 4) — к этому
-        // моменту validateForm() уже гарантированно true (submit-btn на
-        // шаге 3 пускает на шаг 4 только после проверки, см. bindEvents).
-        const btn = this.elements.ecpVerifyBtn;
-        const originalText = btn ? btn.querySelector('.btn-text').textContent : null;
-        if (btn) {
-            btn.querySelector('.btn-text').textContent = 'Отправка...';
-            btn.disabled = true;
-        }
-
-        const formData = new FormData(this.elements.form);
-
-        fetch(this.elements.form.action, {
-            method: 'POST',
-            body: formData,
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        })
-        .then(response => {
-            if (response.redirected) {
-                window.location.href = response.url;
-            } else if (response.ok) {
-                return response.json().then(data => {
-                    if (data.redirect) {
-                        window.location.href = data.redirect;
-                    } else if (data.success) {
-                        alert('Регистрация успешно завершена!');
-                        window.location.reload();
-                    } else {
-                        throw new Error(data.error || 'Неизвестная ошибка');
-                    }
-                });
-            } else {
-                return response.json().then(data => {
-                    throw new Error(data.error || `HTTP ${response.status}`);
-                });
-            }
-        })
-        .catch(error => {
-            console.error('Form submission error:', error);
-            alert(`Ошибка при отправке формы: ${error.message}`);
-        })
-        .finally(() => {
-            if (btn) {
-                btn.querySelector('.btn-text').textContent = originalText;
-                btn.disabled = false;
-            }
-        });
-    }
-
-    validateForm() {
-        const step1Valid = this.validateStep1();
-        if (!step1Valid) return false;
-        
-        if (!this.elements.hiddenInput || !this.elements.hiddenInput.value) return false;
-        
-        return true;
-    }
-
-    setupStep1Validation() {
-        // Баг: поле "Должность" (#post) не слушалось — если заполнить его
-        // последним, updateNextButtonState() никогда не перевызывался и
-        // кнопка "Далее" оставалась disabled, хотя все поля уже заполнены.
-        const requiredFields = ['#name', '#secondname', '#patronymic', '#post'];
-        requiredFields.forEach(selector => {
-            const input = document.querySelector(selector);
-            if (input) {
-                input.addEventListener('input', () => this.updateNextButtonState());
-                input.addEventListener('change', () => this.updateNextButtonState());
-            }
-        });
-        this.updateNextButtonState();
-    }
-
-    updateNextButtonState() {
-        const isStep1Valid = this.validateStep1();
-        if (this.elements.nextBtn1) {
-            this.elements.nextBtn1.disabled = !isStep1Valid;
-            if (isStep1Valid) {
-                this.elements.nextBtn1.classList.remove('disabled');
-            } else {
-                this.elements.nextBtn1.classList.add('disabled');
-            }
-        }
-    }
-
-    validateStep1() {
-        const requiredFields = ['secondname', 'name', 'patronymic', 'post'];
-        const textFieldsValid = requiredFields.every(fieldId => {
-            const input = document.getElementById(fieldId);
-            return input && input.value.trim() !== '';
-        });
-        return textFieldsValid && (this.phoneInput ? this.phoneInput.validate() : false);
-    }
-
-
-    goToStep(stepNumber) {
-        if (this.elements.step1) this.elements.step1.style.display = 'none';
-        if (this.elements.step2) this.elements.step2.style.display = 'none';
-        if (this.elements.step3) this.elements.step3.style.display = 'none';
-        if (this.elements.step4) this.elements.step4.style.display = 'none';
-
-        const allSteps = [this.elements.step1, this.elements.step2, this.elements.step3, this.elements.step4];
-        const clearActive = () => allSteps.forEach((el) => el && el.classList.remove('active'));
-
-        switch(stepNumber) {
-            case 1:
-                if (this.elements.step1) {
-                    this.elements.step1.style.display = 'block';
-                    clearActive();
-                    this.elements.step1.classList.add('active');
-                    this.currentStep = 1;
-                }
-                break;
-            case 2:
-                if (this.validateStep1()) {
-                    if (this.elements.step2) {
-                        this.elements.step2.style.display = 'block';
-                        clearActive();
-                        this.elements.step2.classList.add('active');
-                        this.currentStep = 2;
-                    }
-                } else {
-                    alert('Пожалуйста, заполните все обязательные поля');
-                    if (this.elements.step1) {
-                        this.elements.step1.style.display = 'block';
-                    }
-                }
-                break;
-            case 3:
-                if (this.elements.step3) {
-                    this.elements.step3.style.display = 'block';
-                    clearActive();
-                    this.elements.step3.classList.add('active');
-                    this.currentStep = 3;
-                }
-                break;
-            case 4:
-                if (this.elements.step4) {
-                    this.elements.step4.style.display = 'block';
-                    clearActive();
-                    this.elements.step4.classList.add('active');
-                    this.currentStep = 4;
-                }
-                break;
-        }
-
-        this.updateStepper();
-    }
-
-    updateStepper() {
-        this.stepperDots.forEach((dot) => {
-            const step = parseInt(dot.dataset.step, 10);
-            dot.classList.remove('active', 'completed');
-            if (step < this.currentStep) dot.classList.add('completed');
-            else if (step === this.currentStep) dot.classList.add('active');
-        });
     }
 
     handleSearchInput(e) {
@@ -2306,8 +1928,8 @@ class MultiStepForm {
         if (this.elements.hiddenInput) {
             this.elements.hiddenInput.value = '';
         }
-        if (this.elements.submitBtn) {
-            this.elements.submitBtn.disabled = true;
+        if (this.elements.nextBtn) {
+            this.elements.nextBtn.disabled = true;
         }
         
         this.searchData.query = query;
@@ -2339,8 +1961,8 @@ class MultiStepForm {
         if (this.elements.dropdown) {
             this.elements.dropdown.classList.add('active');
         }
-        if (this.elements.step3Container) {
-            this.elements.step3Container.classList.add('has-results');
+        if (this.elements.container) {
+            this.elements.container.classList.add('has-results');
         }
     }
 
@@ -2482,8 +2104,8 @@ class MultiStepForm {
         if (this.elements.dropdown) {
             this.elements.dropdown.classList.remove('active');
         }
-        if (this.elements.step3Container) {
-            this.elements.step3Container.classList.remove('has-results');
+        if (this.elements.container) {
+            this.elements.container.classList.remove('has-results');
         }
     }
 
@@ -2510,30 +2132,6 @@ class MultiStepForm {
         if (this.debounceTimer) {
             clearTimeout(this.debounceTimer);
         }
-    }
-
-    reset() {
-        this.currentEntityType = 'respondent';
-        this.selectedItem = null;
-        
-        if (this.elements.hiddenInput) {
-            this.elements.hiddenInput.value = '';
-        }
-        if (this.elements.submitBtn) {
-            this.elements.submitBtn.disabled = true;
-        }
-        if (this.elements.searchInput) {
-            this.elements.searchInput.value = '';
-        }
-        
-        this.searchData = {
-            page: 1,
-            query: '',
-            hasMore: false,
-            loading: false
-        };
-        
-        this.goToStep(1);
     }
 }
 
@@ -2894,7 +2492,8 @@ function initDropdownMenu(buttonId, menuId) {
     });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+// Поля пароля, код из письма и таймер повторной отправки.
+function initAuthFields() {
     if (document.querySelector('.toggle-password')) {
         togglePassword.init();
     }
@@ -2908,17 +2507,46 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('countdown')) {
         window.codeVerification = createCodeVerification();
     }
+}
 
-    if (document.querySelector('.auth-step-1') && document.querySelector('.auth-step-2')) {
-        formSteps.init();
+// Этапы регистрации (/param/...): каждая функция сама проверяет, что
+// открыта её страница.
+function initRegistrationSteps() {
+    initRegistrationPersonal();
+    initRegistrationEcp();
+    window.organizationPicker = document.getElementById('organization-search') ? new OrganizationPicker() : null;
+}
+
+// Страницы входа и регистрации после AJAX-перехода (page-nav.js).
+function initAuthPage() {
+    initAuthFields();
+    initRegistrationSteps();
+    initRequireValidForms();
+}
+
+// Перед уходом со страницы: таймер не должен тикать на удалённых элементах.
+function destroyAuthPage() {
+    if (window.codeVerification) {
+        window.codeVerification.clearTimer();
+        window.codeVerification = null;
     }
+    if (window.organizationPicker) window.organizationPicker.destroy();
+}
 
+// Поиск и сортировка в таблице выбора (окна «Добавление показателя» и
+// «Добавление мероприятия»).
+function initDirectionsTable() {
     new DirectionsTable({
         searchSelector: "search-directions",
         tableSelector: "modal-table-main",
         hiddenInputSelector: "selected-direction",
         nextButtonSelector: "directions-next"
     });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initAuthFields();
+    initDirectionsTable();
 
     if (document.getElementById('paginationArea')) {
         const searchManager = new MultiTypeSearchManager();
@@ -3128,7 +2756,9 @@ document.addEventListener("click", (e) => {
     }
 });
 
-document.addEventListener('DOMContentLoaded', function() {
+// Счётчики на главной и прокрутка переписки вниз. Вызывается на
+// DOMContentLoaded и после AJAX-перехода (page-nav.js).
+function initPageEffects() {
     const statNumbers = document.querySelectorAll('.stat-numbers');
     
     if (statNumbers.length > 0) {
@@ -3170,17 +2800,10 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }, 100);
     }
+}
+document.addEventListener('DOMContentLoaded', initPageEffects);
 
-});
-
-document.addEventListener('DOMContentLoaded', () => {
-    try {
-        const multiStepForm = new MultiStepForm();
-        window.multiStepForm = multiStepForm;
-    } catch (error) {
-        console.error('Failed to initialize MultiStepForm:', error);
-    }
-});
+document.addEventListener('DOMContentLoaded', initRegistrationSteps);
 
 /* ============================================
    FILTER DROPDOWNS
@@ -3285,7 +2908,7 @@ document.addEventListener('DOMContentLoaded', initOrgCodeCopy);
 // (см. macros/components.html :: plan_agree_slider) — предупреждаем о
 // каскадном эффекте (см. handle_admin_confirm_step/handle_admin_cancel_step
 // в status_plan.py) перед реальной отправкой формы.
-document.addEventListener('DOMContentLoaded', () => {
+function initApprovalAdminForms() {
     document.querySelectorAll('.enplans-approval-admin-form').forEach((form) => {
         form.addEventListener('submit', (e) => {
             const button = e.submitter;
@@ -3301,7 +2924,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
-});
+}
+document.addEventListener('DOMContentLoaded', initApprovalAdminForms);
 
 // Файл, прикреплённый к сообщению (замечанию) в чате согласования плана —
 // клик по скрепке открывает тот же drawer-просмотрщик, что и у ТЭО (см.
@@ -3318,7 +2942,7 @@ document.addEventListener('click', (e) => {
 });
 // Кнопка отправки auth-форм неактивна, пока обязательные поля не заполнены.
 // <form data-require-valid>; поле пароля-подтверждения сверяется через data-cm-pwmatch.
-(function () {
+const initRequireValidForms = (function () {
     function isAutofilled(el) {
         try { return el.matches(':-webkit-autofill') || el.matches(':autofill'); } catch (e) { return false; }
     }
@@ -3359,7 +2983,8 @@ document.addEventListener('click', (e) => {
         setTimeout(update, 600);
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
+    return function () {
         document.querySelectorAll('form[data-require-valid]').forEach(setup);
-    });
+    };
 })();
+document.addEventListener('DOMContentLoaded', initRequireValidForms);
