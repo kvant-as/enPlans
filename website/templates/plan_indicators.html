@@ -41,7 +41,7 @@
                     {% if not plan.is_draft or plan.pending_signer_user_id or plan.is_historical or current_user.org_role not in ('executor', 'dept_head') or not (current_user.organization and current_user.organization.is_regular) or (plan.org_id != current_user.organization_id)%}
                     {%else%}
                         <span class="edit-header-icon" data-config-id="{{ config.id }}" data-year="{{ config.year }}" data-label="{{ config.label }}" style="cursor: pointer; opacity: 0.5; transition: opacity 0.2s;">
-                            {{ icons.icon_dots() }}
+                            {{ icons.icon_more_vertical() }}
                         </span>
                     {% endif %}
                 </div>
@@ -141,7 +141,7 @@
     <div class="modal-content">
         <div class="modal-header">
             <h1 id="modal-title">{{ _('Добавление показателя') }}</h1>
-            {{ icons.icon_close() }}  
+            {{ icons.icon_close(cls='close') }}  
         </div>
         <div class="modal-body">
             <div class="progress-modal-bar-container">
@@ -182,9 +182,9 @@
                     </table>
                 </div>
                 <div class="button-auth-area" id="step1-buttons">
-                    <button type="button" class="svg-btn blue" id="step1-next-btn" data-action="directions-next">
+                    <button type="button" class="svg-btn blue" data-glass="button" id="step1-next-btn" data-action="directions-next">
                         <span class="btn-text">{{ _('Далее') }}</span>
-                        {{ icons.next_icon() }}
+                        {{ icons.icon_arrow_right() }}
                     </button>
                 </div>
             </div>
@@ -242,7 +242,7 @@
                             <div class="value-card">
                                 <label class="value-label" id="add-value-label-before">{{ configs[0].label}} {{ plan.year - 2 }} {{ _('г.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" value="0" name="QYearBeforePrev"
                                         placeholder="0" class="app-numeric-input" data-year="before" required>
                                 </div>
@@ -260,7 +260,7 @@
                             <div class="value-card">
                                 <label class="value-label" id="add-value-label-prev">{{ configs[1].label}} {{ plan.year - 1 }} {{ _('г.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" value="0" name="QYearPrev"
                                         placeholder="0" class="app-numeric-input" data-year="prev" required>
                                 </div>
@@ -278,7 +278,7 @@
                             <div class="value-card">
                                 <label class="value-label" id="add-value-label-current">{{ configs[2].label}} {{ plan.year }} {{ _('г.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" value="0" name="QYearCurrent"
                                         placeholder="0" class="app-numeric-input" data-year="current" required>
                                 </div>
@@ -298,18 +298,18 @@
                     <div class="app-group" style="display:none;">
                         <label>id</label>
                         <div class="input-with-icon">
-                            {{ icons.icon_eco() }}
+                            {{ icons.icon_bulb() }}
                             <input class="app-input" name="id_indicator" data-action="selected-direction" readonly>
                         </div>  
                     </div>
                     
                     <div class="button-auth-area" id="step2-buttons">
-                        <button type="submit" class="main-btn main-btn-primary" id="submit-indicator-btn">
-                            {{ icons.icon_add() }}
+                        <button type="submit" class="main-btn main-btn-primary apple-button" id="submit-indicator-btn">
+                            {{ icons.icon_list_add() }}
                             <span class="btn-text">{{ _('Добавить показатель') }}</span>
                         </button>
-                        <button type="button" class="svg-btn" id="step2-back-btn">
-                            {{ icons.back_icon() }}
+                        <button type="button" class="svg-btn" data-glass="button" id="step2-back-btn">
+                            {{ icons.icon_arrow_left() }}
                             <span class="btn-text">{{ _('Назад') }}</span>
                         </button>
                     </div>
@@ -323,7 +323,7 @@
     <div class="modal-content">
         <div class="modal-header">
             <h1 id="modal-title">{{ _('Редактирование показателя') }}</h1>
-            {{ icons.icon_close() }}  
+            {{ icons.icon_close(cls='close') }}  
         </div>  
         <div class="modal-body">             
             <form id="editIndicatorForm" method="POST">
@@ -379,7 +379,7 @@
                             <div class="value-card" id="QYearBeforePrev-edit-nodisplay">
                                 <label class="value-label" id="edit-value-label-before">{{ configs[0].label}} {{ plan.year - 2 }} {{ _('г.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="QYearBeforePrev-edit" value="0" name="QYearBeforePrev"
                                         placeholder="0" class="app-numeric-input" data-year="before">
                                 </div>
@@ -397,7 +397,7 @@
                             <div class="value-card" id="QYearCurr-edit-nodisplay">
                                 <label class="value-label" id="edit-value-label-prev">{{ configs[1].label}} {{ plan.year - 1 }} {{ _('г.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="QYearCurr-edit" value="0" name="QYearPrev"
                                         placeholder="0" class="app-numeric-input" data-year="prev">
                                 </div>
@@ -415,7 +415,7 @@
                             <div class="value-card" id="QYearCurrent-edit-nodisplay">
                                 <label class="value-label" id="edit-value-label-current">{{ configs[2].label}} {{ plan.year }} {{ _('г.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="QYearCurrent-edit" value="0" name="QYearCurrent"
                                         placeholder="0" class="app-numeric-input" data-year="current" required>
                                 </div>
@@ -435,14 +435,14 @@
                     <div class="app-group" style="display:none;">
                         <label>id</label>
                         <div class="input-with-icon">
-                            {{ icons.icon_eco() }}
+                            {{ icons.icon_bulb() }}
                             <input class="app-input" name="id_indicator" id="edit-id-indicator" readonly>
                         </div>  
                     </div>
 
                     <div class="button-auth-area">
-                        <button type="submit" class="main-btn main-btn-primary" id="edit-submit-btn">
-                            {{ icons.icon_add() }}
+                        <button type="submit" class="main-btn main-btn-primary apple-button" id="edit-submit-btn">
+                            {{ icons.icon_list_add() }}
                             <span class="btn-text">{{ _('Сохранить изменения') }}</span>
                         </button>
                     </div>

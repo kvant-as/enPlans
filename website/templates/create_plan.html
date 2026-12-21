@@ -4,7 +4,7 @@
 <div class="pers-page">
   {{ component.back_header(show_plan_info=False, back_url='/plans', back_text='Назад', plan_text='Планы мероприятий по энергосбережению')  }}
   <div class="personal-acc-conteiner edit-page">
-    {{ component.page_title(_('Создание нового плана'), icons.icon_add()) }}
+    {{ component.page_title(_('Создание нового плана'), icons.icon_list_add()) }}
     <form class="main-form" action="/create-plan" method="POST" id="plan-form">
       <div class="row-app-group">
         <div class="app-group">
@@ -30,7 +30,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель энергосбережения') }} (%)</label>
           <div class="input-with-icon">
-            {{ icons.icon_eco() }}
+            {{ icons.icon_bulb() }}
             <input
               type="text"
               name="energy_saving"
@@ -43,7 +43,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель по доле местных ТЭР в КПТ') }} (%)</label>
           <div class="input-with-icon">
-            {{ icons.icon_half() }}
+            {{ icons.icon_tree() }}
             <input
               type="text"
               name="share_fuel"
@@ -58,7 +58,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель по экономии ТЭР (т у.т.)') }}</label>
           <div class="input-with-icon">
-            {{ icons.icon_saving() }}
+            {{ icons.icon_leaf() }}
             <input
               type="text"
               name="saving_fuel"
@@ -71,7 +71,7 @@
         <div class="app-group">
           <label>{{ _('Целевой показатель по доле ВИЭ в КПТ') }} (%)</label>
           <div class="input-with-icon">
-            {{ icons.icon_half() }}
+            {{ icons.icon_wind() }}
             <input
               type="text"
               name="share_energy"
@@ -85,8 +85,8 @@
       {#{{ component.required_legend() }}#}
       <div class="button-area">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-        <button type="submit" id="submit-btn" class="main-btn main-btn-primary">
-          {{ icons.icon_add() }}
+        <button type="submit" id="submit-btn" class="main-btn main-btn-primary apple-button">
+          {{ icons.icon_list_add() }}
           <span class="btn-text">{{ _('Создать план') }}</span>
         </button>
       </div>

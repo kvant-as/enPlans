@@ -82,7 +82,7 @@ class NewsLoader {
     
     getNewsCardHTML(news) {
         const imageHtml = news.image_url 
-            ? `<img src="/static/img/news/${news.image_url}" alt="${this.escapeHtml(news.title)}">`
+            ? `<img src="/news/img/${news.image_url}" alt="${this.escapeHtml(news.title)}">`
             : `<div class="image_placeholder">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="48" height="48">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" 

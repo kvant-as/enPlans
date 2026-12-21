@@ -57,7 +57,7 @@
                     <div class="teo-viewer-docx-page" id="teoViewerDocx" style="display:none;"></div>
                     <div class="teo-viewer-fallback" id="teoViewerFallback" style="display:none;">
                         <p id="teoViewerFallbackText">Предпросмотр для этого формата файла недоступен в браузере.</p>
-                        <a class="main-btn main-btn-primary" id="teoViewerFallbackDownload">Скачать файл</a>
+                        <a class="main-btn main-btn-primary apple-button" id="teoViewerFallbackDownload">Скачать файл</a>
                     </div>
                 </div>
             </div>

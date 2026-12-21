@@ -54,11 +54,8 @@
   }
 
   function colors() {
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
     // На светлом фоне белый снег не виден — берём холодный голубой.
-    return dark
-      ? { fill: '255,255,255', glow: 'rgba(255,255,255,0.5)' }
-      : { fill: '120,178,204', glow: 'rgba(120,178,204,0.35)' };
+    return { fill: '120,178,204', glow: 'rgba(120,178,204,0.35)' };
   }
 
   function drawStar(f, c) {

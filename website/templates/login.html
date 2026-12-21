@@ -14,13 +14,13 @@
   <div class="auth-container">
     <!-- <div class="auth-container-title">{{ _('Вход в систему') }}</div> -->
 
-    <div class="auth-choose" role="tablist">
+    <div class="auth-choose" data-glass="panel" role="tablist">
       <a class="auth-tab active" href="/login" role="tab" aria-selected="true">
         {{ icons.icon_login() }}
         <span>{{ _('Авторизация') }}</span>
       </a>
       <a class="auth-tab" href="/sign" role="tab" aria-selected="false">
-        {{ icons.icon_proflie() }} {{ _('Регистрация') }}
+        {{ icons.icon_user() }} {{ _('Регистрация') }}
       </a>
     </div>
 
@@ -60,12 +60,12 @@
             class="toggle-password"
             aria-label="Показать пароль"
           >
-            {{ icons.eye_open() }} {{ icons.eye_closed() }}
+            {{ icons.icon_eye(cls='eye-icon eye-hidden') }} {{ icons.icon_eye_off(cls='eye-icon eye-visible') }}
           </button>
         </div>
       </div>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <button type="submit" class="main-btn main-btn-primary" disabled>
+      <button type="submit" class="main-btn main-btn-primary apple-button" disabled>
         {{ icons.icon_login() }}
         <span class="btn-text">{{ _('Войти') }}</span>
       </button>

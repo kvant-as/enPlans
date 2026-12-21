@@ -179,7 +179,7 @@
         <tr class="group-header" data-target="non-local-content">
           <td colspan="20" style="border-bottom: 1px solid var(--border-color);">
             <div class="group-header-content">
-              {{ icons.dropdown_arrow() }}
+              {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
               <span>{{ section_title }}</span>
             </div>
           </td>
@@ -202,7 +202,7 @@
         <tr class="group-header" data-target="local-content" >
           <td colspan="20" style="border-top: 1px solid var(--border-color) !important; border-bottom: 1px solid var(--border-color) !important;">
             <div class="group-header-content">
-              {{ icons.dropdown_arrow() }}
+              {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
               <span>{{ section_changes_title }}</span>
             </div>
           </td>
@@ -214,7 +214,7 @@
         <!-- <tr class="group-header" data-target="other-content">
           <td colspan="20">
             <div class="group-header-content">
-              {{ icons.dropdown_arrow() }}
+              {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
               <span>Другое</span>
             </div>
           </td>
@@ -229,7 +229,7 @@
     {% else %}
     <div class="no-info-conteiner">
       <div class="empty-state">
-        {{ icons.icon_no_info1() }}
+        {{ icons.icon_file_plus() }}
         <h1>{{ title }} отсутствуют</h1>
         <p>Чтобы начать работу, добавьте новое мероприятие.</p>
       </div>
@@ -246,7 +246,7 @@
                 {{ icon_columns_2() }}
                 {{ icon_columns_1() }}
             </button>
-            {{ icons.icon_close() }}
+            {{ icons.icon_close(cls='close') }}
         </div>
         <input type="hidden" id="plan-token" value="{{ plan.token }}">
         <div class="modal-body">   
@@ -294,9 +294,9 @@
                     </table>
                 </div>
                 <div class="button-auth-area" id="step1-buttons">
-                    <button type="button" class="svg-btn blue" id="step1-next-btn" data-action="directions-next">
+                    <button type="button" class="svg-btn blue" data-glass="button" id="step1-next-btn" data-action="directions-next">
                         <span class="btn-text">{{ _('Далее') }}</span>
-                        {{ icons.next_icon() }}
+                        {{ icons.icon_arrow_right() }}
                     </button>
                 </div>
             </div>
@@ -326,14 +326,14 @@
                     <div class="app-group">
                         <label>[3] {{ _('Наименование мероприятия') }}</label>
                         <div class="input-with-icon">
-                            {{ icons.icon_measure() }}
+                            {{ icons.icon_calendar() }}
                             <input type="text" name="name" placeholder="{{ _('Введите наименование') }}" class="app-input capitalize-first-input" required>
                         </div>
                     </div>
                     <div class="app-group">
                         <label>[5] {{ _('Объем внедрения') }}</label>
                         <div class="input-with-icon">
-                            {{ icons.icon_half() }}
+                            {{ icons.icon_pie() }}
                             <input type="number" id="add-volume-input" name="Volume" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                         </div>
                     </div>
@@ -341,14 +341,14 @@
                         <div class="app-group">
                             <label>[6] {{ yslovno67 }}{{ _(', т у.т.') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="text" value="0,00" name="EffTut" class="app-numeric-input" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[7] {{ yslovno67 }}{{ _(', руб.') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="text" name="EffRub" class="app-numeric-input-integer" value="0" readonly>
                             </div>
                         </div>
@@ -378,7 +378,7 @@
                         <div class="app-group">
                             <label>[9] {{ expected9 }}{{ _(', т у.т.') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="text" value="0,00" name="EffCurrYear" class="app-numeric-input" required>
                             </div>
                             <div id="eff-curr-year-warning" class="error-message-modern">
@@ -401,18 +401,18 @@
                             </div>
                             <div class="currency-divider"></div>
                             <div class="auto-hint">
-                                {{ icons.icon_warning() }}
+                                {{ icons.icon_ban(size=14, style='color: #dc2626') }}
                                 <span>Авторасчет. Поля не редактируются.</span>
                             </div>
                         </div>
                     </div>
                     <div class="button-auth-area" id="step2-buttons">
-                        <button type="button" class="svg-btn blue" id="step2-next-btn" data-action="next-step-2" disabled>
+                        <button type="button" class="svg-btn blue" data-glass="button" id="step2-next-btn" data-action="next-step-2" disabled>
                             <span class="btn-text">{{ _('Далее') }}</span>
-                            {{ icons.next_icon() }}
+                            {{ icons.icon_arrow_right() }}
                         </button>
-                        <button type="button" class="svg-btn" id="step2-back-btn">
-                            {{ icons.back_icon() }}
+                        <button type="button" class="svg-btn" data-glass="button" id="step2-back-btn">
+                            {{ icons.icon_arrow_left() }}
                             <span class="btn-text">{{ _('Назад') }}</span>
                         </button>
                     </div>
@@ -423,14 +423,14 @@
                         <div class="app-group">
                             <label>[10] {{ _('Срок окупаемости, лет') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="text" value="0,0" name="Payback" class="app-numeric-input-one-decimal" readonly>
                             </div>
                         </div> 
                         <div class="app-group">
                             <label>[11] {{ _('Общий объем финансирования, руб.') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="text" value="0" name="ObchVolumeFin" class="app-numeric-input-integer">
                             </div>
                             <div id="obch-volume-fin-warning" class="error-message-modern" style="display: none;">
@@ -442,14 +442,14 @@
                         <div class="app-group">
                             <label>[12] {{ _('Объем финансирования в текущем году, руб.') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="text" name="VolumeFinCurrentYear" class="app-input" value="0" readonly>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[13] {{ _('республиканский бюджет на финансирование госпрограммы') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="BudgetState" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
@@ -458,14 +458,14 @@
                         <div class="app-group">
                             <label>[14] {{ _('республиканский бюджет') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="BudgetRep" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[15] {{ _('местный бюджет') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="BudgetLoc" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
@@ -474,14 +474,14 @@
                         <div class="app-group">
                             <label>[16] {{ _('другие бюджетные средства') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="BudgetOther" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[17] {{ _('собственные средства организации') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="MoneyOwn" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
@@ -490,14 +490,14 @@
                         <div class="app-group">
                             <label>[18] {{ _('кредиты банков, займы') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="MoneyLoan" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[19] {{ _('Иные') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="MoneyOther" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
@@ -517,13 +517,13 @@
                                 </label>
 
                                 <div class="teo-file-card" id="add-teo-file-card" style="display: none;">
-                                    <span class="teo-file-card-icon">{{ icons.icon_file() }}</span>
+                                    <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
                                     <div class="teo-file-card-info">
                                         <span class="teo-file-card-name" id="add-teo-filename"></span>
                                         <span class="teo-file-card-status">{{ _('Выбран, будет загружен') }}</span>
                                     </div>
                                     <button type="button" class="teo-file-card-action teo-file-card-action-danger" id="add-teo-clear-btn" title="{{ _('Убрать выбранный файл') }}">
-                                        {{ icons.icon_delete() }}
+                                        {{ icons.icon_trash() }}
                                     </button>
                                 </div>
                             </div>
@@ -533,7 +533,7 @@
                         <div class="app-group" style="display: none;">
                             <label>id</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_eco() }}
+                                {{ icons.icon_bulb() }}
                                 <input class="app-input" name="id_direction" data-action="selected-direction" readonly>
                             </div>
                         </div>
@@ -541,7 +541,7 @@
                     <div class="currency-info">
                         <div class="currency-info-content">
                             <div class="auto-hint">
-                                {{ icons.icon_warning() }}
+                                {{ icons.icon_ban(size=14, style='color: #dc2626') }}
                                 <span>Авторасчет. Поля не редактируются.</span>
                             </div>
                         </div>
@@ -550,12 +550,12 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="event_type" value="{{ event_type }}">
                     <div class="button-auth-area" id="step3-buttons">
-                        <button type="submit" class="main-btn main-btn-primary">
-                            {{ icons.icon_add() }}
+                        <button type="submit" class="main-btn main-btn-primary apple-button">
+                            {{ icons.icon_list_add() }}
                             <span class="btn-text">{{ _('Добавить мероприятие') }}</span>
                         </button>
-                        <button type="button" class="svg-btn" id="step3-back-btn">
-                            {{ icons.back_icon() }}
+                        <button type="button" class="svg-btn" data-glass="button" id="step3-back-btn">
+                            {{ icons.icon_arrow_left() }}
                             <span class="btn-text">{{ _('Назад') }}</span>
                         </button>
                     </div>
@@ -573,7 +573,7 @@
                 {{ icon_columns_2() }}
                 {{ icon_columns_1() }}
             </button>
-            {{ icons.icon_close() }}
+            {{ icons.icon_close(cls='close') }}
         </div>
         <div class="modal-body">
             <div class="progress-modal-bar-container">
@@ -609,14 +609,14 @@
                         <div class="app-group">
                             <label>[3] {{ _('Наименование мероприятия') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_measure() }}
+                                {{ icons.icon_calendar() }}
                                 <input type="text" id="change-name-edit-model" name="name" placeholder="{{ _('Введите наименование') }}" class="app-input capitalize-first-input" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[5] {{ _('Объем внедрения') }}</label>
                             <div class="input-with-icon">
-                                {{ icons.icon_half() }}
+                                {{ icons.icon_pie() }}
                                 <input type="number" name="Volume" step="1" placeholder="Объем" class="app-numeric-input-integer" id="change-Volume-edit-model" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                             </div>
                         </div>
@@ -624,14 +624,14 @@
                             <div class="app-group">
                                 <label>[6] {{ yslovno67 }}{{ _(', т у.т.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="change-EffTut-edit-model" name="EffTut" placeholder="0,00" class="app-numeric-input" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[7] {{ yslovno67 }}{{ _(', руб.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="change-EffRub-edit-model" name="EffRub" placeholder="0" class="app-numeric-input-integer">
                                 </div>
                                 <small class="form-text text-muted" id="eff-rub-hint" style="display: none; font-size: 12px; color: #6c757d;">
@@ -664,7 +664,7 @@
                             <div class="app-group">
                                 <label>[9] {{ expected9 }}{{ _(', т у.т.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="change-EffCurrYear-edit-model" name="EffCurrYear" placeholder="0,00" class="app-numeric-input" required>
                                 </div>
                                 <div id="eff-curr-year-warning" class="error-message-modern" style="display: none;">
@@ -687,15 +687,15 @@
                                 </div>
                                 <div class="currency-divider"></div>
                                 <div class="auto-hint">
-                                    {{ icons.icon_warning() }}
+                                    {{ icons.icon_ban(size=14, style='color: #dc2626') }}
                                     <span>Авторасчет. Поля не редактируются.</span>
                                 </div>
                             </div>
                         </div>
                         <div class="button-auth-area">
-                            <button type="button" class="svg-btn blue" id="step1-next-btn">
+                            <button type="button" class="svg-btn blue" data-glass="button" id="step1-next-btn">
                                 <span class="btn-text">{{ _('Далее') }}</span>
-                                {{ icons.next_icon() }}
+                                {{ icons.icon_arrow_right() }}
                             </button>
                         </div>
                     </div>
@@ -705,14 +705,14 @@
                             <div class="app-group">
                                 <label>[10] {{ _('Срок окупаемости, лет') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="change-Payback-edit-model" name="Payback" placeholder="0,0" class="app-numeric-input-one-decimal" readonly>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[11] {{ _('Общий объем финансирования, руб.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="change-ObchVolumeFin-edit-model" name="ObchVolumeFin" placeholder="0" class="app-numeric-input-integer" value="0">
                                 </div>
                                 <div id="edit-obch-volume-fin-warning" class="error-message-modern" style="display: none;">
@@ -724,14 +724,14 @@
                             <div class="app-group">
                                 <label>[12] {{ _('Объем финансирования в текущем году, руб.') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="text" id="change-VolumeFinCurrentYear-edit-model" name="VolumeFinCurrentYear" placeholder="0" class="app-input" readonly>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[13] {{ _('республиканский бюджет на финансирование госпрограммы') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="number" id="change-BudgetState-edit-model" name="BudgetState" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                                 </div>
                             </div>
@@ -740,14 +740,14 @@
                             <div class="app-group">
                                 <label>[14] {{ _('республиканский бюджет') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="number" id="change-BudgetRep-edit-model" name="BudgetRep" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[15] {{ _('местный бюджет') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="number" id="change-BudgetLoc-edit-model" name="BudgetLoc" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                                 </div>
                             </div>
@@ -756,14 +756,14 @@
                             <div class="app-group">
                                 <label>[16] {{ _('другие бюджетные средства') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="number" id="change-BudgetOther-edit-model" name="BudgetOther" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[17] {{ _('собственные средства организации') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="number" id="change-MoneyOwn-edit-model" name="MoneyOwn" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                                 </div>
                             </div>
@@ -772,14 +772,14 @@
                             <div class="app-group">
                                 <label>[18] {{ _('кредиты банков, займы') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="number" id="change-MoneyLoan-edit-model" name="MoneyLoan" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[19] {{ _('Иные') }}</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_half() }}
+                                    {{ icons.icon_pie() }}
                                     <input type="number" id="change-MoneyOther-edit-model" name="MoneyOther" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
                                 </div>
                             </div>
@@ -799,7 +799,7 @@
                                     </label>
 
                                     <div class="teo-file-card" id="edit-teo-file-card" style="display: none;">
-                                        <span class="teo-file-card-icon">{{ icons.icon_file() }}</span>
+                                        <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
                                         <div class="teo-file-card-info">
                                             <a href="#" class="teo-file-card-name" id="edit-teo-current-link" target="_blank"></a>
                                             <span class="teo-file-card-status">{{ _('Прикреплён') }}</span>
@@ -809,7 +809,7 @@
                                                 {{ icons.icon_paperclip() }}
                                             </label>
                                             <button type="button" class="teo-file-card-action teo-file-card-action-danger" id="edit-teo-remove-btn" title="{{ _('Удалить файл ТЭО') }}">
-                                                {{ icons.icon_delete() }}
+                                                {{ icons.icon_trash() }}
                                             </button>
                                         </div>
                                     </div>
@@ -820,7 +820,7 @@
                             <div class="app-group" style="display: none;">
                                 <label>id</label>
                                 <div class="input-with-icon">
-                                    {{ icons.icon_eco() }}
+                                    {{ icons.icon_bulb() }}
                                     <input class="app-input" id="change-id_direction-edit-model" name="id_direction" data-action="selected-direction" readonly>
                                 </div>
                             </div>
@@ -828,18 +828,18 @@
                         <div class="currency-info">
                             <div class="currency-info-content">
                                 <div class="auto-hint">
-                                    {{ icons.icon_warning() }}
+                                    {{ icons.icon_ban(size=14, style='color: #dc2626') }}
                                     <span>Авторасчет. Поля не редактируются.</span>
                                 </div>
                             </div>
                         </div>
                         <div class="button-auth-area">
-                            <button type="submit" class="main-btn main-btn-primary">
-                                {{ icons.icon_add() }}
+                            <button type="submit" class="main-btn main-btn-primary apple-button">
+                                {{ icons.icon_list_add() }}
                                 <span class="btn-text">{{ _('Применить изменения') }}</span>
                             </button>
-                            <button type="button" class="svg-btn" id="step2-back-btn">
-                                {{ icons.back_icon() }}
+                            <button type="button" class="svg-btn" data-glass="button" id="step2-back-btn">
+                                {{ icons.icon_arrow_left() }}
                                 <span class="btn-text">{{ _('Назад') }}</span>
                             </button>
                         </div>
@@ -858,14 +858,14 @@
                     <div class="app-group">
                         <label>[9] {{ expected9 }}{{ _(', т у.т.') }}</label>
                         <div class="input-with-icon">
-                            {{ icons.icon_half() }}
+                            {{ icons.icon_pie() }}
                             <input type="text" id="period-EffCurrYear-edit" name="EffCurrYear" placeholder="0,00" class="app-numeric-input">
                         </div>
                         <div id="period-warning" class="error-message-modern" style="display: none;"></div>
                     </div>
                     <div class="button-auth-area">
-                        <button type="submit" id="period-submit-btn" class="main-btn main-btn-primary">
-                            {{ icons.icon_add() }}
+                        <button type="submit" id="period-submit-btn" class="main-btn main-btn-primary apple-button">
+                            {{ icons.icon_list_add() }}
                             <span class="btn-text">{{ _('Сохранить изменения') }}</span>
                         </button>
                     </div>

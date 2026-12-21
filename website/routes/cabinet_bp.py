@@ -13,7 +13,8 @@ from flask_login import current_user, login_required
 from sqlalchemy import func
 from werkzeug.security import generate_password_hash
 
-from common_models import Department, Plan, PlanApprovalPath, current_utc_time, db, get_current_application_id
+from common_models import Department, current_utc_time, db, get_current_application_id
+from website.models import Plan, PlanApprovalPath
 from common_models.logins import PASSWORD_MIN, generate_password, normalize_login, validate_login
 
 from ..models import User

@@ -12,7 +12,7 @@
   <div class="personal-acc-conteiner">
     <div class="header-content">
       <div class="header-content-left">
-        <!-- {{ component.page_title(_('Просмотр планов мероприятий по энергосбережению') if audit_page else _('Планы мероприятий по энергосбережению'), icons.icon_plans()) }} -->
+        <!-- {{ component.page_title(_('Просмотр планов мероприятий по энергосбережению') if audit_page else _('Планы мероприятий по энергосбережению'), icons.icon_calendar()) }} -->
       </div>
       <div class="header-content-right">
         {# "Создать план" — доступно только executor/dept_head ОБЫЧНОЙ
@@ -25,9 +25,9 @@
         {% if current_user.org_role in ('executor', 'dept_head') and current_user.organization and current_user.organization.is_regular %}
           <button
             type="button"
-            class="main-btn main-btn-primary"
+            class="main-btn main-btn-primary apple-button"
             onclick="window.location.href = '/create-plan'">
-            {{ icons.icon_add() }}
+            {{ icons.icon_list_add() }}
             <span class="btn-text">{{ _('Создать план') }}</span>
           </button>
         {% endif %}

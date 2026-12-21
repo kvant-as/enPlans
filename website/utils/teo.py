@@ -5,7 +5,7 @@ import uuid
 from flask import current_app
 from sqlalchemy import event as sa_event
 
-from common_models.models import Direction, Event
+from website.models import Direction, Event
 from common_models.timeutils import current_utc_time
 from website import db
 

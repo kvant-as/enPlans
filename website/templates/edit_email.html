@@ -16,9 +16,9 @@
 
     <div class="auth-container">
         <!-- <div class="auth-container-title">{{ _('Изменение электронного адреса') }}</div> -->
-        <div class="auth-choose" style="justify-content: center" role="tablist">
+        <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
             <a class="auth-tab active" href="/login" role="tab" style="width: 100%; gap: 10px;" aria-selected="true">
-                {{ icons.icon_email() }}
+                {{ icons.icon_mail() }}
                 <span>{{ _('Изменение электронного адреса') }}</span>
             </a>
         </div>
@@ -40,7 +40,7 @@
                     <div class="form-group">
                         <label for="code">{{ _('Код подтверждения') }}</label>
                         <div class="input-with-icon">
-                            {{ icons.icon_code() }}
+                            {{ icons.icon_send(size=20) }}
                             <input type="text" 
                                    id="code" 
                                    name="code" 
@@ -52,8 +52,8 @@
                         </div>
                     </div>
 
-                    <button type="submit" class="main-btn main-btn-primary">
-                        {{ icons.icon_confirm() }}
+                    <button type="submit" class="main-btn main-btn-primary apple-button">
+                        {{ icons.icon_check() }}
                         <span class="btn-text">{{ _('Подтвердить') }}</span>
                     </button>
                 </form>
@@ -75,7 +75,7 @@
                 <div class="form-group">
                     <label for="new_email">{{ _('Новый email') }}</label>
                     <div class="input-with-icon">
-                        {{ icons.icon_email() }}
+                        {{ icons.icon_mail() }}
                         <input type="email" 
                                id="new_email" 
                                name="new_email" 
@@ -99,12 +99,12 @@
                                placeholder="{{ _('Введите текущий пароль') }}"
                                required>
                         <button type="button" class="toggle-password" aria-label="Показать пароль">
-                            {{ icons.eye_open() }} {{ icons.eye_closed() }}
+                            {{ icons.icon_eye(cls='eye-icon eye-hidden') }} {{ icons.icon_eye_off(cls='eye-icon eye-visible') }}
                         </button>
                     </div>
                 </div>
-                <button type="submit" class="main-btn main-btn-primary">
-                    {{ icons.icon_code() }}
+                <button type="submit" class="main-btn main-btn-primary apple-button">
+                    {{ icons.icon_send(size=20) }}
                     <span class="btn-text">{{ _('Отправить код') }}</span>
                 </button>
             </form>

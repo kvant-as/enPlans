@@ -47,7 +47,7 @@
             <div class="custom-dropdown ps-sort" data-sort-for="{{ kind }}">
               <button type="button" class="dropdown-toggle" aria-haspopup="listbox" aria-expanded="false">
                 <span class="selected-option" data-placeholder="{{ _('Сортировка') }}">{{ _('Сортировка') }}</span>
-                {{ icons.dropdown_arrow() }}
+                {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
               </button>
               <div class="dropdown-menu-filter" role="listbox">
                 <button type="button" class="dropdown-item" role="option" data-value="">{{ _('Без сортировки') }}</button>
@@ -120,7 +120,7 @@
 
           {% if not signer_candidates %}
           <div class="plan-send-warning">
-            {{ icons.error_icon() }}
+            {{ icons.icon_alert() }}
             <div>
               <p class="plan-send-warning-title">{{ _('Некому подписать') }}</p>
               <p>{{ _('В организации нет руководителя структурного подразделения или руководителя организации. Попросите руководителя организации добавить сотрудника в профиле.') }}</p>
@@ -137,7 +137,7 @@
                   {% if not signer_candidates %}disabled{% endif %}
                 >
                   <span class="signer-picker-value" id="signer-picker-value">{{ _('Выберите руководителя') }}</span>
-                  {{ icons.dropdown_arrow() }}
+                  {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
                 </button>
                 <div class="signer-picker-menu" id="signer-picker-menu">
                   {% for candidate in signer_candidates %}
@@ -152,7 +152,7 @@
           </div>
 
           <div class="ps-route-footer" id="ps-route-footer">
-            <button type="submit" class="main-btn main-btn-primary" id="submit-sent-button" disabled>
+            <button type="submit" class="main-btn main-btn-primary apple-button" id="submit-sent-button" disabled>
               <span class="btn-spinner" aria-hidden="true"></span>
               {{ icons.icon_send() }}
               <span class="btn-text">{{ _('Отправить на подпись') }}</span>
