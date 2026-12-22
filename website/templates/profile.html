@@ -67,12 +67,12 @@
 
             <div class="dropdown-menu" id="menu-profile-user">
                 <div class="nav-menu-list">
-                  <button class="nav-menu-item" onclick="window.location.href='/profile/edit'">
+                  <button class="nav-menu-item" data-nav-href="/profile/edit">
                       {{ icons.icon_edit() }}
                       <span>{{ _('Редактировать профиль') }}</span>
                   </button>
                   {% if current_user.email %}
-                  <button class="nav-menu-item" onclick="window.location.href='/change-email'">
+                  <button class="nav-menu-item" data-nav-href="/change-email">
                       {{ icons.icon_mail() }}
                       <span>{{ _('Изменить эл. адрес') }}</span>
                   </button>
@@ -764,7 +764,7 @@
 
             <div class="dropdown-menu" id="menu-profile-password">
                 <div class="nav-menu-list">
-                  <button class="nav-menu-item" onclick="window.location.href='/forgot-password'">
+                  <button class="nav-menu-item" data-nav-href="/forgot-password">
                       {{ icons.icon_lock() }}
                       <span>{{ _('Изменить пароль') }}</span>
                   </button>

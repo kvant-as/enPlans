@@ -10566,7 +10566,7 @@ button[disabled] {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-16);
-  margin: var(--space-20) 0;
+  /* margin: var(--space-20) 0; */
 }
 .radio-org-container.two-col {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -13087,6 +13087,28 @@ a.teo-file-card-name:hover {
   transition: opacity 0.15s ease;
 }
 
+/* Линия загрузки сверху страницы (page-nav.js :: progress) */
+.page-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 10001;
+  background: linear-gradient(90deg, var(--green-main), var(--green-light));
+  transform-origin: left;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.3s ease, opacity 0.3s ease 0.2s;
+}
+
+.page-progress.is-loading {
+  opacity: 1;
+  transform: scaleX(0.7);
+  transition: transform 2.5s cubic-bezier(0.1, 0.6, 0.3, 1), opacity 0s;
+}
+
 body.page-nav-loading {
   cursor: progress;
 }
@@ -13102,7 +13124,8 @@ body.page-nav-loading #page-content .navigation-container {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #page-content > * {
+  #page-content > *,
+  .page-progress {
     transition: none;
   }
 }

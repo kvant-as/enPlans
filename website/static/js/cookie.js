@@ -179,8 +179,15 @@ window.initCookieBanner = function() {
         const alreadyShown = getCookie(config.cookieName) ||
             (config.legacyCookieName && getCookie(config.legacyCookieName));
 
-        if (shouldShowOnPage && !alreadyShown) {
+        // Без перезагрузки страницы (page-nav.js) функция вызывается снова —
+        // окно показываем один раз.
+        if (shouldShowOnPage && !alreadyShown && !modal.dataset.infoShown) {
+            modal.dataset.infoShown = 'true';
             setTimeout(() => {
+                if (!checkCurrentPage(config.pages)) {
+                    delete modal.dataset.infoShown;
+                    return;
+                }
                 modal.style.display = 'flex';
                 setTimeout(() => {
                     modal.classList.add('active');
@@ -270,9 +277,12 @@ window.initCookieBanner = function() {
     
     CookieConsent.init();
 
-    for (const [modalId, config] of Object.entries(MODAL_CONFIG)) {
-        initModal(modalId, config);
-    }
+    window.initInfoModals = function() {
+        for (const [modalId, config] of Object.entries(MODAL_CONFIG)) {
+            initModal(modalId, config);
+        }
+    };
+    window.initInfoModals();
 };
 
 document.addEventListener('DOMContentLoaded', function() {

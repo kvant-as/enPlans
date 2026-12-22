@@ -1469,7 +1469,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.addEventListener('input', function(e) {
         if (e.target.matches('[name="name"], [name="Volume"], [name="ExpectedQuarter"]')) {
-            setInterval(validateAndEnableButton, 300);
+            clearInterval(window.eventValidateTimer);
+            window.eventValidateTimer = setInterval(validateAndEnableButton, 300);
         }
     });
 

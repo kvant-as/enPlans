@@ -3,7 +3,7 @@ endblock %} {% block content %}
 
 <div class="auth-page">
   <div class="auth-text-upper">
-    <div class="auth-title" onclick="window.location.href = '/login'">
+    <div class="auth-title" data-nav-href="/login">
       <img src="/static/img/logo.svg" alt="" />
       <a>EnPlans</a>
     </div>
@@ -15,17 +15,17 @@ endblock %} {% block content %}
     <!-- <div class="auth-container-title">{{ _('Регистрация в системе') }}</div> -->
 
     <div class="auth-choose" data-glass="panel" role="tablist">
-      <a class="auth-tab" href="/login" role="tab" aria-selected="true">
+      <a class="auth-tab" href="/login" data-nav-href="/login" role="tab" aria-selected="true">
         {{ icons.icon_login() }}
         <span>{{ _('Авторизация') }}</span></a
       >
-      <a class="auth-tab active" href="/sign" role="tab" aria-selected="false">
+      <a class="auth-tab active" href="/sign" data-nav-href="/sign" role="tab" aria-selected="false">
         {{ icons.icon_user() }}
         <span>{{ _('Регистрация') }}</span>
       </a>
     </div>
 
-    <form class="auth-form" method="POST" action="/sign" data-require-valid>
+    <form class="auth-form" method="POST" action="/sign" data-require-valid data-nav-form>
       <div class="form-group">
         <label for="email">{{ _('Email') }}</label>
         <input

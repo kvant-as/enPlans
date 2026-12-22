@@ -184,7 +184,7 @@ class NewsLoader {
     }
     
     viewNews(newsId) {
-        window.location.href = `/news/${newsId}`;
+        PageNav.go(`/news/${newsId}`);
     }
     
     formatDate(dateString) {

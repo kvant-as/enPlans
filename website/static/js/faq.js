@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', function() {
             this.classList.add('active');
             const category = this.closest('.category-modern');
             if (category) category.classList.add('active');
-            history.pushState(null, null, `#${targetId}`);
+            if (window.location.hash !== `#${targetId}`) history.pushState(null, null, `#${targetId}`);
             scrollToContentTop();
         });
     });
@@ -112,6 +112,8 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    // Остался от прошлого открытия страницы без перезагрузки (page-nav.js).
+    document.querySelectorAll('.faq-lightbox').forEach(el => el.remove());
     const lightbox = document.createElement('div');
     lightbox.className = 'faq-lightbox';
     lightbox.innerHTML = `

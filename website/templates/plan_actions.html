@@ -79,7 +79,7 @@
       <button
         type="button"
         class="plan-action-tile"
-        onclick="window.location.href='/plans/plan-edit/{{plan.token}}'"
+        data-nav-href="/plans/plan-edit/{{plan.token}}"
         {% if plan.is_sent or plan.is_approved or plan.is_error or plan.pending_signer_user_id or plan.is_historical %}disabled{% endif %}
       >
         {{ icons.icon_edit() }}
@@ -124,7 +124,7 @@
       <button
         type="button"
         class="plan-action-tile"
-        onclick="window.location.href='{{ url_for('plan_bp.plan_send_page', token=plan.token) }}'"
+        data-nav-href="{{ url_for('plan_bp.plan_send_page', token=plan.token) }}"
         {% if plan.is_sent or plan.is_approved or plan.is_draft or plan.is_error or plan.pending_signer_user_id or plan.is_historical %}disabled{% endif %}
       >
         {{ icons.icon_send() }}
@@ -536,7 +536,6 @@
   </div>
 </div>
 
-{{ component.ecp_mock_modal('ecpApproveModal') }}
 {{ component.ecp_mock_modal('ecpInternalSignModal') }}
 {{ component.ecp_mock_modal('ecpStepSignModal') }}
 
@@ -1100,10 +1099,8 @@
   });
 
   document.addEventListener("DOMContentLoaded", function () {
-    // Кнопка [Подписать и отправить] — та же мок-ЭЦП модалка, что и на
-    // согласовании/отправке, просто отдельный экземпляр
-    // (ecpInternalSignModal), чтобы не конфликтовать с ecpApproveModal на
-    // той же странице. После успеха ЭЦП — ОДИН запрос internal_sign: он
+    // Кнопка [Подписать и отправить] — окно проверки ЭЦП
+    // (ecpInternalSignModal). После успеха ЭЦП — ОДИН запрос internal_sign: он
     // подписывает и сразу отправляет по сохранённому на шаге 4 маршруту
     // одной транзакцией (см. plan_bp.internal_sign/handle_sent_status), затем
     // перезагрузка страницы.
@@ -1281,8 +1278,17 @@
                 "X-Requested-With": "XMLHttpRequest",
                 "X-CSRFToken": document.querySelector('meta[name="csrf-token"]')?.content || "",
               },
-            }).then(function () {
-              window.location.reload();
+            }).then(function (signResp) {
+              return signResp.json().then(function (signData) {
+                if (!signResp.ok || signData.success === false) {
+                  throw new Error(signData.error || "Не удалось подписать решение");
+                }
+                window.location.reload();
+              });
+            }).catch(function (error) {
+              if (typeof messageFlash !== "undefined") {
+                messageFlash.addMessage(error.message || "Не удалось подписать решение", "error");
+              }
             });
           },
         });
@@ -1336,29 +1342,6 @@
     if (!form) return;
     e.preventDefault();
 
-    // "Есть ошибки"/"Согласовать" (data-requires-ecp-check="1" — см.
-    // components.html :: tickets_container) сначала требуют пройти ту же
-    // демо-модалку проверки ЭЦП, что и на шаге 4 отправки плана. Флаг
-    // ecpVerified — одноразовый: ставится прямо перед повторной отправкой
-    // той же формы и сразу "съедается" здесь же, так что при реальной
-    // ошибке на сервере (не связанной с ЭЦП) следующая попытка снова
-    // потребует пройти проверку, а не проскочит её по старой отметке.
-    if (form.dataset.requiresEcpCheck === "1") {
-      if (form.dataset.ecpVerified === "true") {
-        delete form.dataset.ecpVerified;
-      } else if (window.EcpMockModal) {
-        const ecpModal = new EcpMockModal({
-          modalId: "ecpApproveModal",
-          certCheckUrl: "{{ url_for('plan_bp.api_verify_certificate', token=plan.token) }}",
-          onSuccess: () => {
-            form.dataset.ecpVerified = "true";
-            form.requestSubmit();
-          },
-        });
-        ecpModal.open();
-        return;
-      }
-    }
 
     const submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;

@@ -3,7 +3,7 @@ EnPlans{% endblock %} {% block content %}
 
 <div class="auth-page">
   <div class="auth-text-upper">
-    <div class="auth-title" onclick="window.location.href = '/login'">
+    <div class="auth-title" data-nav-href="/login">
       <img src="/static/img/logo.svg" alt="" />
       <a>EnPlans</a>
     </div>
@@ -35,7 +35,7 @@ EnPlans{% endblock %} {% block content %}
     </div>
     {% endif %}
 
-    <form class="auth-form" method="POST" action="{{ url_for('auth.code') }}" data-require-valid>
+    <form class="auth-form" method="POST" action="{{ url_for('auth.code') }}" data-require-valid data-nav-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="activation-code-container">
         {% for i in range(5) %}
@@ -60,6 +60,7 @@ EnPlans{% endblock %} {% block content %}
         method="POST"
         action="{{ url_for('auth.resend_code') }}"
         id="resend-form"
+        data-nav-form
         style="display: inline"
       >
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />

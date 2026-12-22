@@ -1,0 +1,89 @@
+{% extends "param_layout.html" %} {% block step %}
+    <div class="step auth-step-3 active auth-container">
+      <div class="auth-step3-layout">
+        <div class="auth-step3-main">
+          <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
+            <a
+              class="auth-tab active wave-effect"
+              role="tab"
+              style="width: 100%"
+              aria-selected="true"
+            >
+              {{ _('Выбор организации') }}
+            </a>
+          </div>
+
+          <div class="selected-role-display">
+            <div class="selected-role-card" id="selected-role-card">
+              <div class="selected-role-icon" id="selected-role-icon">
+                {{ icons.icon_user() }}
+              </div>
+              <div class="selected-role-info">
+                <div  class="selected-role-title">
+                  <span>Ваш профиль </span>
+                  <span>{{ entity_types[draft.entity_type].title }}</span>
+                </div>
+                <div class="selected-role-subtitle">{{ entity_types[draft.entity_type].subtitle }}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>{{ _('Поиск организации') }}</label>
+            <div class="input-with-icon search-container">
+              {{ icons.icon_search() }}
+              <input
+                type="text"
+                id="organization-search"
+                value="{{ organization.full_name if organization else '' }}"
+                data-entity-type="{{ draft.entity_type }}"
+                placeholder="{{ _('Введите наименование или УНП') }}"
+                class="search-input auth-input"
+                autocomplete="off"
+              />
+            </div>
+            <input type="hidden" name="organization_id" id="organization_id" value="{{ organization.id if organization else '' }}" />
+          </div>
+          <hr>
+          <div class="button-auth-area">
+            <button type="submit" class="svg-btn" data-glass="button" id="organization-next" {% if not organization %}disabled{% endif %}>
+              {{ icons.icon_arrow_right() }}
+              <span class="btn-text">{{ _('Далее') }}</span>
+            </button>
+            <button type="button" class="svg-btn" data-glass="button" data-nav-href="{{ url_for('auth.param_step', step='profile') }}">
+              {{ icons.icon_arrow_left() }}
+              <span class="btn-text">{{ _('Назад') }}</span>
+            </button>
+          </div>
+          <div class="auth-footer">
+            <a href="/no-org" target="_blank" class="forgot-password">Нет организации?</a>
+          </div>
+        </div>
+
+        <div class="org-results-panel" id="organization-dropdown">
+          <div class="org-results-header">
+            {{ icons.icon_search() }}
+            <span>{{ _('Результаты поиска') }}</span>
+          </div>
+          <div class="org-results-table-wrap">
+            <table class="org-results-table">
+              <thead>
+                <tr>
+                  <th>{{ _('Наименование') }}</th>
+                  <th>{{ _('ОКПО') }}</th>
+                  <th>{{ _('УНП') }}</th>
+                </tr>
+              </thead>
+              <tbody id="organization-list"></tbody>
+            </table>
+            <div class="org-results-empty" id="organization-empty" style="display: none">
+              {{ _('Ничего не найдено') }}
+            </div>
+            <div class="search-loading" id="organization-loading" style="display: none">
+              {{ _('Загрузка...') }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+{% endblock %}
