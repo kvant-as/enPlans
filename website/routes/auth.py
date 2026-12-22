@@ -209,12 +209,12 @@ def param():
     from ..registration import current_step, get_draft
     return redirect(url_for('auth.param_step', step=current_step(get_draft())))
 
-@auth.route('/param/<any(personal, profile, organization, ecp):step>', methods=['GET', 'POST'])
+@auth.route('/param/<any(personal, role, profile, organization, ecp):step>', methods=['GET', 'POST'])
 @login_or_registration_required
 def param_step(step):
     """Этапы регистрации, у каждого своя страница — см. website/registration.py."""
     from ..models import Organization
-    from ..registration import ENTITY_TYPES, STEPS, get_draft, is_open, next_step, save_step
+    from ..registration import ENTITY_TYPES, ORG_ROLES, STEPS, get_draft, is_open, next_step, save_step
 
     draft = get_draft()
     if not is_open(step, draft):
@@ -225,6 +225,7 @@ def param_step(step):
         organization_id = draft.get('organization_id')
         return render_template(
             f'param_{step}.html', step=step, steps=STEPS, draft=draft, entity_types=ENTITY_TYPES,
+            org_roles=ORG_ROLES,
             organization=db.session.get(Organization, organization_id) if organization_id else None,
         )
 
@@ -232,7 +233,7 @@ def param_step(step):
         from ..user import add_param
         return add_param(
             draft['first_name'], draft['last_name'], draft['patronymic_name'], draft['telephone'],
-            draft['organization_id'], draft['entity_type'], draft['post'],
+            draft['organization_id'], draft['entity_type'], draft['post'], draft['org_role'],
         )
 
     error = save_step(step, request.form)

@@ -1,0 +1,52 @@
+{% extends "param_layout.html" %} {% block step %}
+    <div class="step active auth-container">
+      <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
+        <a
+          class="auth-tab active wave-effect"
+          role="tab"
+          style="width: 100%"
+          aria-selected="true"
+        >
+          {{ _('Ваша роль в организации') }}
+        </a>
+      </div>
+
+      <div class="radio-org-container two-col" id="registration-roles">
+        {% set role_icons = {
+          'executor': icons.icon_edit,
+          'dept_head': icons.icon_user,
+          'org_head_deputy': icons.icon_login,
+          'org_head': icons.icon_building,
+        } %}
+        {% for value, role in org_roles.items() %}
+        <label>
+          <input
+            type="radio"
+            name="org_role"
+            value="{{ value }}"
+            class="radio-org-input"
+            {% if value == draft.org_role %}checked{% endif %}
+          />
+          <div class="radio-org-card">
+            {{ role_icons[value]() }}
+            <div class="radio-org-title">{{ _(role.title) }}</div>
+            <div class="radio-org-subtitle">{{ _(role.subtitle) }}</div>
+          </div>
+        </label>
+        {% endfor %}
+      </div>
+
+      <div class="phone-hint">{{ _('С любой ролью вы станете ответственным за кабинет: сможете добавлять сотрудников и назначать им роли.') }}</div>
+
+      <div class="button-auth-area">
+        <button type="submit" class="svg-btn blue" data-glass="button" {% if not draft.org_role %}disabled{% endif %}>
+          <span class="btn-text">{{ _('Далее') }}</span>
+          {{ icons.icon_arrow_right() }}
+        </button>
+        <button type="button" class="svg-btn" data-glass="button" data-nav-href="{{ url_for('auth.param_step', step='personal') }}">
+          {{ icons.icon_arrow_left() }}
+          <span class="btn-text">{{ _('Назад') }}</span>
+        </button>
+      </div>
+    </div>
+{% endblock %}

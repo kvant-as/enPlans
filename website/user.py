@@ -189,8 +189,8 @@ def activate_account():
     flash('Почта подтверждена, заполните необходимые данные для продолжения!', 'success')
     return redirect(url_for('auth.param'))
          
-def add_param(first_name, last_name, patronymic_name, telephone, organization_id=None, user_type='respondent', post=None):
-    from website.registration import clear_draft, forget_organization
+def add_param(first_name, last_name, patronymic_name, telephone, organization_id=None, user_type='respondent', post=None, org_role=None):
+    from website.registration import ORG_ROLES, clear_draft, forget_organization
     required_fields = {
         'first_name': first_name,
         'last_name': last_name,
@@ -284,12 +284,16 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
         # согласующая/утверждающая принадлежность организации читается
         # прямо из Organization.is_coordinator/is_region_management/
         # is_approver (см. User.has_auditor_access/has_approver_access),
-        # сам user_type с формы регистрации сейчас используется только
-        # чтобы определить, что текущий аккаунт становится руководителем
-        # организации (а не приглашённым сотрудником — у тех org_role уже
-        # проставлен заранее через invite_employee).
-        if not user.org_role:
-            user.org_role = 'org_head'
+        # сам user_type с формы регистрации нужен только для поиска
+        # организации. Роль внутри организации человек выбирает сам (этап
+        # «Роль»), но только если её ещё нет: сотруднику её назначил
+        # ответственный за кабинет, и сменить её себе через регистрацию нельзя.
+        registers_organization = not user.org_role
+        if registers_organization:
+            if org_role not in ORG_ROLES:
+                flash('Выберите вашу роль в организации', 'error')
+                return redirect(url_for('auth.param_step', step='role'))
+            user.org_role = org_role
     else:
         current_app.logger.warning(f'Unknown user_type: {user_type} for user {user.id or pending and pending["email"]}')
         flash('Такого типа пользователя не существует', 'error')
@@ -315,10 +319,10 @@ def add_param(first_name, last_name, patronymic_name, telephone, organization_id
 
     user.is_verified = True
 
-    # Зарегистрировавшийся с ЭЦП руководитель — ответственный за кабинет:
-    # он создаёт учётные записи сотрудников. Логин — на случай входа не
-    # по почте.
-    if user.org_role == 'org_head':
+    # Кто зарегистрировал организацию с ЭЦП, тот ответственный за кабинет
+    # при любой роли: иначе создать учётные записи сотрудников было бы
+    # некому. Логин — на случай входа не по почте.
+    if registers_organization or user.org_role == 'org_head':
         user.is_cabinet_owner = True
     if not user.login:
         user.login = suggest_login(user.first_name, user.last_name, user.id)

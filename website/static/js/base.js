@@ -1861,6 +1861,15 @@ function initRegistrationPersonal() {
     update();
 }
 
+// Этап «Роль» (param_role.html): «Далее» доступна, когда роль выбрана.
+function initRegistrationRole() {
+    const roles = document.getElementById('registration-roles');
+    if (!roles) return;
+    roles.addEventListener('change', () => {
+        roles.closest('form').querySelector('button[type="submit"]').disabled = false;
+    });
+}
+
 // Этап «Проверка ЭЦП» (param_ecp.html). ФИО и организацию сервер берёт из
 // черновика регистрации, после проверки форма завершает регистрацию.
 function initRegistrationEcp() {
@@ -2513,6 +2522,7 @@ function initAuthFields() {
 // открыта её страница.
 function initRegistrationSteps() {
     initRegistrationPersonal();
+    initRegistrationRole();
     initRegistrationEcp();
     window.organizationPicker = document.getElementById('organization-search') ? new OrganizationPicker() : null;
 }

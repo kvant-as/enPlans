@@ -19,10 +19,9 @@ endblock %} {% block content %}
   {% set current_index = (steps | list).index(step) %}
   <div class="plan-send-stepper" id="registrationStepper">
     {% for title in steps.values() %}
-    {% if not loop.first %}<div class="plan-send-step-line"></div>{% endif %}
     <div class="plan-send-step-dot{% if loop.index0 < current_index %} completed{% elif loop.index0 == current_index %} active{% endif %}"
          {% if loop.index0 == current_index %}aria-current="step"{% endif %}>
-      <span class="plan-send-step-circle">{{ loop.index }}</span>
+      <span class="plan-send-step-circle"{% if loop.index0 < current_index %} role="img" aria-label="{{ _('Этап пройден') }}"{% endif %}>{% if loop.index0 < current_index %}{{ icons.icon_check() }}{% else %}{{ loop.index }}{% endif %}</span>
       <span class="plan-send-step-label">{{ _(title) }}</span>
     </div>
     {% endfor %}
