@@ -7823,10 +7823,50 @@ input[type="checkbox"]:focus {
   border-radius: 16px;
   border: 1px solid var(--border-color);
   position: relative;
-  max-height: calc(100vh - 220px);
-  scroll-behavior: smooth;
-  overflow-y: auto;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  overflow: clip;
+}
+/* Таблица показывается целиком и листается вместе со страницей, шапка
+   закрепляется под меню плана (место считает plan.js :: syncTableHead).
+   is-wide — таблица шире экрана: контейнер листается вбок, поэтому sticky
+   относительно страницы в нём не работает и шапку сдвигает скрипт. */
+.table-container.is-wide {
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.table-container.is-wide .main-table thead {
+  position: relative;
+  top: 0;
+}
+.table-container.is-stuck .main-table thead::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - var(--head-cut, 0px));
+  height: 100vh;
+  background: var(--body-background);
+  z-index: 3;
+}
+.table-hscroll {
+  position: sticky;
+  bottom: 0;
+  z-index: 11;
+  flex-shrink: 0;
+  margin-top: calc(-1 * var(--space-16));
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--body-background);
+  scrollbar-width: auto;
+  scrollbar-color: #9db4ba transparent;
+}
+.table-hscroll[hidden] {
+  display: none;
+}
+.table-hscroll div {
+  height: 1px;
 }
 .main-table {
   width: 100%;
@@ -7839,7 +7879,7 @@ input[type="checkbox"]:focus {
 .main-table thead {
   border-top: 1px solid var(--border-color);
   position: sticky;
-  top: 0;
+  top: var(--head-top, 0px);
   z-index: 10;
 }
 .main-table tbody tr:last-child td {
@@ -7899,8 +7939,7 @@ input[type="checkbox"]:focus {
   background: var(--th-background);
   border-bottom: 1px solid var(--border-color);
   border-right: 1px solid var(--border-color);
-  position: sticky;
-  top: 0;
+  position: relative;
   transition: background 0.2s ease;
   cursor: pointer;
   user-select: none;
@@ -7909,7 +7948,6 @@ input[type="checkbox"]:focus {
   word-wrap: break-word;
   word-break: normal;
   overflow-wrap: break-word;
-  z-index: 10;
 }
 .main-table-titels th a {
   color: inherit;
@@ -7993,6 +8031,46 @@ input[type="checkbox"]:focus {
   word-wrap: break-word;
   overflow: visible;
   z-index: 2;
+}
+#eventTable .col-eff-curr {
+  min-width: 110px;
+}
+#eventTable .col-gosprogram {
+  min-width: 100px;
+}
+/* 20 столбцов части 2 на экранах уже 1800px (ноутбук или масштаб браузера
+   80 % и больше): без этого таблица не помещалась по ширине, а шапка
+   занимала больше половины её высоты. */
+@media (max-width: 1800px) {
+  #eventTable td {
+    padding: var(--space-8) var(--space-6);
+    font-size: 12px;
+  }
+  #eventTable .group-header td {
+    padding: var(--space-8) var(--space-12);
+  }
+  #eventTable .main-table-titels th,
+  #eventTable .main-table-titels th a {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  #eventTable .main-table-titels th {
+    padding: var(--space-6) var(--space-4);
+  }
+  #eventTable .main-table-titels th a svg {
+    display: none;
+  }
+  #eventTable .vertical-text {
+    width: 40px;
+    min-width: 40px;
+  }
+  #eventTable .col-eff-curr,
+  #eventTable .col-gosprogram {
+    min-width: 66px;
+  }
+  #eventTable thead tr:first-child th:nth-child(3) {
+    min-width: 200px;
+  }
 }
 .group-header {
   cursor: pointer;

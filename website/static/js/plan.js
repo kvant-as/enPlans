@@ -923,6 +923,35 @@ class TableContextMenu {
         this.hideContextMenu();
     }
 
+    // Стрелки вверх/вниз переводят выделение на соседнюю строку. Пока строка
+    // не выбрана, стрелки прокручивают страницу как обычно.
+    onArrowKey(event) {
+        const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (!step || !this.isRowActive()) return;
+        if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+        if (event.target.closest?.('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="menu"]')) return;
+        if (document.querySelector('.modal.active, .modal.active-delay')) return;
+
+        event.preventDefault();
+        const rows = Array.from(this.table.querySelectorAll('tr.menu-row[data-id]'))
+            .filter((row) => row.offsetParent !== null);
+        const next = rows[rows.indexOf(this.selectedRow) + step];
+        if (!next) return;
+
+        this.onRowLeftClick(event, next);
+        this.scrollRowIntoView(next);
+    }
+
+    // Шапка таблицы закреплена и закрывает верхние строки, поэтому обычного
+    // scrollIntoView мало.
+    scrollRowIntoView(row) {
+        const rect = row.getBoundingClientRect();
+        const top = this.table.tHead.getBoundingClientRect().bottom;
+        const bottom = window.innerHeight - 20;
+        if (rect.top < top) window.scrollBy({ top: rect.top - top, behavior: 'instant' });
+        else if (rect.bottom > bottom) window.scrollBy({ top: rect.bottom - bottom, behavior: 'instant' });
+    }
+
     onRowRightClick(event, row) {
         event.preventDefault();
         event.stopPropagation();
@@ -2967,10 +2996,74 @@ function initOrgUserModal() {
     handleModal(orgUserModal, trigger, orgUserModal.querySelector('.close'));
 }
 
+// Шапка таблиц частей 1–3 закрепляется под меню плана, пока таблица не
+// закончится; сама таблица по высоте не ограничена.
+function syncTableHead() {
+    const box = document.querySelector('.table-container');
+    const table = box?.querySelector('.main-table');
+    const head = table?.tHead;
+    if (!head) return;
+
+    // На телефоне разделы плана — внизу экрана, их не считаем.
+    const menuBottom = Math.max(0, ...Array.from(
+        document.querySelectorAll('.fixed-header, .plan-header-bar-wrap, .header-cont.planed'),
+        (el) => el.getBoundingClientRect())
+        .filter((rect) => rect.top < window.innerHeight / 2)
+        .map((rect) => rect.bottom));
+
+    // На низком экране вся шапка не оставит места строкам — закрепляем
+    // только её нижнюю строку с номерами столбцов.
+    const height = head.offsetHeight;
+    const cut = window.innerHeight - menuBottom - height < 200 ? height - head.rows[head.rows.length - 1].offsetHeight : 0;
+    const top = menuBottom - cut;
+    const passed = top - box.getBoundingClientRect().top - box.clientTop;
+    const wide = table.offsetWidth > box.clientWidth + 1;
+
+    box.classList.toggle('is-wide', wide);
+    box.classList.toggle('is-stuck', passed > 0);
+    box.style.setProperty('--head-top', `${top}px`);
+    head.style.transform = wide && passed > 0
+        ? `translateY(${Math.min(passed, table.offsetHeight - height)}px)` : '';
+    // Меню полупрозрачное: часть шапки, ушедшую под него, закрываем фоном.
+    box.style.setProperty('--head-cut', `${Math.max(0, menuBottom - head.getBoundingClientRect().top)}px`);
+
+    const bar = box.nextElementSibling;
+    if (bar?.classList.contains('table-hscroll')) {
+        bar.hidden = !wide;
+        bar.firstElementChild.style.width = `${table.offsetWidth}px`;
+    }
+}
+
+window.addEventListener('scroll', syncTableHead, { passive: true });
+window.addEventListener('resize', syncTableHead);
+
+function initTableHead() {
+    const box = document.querySelector('.table-container');
+    const table = box?.querySelector('.main-table');
+    if (!table || box.nextElementSibling?.classList.contains('table-hscroll')) return;
+
+    // Полоса прокрутки вбок всегда у нижнего края экрана: иначе за ней
+    // пришлось бы листать до конца таблицы.
+    const bar = document.createElement('div');
+    bar.className = 'table-hscroll';
+    bar.setAttribute('aria-hidden', 'true');
+    bar.appendChild(document.createElement('div'));
+    box.after(bar);
+    bar.addEventListener('scroll', () => { box.scrollLeft = bar.scrollLeft; }, { passive: true });
+    box.addEventListener('scroll', () => { bar.scrollLeft = box.scrollLeft; }, { passive: true });
+
+    const observer = new ResizeObserver(syncTableHead);
+    observer.observe(table);
+    observer.observe(box);
+    syncTableHead();
+}
+
 // Инициализация содержимого страницы (страницы плана: показатели,
 // мероприятия, кнопки действий, модалки). Вызывается на DOMContentLoaded
 // и после AJAX-перехода между разделами плана (page-nav.js).
 function initPlanPageContent() {
+    initTableHead();
+
     const tokencolumnIndicator = document.querySelector('#indicatorsTable')?.dataset?.token;
     if (tokencolumnIndicator) {
         window.planToken = tokencolumnIndicator;
