@@ -236,10 +236,10 @@
         <p class="plan-send-warning-title">{{ _('Некому рассмотреть план') }}</p>
         <p>
           {{ _('Решение по плану выносит исполнитель или руководитель структурного подразделения, а вы его подписываете. В вашей организации таких сотрудников нет.') }}
-          {% if current_user.org_role == 'org_head' %}
+          {% if current_user.is_cabinet_owner %}
           <a href="{{ url_for('views.profile') }}?profileTabs=org" class="plan-actions-staff-link">{{ _('Добавить сотрудника в профиле организации') }}</a>
           {% else %}
-          {{ _('Попросите руководителя организации добавить такого сотрудника в профиле.') }}
+          {{ _('Попросите ответственного за кабинет добавить такого сотрудника в профиле.') }}
           {% endif %}
         </p>
       </div>
@@ -463,6 +463,21 @@
                 <span class="date-time">{{ plan.sent_time.strftime('%H:%M') }}</span>
               {% else %}
                 <span class="date-empty">{{ _('Не отправлен') }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="date-item" data-type="reviewed">
+          <div class="date-icon">{{ icons.icon_check() }}</div>
+          <div class="date-content">
+            <div class="date-info">
+              <span class="date-label">{{ _('Проверен') }}</span>
+              {% if plan.reviewed_at %}
+                <span class="date-day">{{ plan.reviewed_at.strftime('%d.%m.%Y') }}</span>
+                <span class="date-time">{{ plan.reviewed_at.strftime('%H:%M') }}</span>
+              {% else %}
+                <span class="date-empty">{{ _('Не проверен') }}</span>
               {% endif %}
             </div>
           </div>

@@ -258,6 +258,10 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       {% endif %}
     </button>
 
+    {% if plan.organization %}
+    <span class="plan-header-org" title="{{ plan.organization.full_name }}">{{ plan.organization.short_name or plan.organization.full_name }}</span>
+    {% endif %}
+
     <span class="plan-year-chip">
       {{ icons.icon_calendar() }}
       <span>{{ plan.year }} {{ _('год') }}</span>
@@ -287,7 +291,7 @@ show_plan_info=True, back_url='/plans', back_text=None, plan_text=None) %}
     </button>
 
     <a class="plan-info">
-      <span class="plan-text"
+      <span
         >{{ plan_text if plan_text else _('План мероприятий по энергосбережению
         на') }}</span
       >
@@ -1431,7 +1435,7 @@ show_checkboxes %}
         <div class="plan-cont-column-footer-element">
           <div class="date-icon black">{{ icons.icon_bulb() }}</div>
           <a class="data-plan" title="Целевой показатель энергосбережения (%)"
-            >{{ plan.energy_saving or '0.0' }}</a
+            >{{ (plan.energy_saving or '0.0')|comma_decimal }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">
@@ -1439,7 +1443,7 @@ show_checkboxes %}
           <a
             class="data-plan"
             title="Целевой показатель по экономии ТЭР (т у.т.)"
-            >{{ plan.saving_fuel or '0.0' }}</a
+            >{{ (plan.saving_fuel or '0.0')|comma_decimal }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">
@@ -1447,13 +1451,13 @@ show_checkboxes %}
           <a
             class="data-plan"
             title="Целевой показатель по доле местных ТЭР в КПТ (%)"
-            >{{ plan.share_fuel or '0.0' }}</a
+            >{{ (plan.share_fuel or 0)|comma_decimal(2) }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">
           <div class="date-icon black">{{ icons.icon_wind() }}</div>
           <a class="data-plan" title="Целевой показатель по доле ВИЭ в КПТ"
-            >{{ plan.share_energy or '0.0' }}</a
+            >{{ (plan.share_energy or 0)|comma_decimal(2) }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">

@@ -4,9 +4,23 @@ from ..models import PlanTicket, Notification, PlanApprovalPath, User
 
 from common_models.timeutils import current_utc_time
 from website import db
+from .plans import to_decimal_1, to_decimal_2
 
 
 CANCEL_SEND_NOTE_PREFIX = 'Отправка отменена'
+
+
+def _rounded_pair(value, target):
+    """Показатель и задание, округлённые одинаково: до двух знаков, если
+    задание введено с двумя, иначе до одного (1,27 соответствует заданию 1,3)."""
+    target = to_decimal_2(target)
+    if target == to_decimal_1(target):
+        return to_decimal_1(value), to_decimal_1(target)
+    return to_decimal_2(value), target
+
+
+def _comma(value):
+    return str(value).replace('.', ',')
 
 
 def _latest_cycle(plan_id):
@@ -193,8 +207,9 @@ def handle_control_status(plan):
         # Проверка 3: Целевой показатель энергосбережения
         if indicator_9915 and plan.energy_saving:
             try:
-                if indicator_9915.QYearCurrent > plan.energy_saving:
-                    errors.append(f"Целевой показатель энергосбережения ({indicator_9915.QYearCurrent}%) не должен превышать задание ({plan.energy_saving}%).")
+                value, target = _rounded_pair(indicator_9915.QYearCurrent, plan.energy_saving)
+                if value > target:
+                    errors.append(f"Целевой показатель энергосбережения ({_comma(value)}%) не должен превышать задание ({_comma(target)}%).")
             except AttributeError as e:
                 current_app.logger.error(f"Ошибка при проверке индикатора 9915: {e}")
                 errors.append("Ошибка при проверке целевого показателя энергосбережения")
@@ -206,8 +221,9 @@ def handle_control_status(plan):
         # году" — это разные показатели, сравнение с 9900 было ошибочным.
         if indicator_9999 and plan.saving_fuel:
             try:
-                if indicator_9999.QYearCurrent < plan.saving_fuel:
-                    errors.append(f"Годовая экономия ТЭР ({indicator_9999.QYearCurrent} т у.т.) должна быть больше или равна заданию по экономии ТЭР ({plan.saving_fuel} т у.т.).")
+                value, target = _rounded_pair(indicator_9999.QYearCurrent, plan.saving_fuel)
+                if value < target:
+                    errors.append(f"Годовая экономия ТЭР ({_comma(value)} т у.т.) должна быть больше или равна заданию по экономии ТЭР ({_comma(target)} т у.т.).")
             except AttributeError as e:
                 current_app.logger.error(f"Ошибка при проверке индикатора 9999: {e}")
                 errors.append("Ошибка при проверке годовой экономии ТЭР")
@@ -215,8 +231,9 @@ def handle_control_status(plan):
         # Проверка 5: Доля местных ТЭР
         if indicator_9916 and plan.share_fuel:
             try:
-                if indicator_9916.QYearCurrent < plan.share_fuel:
-                    errors.append(f"Целевой показатель по доле местных ТЭР в КПТ ({indicator_9916.QYearCurrent}%) должен быть больше или равен заданию ({plan.share_fuel}%).")
+                value, target = _rounded_pair(indicator_9916.QYearCurrent, plan.share_fuel)
+                if value < target:
+                    errors.append(f"Целевой показатель по доле местных ТЭР в КПТ ({_comma(value)}%) должен быть больше или равен заданию ({_comma(target)}%).")
             except AttributeError as e:
                 current_app.logger.error(f"Ошибка при проверке индикатора 9916: {e}")
                 errors.append("Ошибка при проверке доли местных ТЭР")
@@ -224,8 +241,9 @@ def handle_control_status(plan):
         # Проверка 6: Доля ВИЭ
         if indicator_9917 and plan.share_energy:
             try:
-                if indicator_9917.QYearCurrent < plan.share_energy:
-                    errors.append(f"Целевой показатель по доле ВИЭ в КПТ ({indicator_9917.QYearCurrent}%) должен быть больше или равен заданию ({plan.share_energy}%).")
+                value, target = _rounded_pair(indicator_9917.QYearCurrent, plan.share_energy)
+                if value < target:
+                    errors.append(f"Целевой показатель по доле ВИЭ в КПТ ({_comma(value)}%) должен быть больше или равен заданию ({_comma(target)}%).")
             except AttributeError as e:
                 current_app.logger.error(f"Ошибка при проверке индикатора 9917: {e}")
                 errors.append("Ошибка при проверке доли ВИЭ")

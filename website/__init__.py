@@ -11,7 +11,7 @@ from flask_login import LoginManager, current_user
 from flask_migrate import Migrate
 from common_models.migrating import init_migrations
 from flask_babel import format_date
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect, generate_csrf
 from flask_talisman import Talisman
 
 from common_models import db, current_utc_time
@@ -282,6 +282,19 @@ def create_app():
             return None
         return user
     
+    @app.errorhandler(CSRFError)
+    def csrf_failed(e):
+        """Токен форм живёт час, а страница плана бывает открыта дольше.
+        Запросу от скрипта отдаём новый токен: base.js (postAjax) подставит
+        его и повторит отправку. Чужой сайт этот ответ прочитать не может."""
+        if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+            return e.get_response()
+        return jsonify({
+            'success': False,
+            'message': 'Страница была открыта слишком долго. Обновите её и повторите.',
+            'csrf_token': generate_csrf(),
+        }), 400
+
     @app.errorhandler(404)
     def page_not_found(e):
         return render_template('404.html', hide_header=True), 404
@@ -394,9 +407,11 @@ def create_app():
         return Markup('\n'.join(html_parts))
 
     @app.template_filter('comma_decimal')
-    def comma_decimal(value):
+    def comma_decimal(value, places=None):
         if value is None:
             return ""
+        if places is not None:
+            value = f'{value:.{places}f}'
         try:
             return str(value).replace('.', ',')
         except (ValueError, TypeError):

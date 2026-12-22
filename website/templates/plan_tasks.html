@@ -71,8 +71,8 @@
           {{ icons.icon_tree() }}
           <input
             type="text"
-            value="{{ plan.share_fuel|comma_decimal }}"
-            placeholder="0,0"
+            value="{{ plan.share_fuel|comma_decimal(2) }}"
+            placeholder="0,00"
             class="app-input"
           />
         </div>
@@ -98,8 +98,8 @@
           {{ icons.icon_wind() }}
           <input
             type="text"
-            value="{{ plan.share_energy|comma_decimal }}"
-            placeholder="0,0"
+            value="{{ plan.share_energy|comma_decimal(2) }}"
+            placeholder="0,00"
             class="app-input"
           />
         </div>
@@ -151,6 +151,21 @@
                 <span class="date-time">{{ plan.sent_time.strftime('%H:%M') }}</span>
               {% else %}
                 <span class="date-empty">{{ _('Не отправлен') }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="date-item" data-type="reviewed">
+          <div class="date-icon">{{ icons.icon_check() }}</div>
+          <div class="date-content">
+            <div class="date-info">
+              <span class="date-label">{{ _('Проверен') }}</span>
+              {% if plan.reviewed_at %}
+                <span class="date-day">{{ plan.reviewed_at.strftime('%d.%m.%Y') }}</span>
+                <span class="date-time">{{ plan.reviewed_at.strftime('%H:%M') }}</span>
+              {% else %}
+                <span class="date-empty">{{ _('Не проверен') }}</span>
               {% endif %}
             </div>
           </div>

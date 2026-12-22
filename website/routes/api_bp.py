@@ -8,7 +8,7 @@ from website.routes.auth import user_with_all_params, login_or_registration_requ
 from website.routes.views import owner_only
 from website.sessions import session_required, set_session_cookie, build_session_info
 from common_models import current_utc_time, get_current_application_id
-from website.utils.plans import get_filtered_plans
+from website.utils.plans import get_display_tut, get_filtered_plans, is_whole_unit
 
 from ..models import Direction, Indicator, IndicatorUsage, News, Notification, Organization, Region, Event, StatPlan, StatPlanValue, User
 from .. import db
@@ -373,6 +373,7 @@ def get_indicator_api(id):
             'note': indicator_usage.note,
             'group': float(indicator_usage.indicator.Group) if indicator_usage.indicator.Group else None,
             'is_custom': indicator_usage.indicator.is_custom,
+            'is_mandatory': indicator_usage.indicator.IsMandatory,
             'unit_name': indicator_usage.indicator.unit.name if indicator_usage.indicator.unit else '',
             'CoeffToTut': float(indicator_usage.indicator.CoeffToTut) if indicator_usage.indicator.CoeffToTut else 0,
             'coeff_before_prev': float(indicator_usage.coeff_before_prev) if indicator_usage.coeff_before_prev else None,
@@ -413,11 +414,14 @@ def get_indicators_data(token):
                 .join(Indicator, IndicatorUsage.id_indicator == Indicator.id)
                 .options(contains_eager(IndicatorUsage.indicator).joinedload(Indicator.unit))
                 .filter(IndicatorUsage.id_plan == current_plan.id)
-                .order_by(Indicator.Group.asc(), Indicator.RowN.asc())
+                .order_by(Indicator.Group.asc(), Indicator.RowN.asc(), IndicatorUsage.id.asc())
                 .all())
     
+    display_tut = get_display_tut(current_plan_indicators)
+
     indicators_data = []
     for row in current_plan_indicators:
+        tut_before, tut_prev, tut_current = display_tut[row.id]
         coeff_before = row.coeff_before_prev if row.coeff_before_prev is not None else row.indicator.CoeffToTut
         coeff_prev = row.coeff_prev if row.coeff_prev is not None else row.indicator.CoeffToTut
         coeff_current = row.coeff_current if row.coeff_current is not None else row.indicator.CoeffToTut
@@ -425,6 +429,9 @@ def get_indicators_data(token):
         QYearBeforePrev_unit = float(row.QYearBeforePrev / coeff_before) if row.QYearBeforePrev and coeff_before else 0
         QYearPrev_unit = float(row.QYearPrev / coeff_prev) if row.QYearPrev and coeff_prev else 0
         QYearCurrent_unit = float(row.QYearCurrent / coeff_current) if row.QYearCurrent and coeff_current else 0
+        if row.indicator.code in ('1101', '1796', '1797', '260'):
+            # Итоги: единица и есть т у.т., показываем то же число.
+            QYearBeforePrev_unit, QYearPrev_unit, QYearCurrent_unit = map(float, display_tut[row.id])
         
         indicators_data.append({
             'id': row.id,
@@ -433,6 +440,7 @@ def get_indicators_data(token):
             'name': row.indicator.name,
             'note': row.note,
             'unit_name': row.indicator.unit.name,
+            'unit_is_whole': is_whole_unit(row.indicator.unit.name),
             'group': float(row.indicator.Group) if row.indicator.Group else None,
             'row_n': row.indicator.RowN,
             'coeff_before_prev': float(row.coeff_before_prev) if row.coeff_before_prev else None,
@@ -458,19 +466,16 @@ def get_indicators_data(token):
 
 
             'QYearBeforePrev_unit': QYearBeforePrev_unit,
-            'QYearBeforePrev_tut': float(row.QYearBeforePrev) if row.QYearBeforePrev else 0,
+            'QYearBeforePrev_tut': float(tut_before),
 
             'QYearPrev_unit': QYearPrev_unit,
-            'QYearPrev_tut': float(row.QYearPrev) if row.QYearPrev else 0,
+            'QYearPrev_tut': float(tut_prev),
 
             'QYearCurrent_unit': QYearCurrent_unit,
-            'QYearCurrent_tut': float(row.QYearCurrent) if row.QYearCurrent else 0,
+            'QYearCurrent_tut': float(tut_current),
 
-            # is not None, а не просто truthy — иначе разница всегда "0",
-            # если один из годов равен нулю (Decimal('0') ложен в Python).
-            'difference': (float(row.QYearCurrent - row.QYearPrev)
-                           if row.QYearCurrent is not None and row.QYearPrev is not None
-                           else 0)
+            # Разница показанных значений, чтобы строка сходилась на глаз.
+            'difference': float(tut_current - tut_prev)
         })
     
     return jsonify({

@@ -639,6 +639,84 @@ function handleModal(modalElement, openLink, closeLink) {
     });
 }
 
+// Отправка данных скриптом. Всегда возвращает {success, message}: если сервер
+// ответил не JSON (сеанс закончился, запись удалена, сбой), в message будет
+// понятная причина. Устаревший токен формы обновляется, и запрос повторяется
+// один раз — отклонённый по токену запрос на сервере ничего не изменил.
+async function postAjax(url, formData, { method = 'POST', onProgress } = {}) {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    const send = () => new Promise((resolve) => {
+        if (meta) formData.set('csrf_token', meta.content);
+        const xhr = new XMLHttpRequest();
+        xhr.open(method, url, true);
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        if (meta) xhr.setRequestHeader('X-CSRFToken', meta.content);
+        // fetch() не показывает ход ОТПРАВКИ файла, поэтому XMLHttpRequest.
+        xhr.upload.addEventListener('progress', (e) => {
+            if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+        });
+        xhr.onload = () => {
+            let data = null;
+            try { data = JSON.parse(xhr.responseText); } catch (e) { /* не JSON — причина по коду ответа */ }
+            if (!data || typeof data !== 'object') data = { success: false, message: ajaxFailureText(xhr) };
+            data.message = data.message || data.error || (data.success ? '' : ajaxFailureText(xhr));
+            resolve(data);
+        };
+        xhr.onerror = () => resolve({
+            success: false,
+            message: 'Нет связи с сервером. Проверьте интернет и посмотрите, сохранились ли данные, прежде чем повторять.',
+        });
+        xhr.send(formData);
+    });
+
+    let data = await send();
+    if (!data.success && data.csrf_token && meta) {
+        meta.content = data.csrf_token;
+        document.querySelectorAll('input[name="csrf_token"]').forEach((input) => { input.value = data.csrf_token; });
+        data = await send();
+    }
+    return data;
+}
+
+function ajaxFailureText(xhr) {
+    if (/\/login\/?($|\?)/.test(xhr.responseURL || '')) {
+        return 'Сеанс завершён, данные не сохранены. Войдите в систему снова.';
+    }
+    if (xhr.status === 404) return 'Запись не найдена: возможно, её уже удалили. Обновите страницу.';
+    if (xhr.status === 413) return 'Файл слишком большой, данные не сохранены.';
+    const time = new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `Сервер не смог выполнить действие (код ${xhr.status}, ${time}). Повторите, а если не поможет, сообщите код и время в техподдержку.`;
+}
+
+// «1234567,89» → «1 234 567,89» (неразрывные пробелы между разрядами).
+function groupDigits(value) {
+    const text = String(value ?? '').replace(/\s/g, '');
+    const match = /^(-?)(\d+)(.*)$/.exec(text);
+    if (!match) return text;
+    return match[1] + match[2].replace(/\B(?=(\d{3})+$)/g, '\u00a0') + match[3];
+}
+
+// Единица «т у. т.» (в базе с пробелом и без) или «%»: отдельной
+// натуральной величины у такого показателя нет.
+function isTutOrPercentUnit(unitName) {
+    const unit = String(unitName ?? '').replace(/\s/g, '');
+    return unit === 'ту.т.' || unit === '%';
+}
+
+// Пробелы между разрядами нужны только на экране: из отправляемых данных
+// (обычная форма или new FormData(form)) они убираются здесь.
+document.addEventListener('formdata', (e) => {
+    const names = new Set(Array.from(
+        e.target.querySelectorAll('input[class*="app-numeric-input"], input[data-number]'),
+        (input) => input.name
+    ));
+    names.forEach((name) => {
+        const values = e.formData.getAll(name);
+        e.formData.delete(name);
+        values.forEach((value) => e.formData.append(name, String(value).replace(/\s/g, '')));
+    });
+});
+
 var NumericInputHandler = {
     init: function(selector, options) {
         var defaults = {
@@ -720,6 +798,7 @@ var NumericInputHandler = {
         if (input.value === '' || input.value === '-') {
             input.value = settings.defaultValue;
         }
+        if (!input.readOnly) input.value = input.value.replace(/\s/g, '');
         // Всегда выделяем значение целиком: раньше для полей без
         // allowNegative курсор просто ставился перед запятой, не трогая
         // остальное — из-за этого печатание нового числа в поле со
@@ -734,7 +813,7 @@ var NumericInputHandler = {
         if (input.value === '' || input.value === '-' || input.value === null) {
             input.value = settings.defaultValue;
         } else {
-            var valueWithDot = input.value.replace(',', '.');
+            var valueWithDot = input.value.replace(/\s/g, '').replace(',', '.');
             var num = parseFloat(valueWithDot);
             if (!isNaN(num)) {
                 // Только отрицательное число либо 0 — положительное вводить
@@ -752,7 +831,7 @@ var NumericInputHandler = {
                     num = 0;
                 }
                 var formatted = num.toFixed(settings.decimalPlaces);
-                input.value = formatted.replace('.', ',');
+                input.value = groupDigits(formatted.replace('.', ','));
             } else {
                 input.value = settings.defaultValue;
             }
@@ -772,8 +851,8 @@ function initNumericInputs() {
 
     NumericInputHandler.init('.app-numeric-input-coeff', {
         allowNegative: false,
-        decimalPlaces: 3,
-        defaultValue: '0,000'
+        decimalPlaces: 5,
+        defaultValue: '0,00000'
     });
 
     NumericInputHandler.init('.app-numeric-input-negative', {

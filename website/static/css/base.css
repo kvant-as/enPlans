@@ -5726,6 +5726,7 @@ input[type="checkbox"]:focus {
   flex-direction: row;
   gap: var(--space-4);
   align-items: center;
+  padding-right: 5px;
 }
 .plan-title-group {
   display: flex;
@@ -5943,6 +5944,27 @@ input[type="checkbox"]:focus {
 }
 .plan-header-bar button {
   margin: 0;
+}
+.plan-header-org {
+  max-width: 420px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--black);
+}
+@media (max-width: 1100px) {
+  .plan-header-org {
+    max-width: 220px;
+  }
+}
+@media (max-width: 900px) {
+  .plan-header-org {
+    order: 1;
+    max-width: 160px;
+  }
 }
 .plan-year-chip {
   display: inline-flex;

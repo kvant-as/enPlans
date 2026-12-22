@@ -110,6 +110,78 @@ def to_decimal_3(value):
     except (InvalidOperation, TypeError, ValueError):
         return Decimal('0.000')
     
+def to_decimal_5(value):
+    # Коэффициенты перевода в т у.т. — 5 знаков после запятой.
+    if isinstance(value, str):
+        value = value.strip().replace(',', '.')
+    try:
+        return Decimal(str(value)).quantize(Decimal('0.00000'), rounding=ROUND_HALF_UP)
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal('0.00000')
+
+
+def round_half_up(value, places):
+    return Decimal(str(value or 0)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+
+
+def _unit_letters(unit_name):
+    return ''.join(ch for ch in (unit_name or '').lower() if ch.isalpha())
+
+
+def is_tut_unit(unit_name):
+    """«т у.т.» с пробелом внутри или без него."""
+    return _unit_letters(unit_name) == 'тут'
+
+
+def is_whole_unit(unit_name):
+    """т у.т., Гкал и тыс. кВт·ч показываются целыми, как в форме 12-тэк."""
+    return _unit_letters(unit_name) in ('тут', 'гкал', 'тысквтч')
+
+
+def tut_decimals(group):
+    """Знаков после запятой у значений в т у.т. (или %) при показе."""
+    if group in (5, 7, 8):
+        return 2
+    return 1 if group == 6 else 0
+
+
+def get_display_tut(indicator_usages):
+    """Значения т у.т. для показа и выгрузки: {usage.id: (до пред., пред., план)}.
+
+    В базе остаются точные значения, округление только здесь. Итоги КПТ
+    (1101, 1796, 1797) складываются из уже округлённых строк — иначе сумма
+    показанных строк не сходится с показанным итогом. Строка 260 содержит
+    1101, поэтому сдвигается на ту же разницу."""
+    fields = ('QYearBeforePrev', 'QYearPrev', 'QYearCurrent')
+    usages = list(indicator_usages)
+    shown = {
+        u.id: [round_half_up(getattr(u, f), tut_decimals(u.indicator.Group)) for f in fields]
+        for u in usages
+    }
+    by_code = {u.indicator.code: u for u in usages}
+    fuels = [u for u in usages if not u.indicator.IsMandatory]
+
+    def total(rows):
+        return [sum((shown[u.id][i] for u in rows), Decimal(0)) for i in range(3)]
+
+    totals = {
+        '1101': total(fuels),
+        '1796': total([u for u in fuels if u.is_local or u.is_renewable]),
+        '1797': total([u for u in fuels if u.is_renewable]),
+    }
+    kpt, consumption = by_code.get('1101'), by_code.get('260')
+    if kpt and consumption:
+        shown[consumption.id] = [
+            totals['1101'][i] + round_half_up(
+                (getattr(consumption, f) or 0) - (getattr(kpt, f) or 0), 0)
+            for i, f in enumerate(fields)
+        ]
+    for code, values in totals.items():
+        if code in by_code:
+            shown[by_code[code].id] = values
+    return {usage_id: tuple(values) for usage_id, values in shown.items()}
+
+
 def generate_unique_display_code(base_code, plan_id, direction_id):
     existing_events = Event.query.filter(
         Event.id_plan == plan_id,
@@ -135,16 +207,8 @@ def generate_unique_display_code(base_code, plan_id, direction_id):
 
 def get_column_configs_for_plan(plan):
     plan_year = plan.year
-    current_year = current_utc_time().year
-
-    if plan_year > current_year:
-        labels = ['прогноз', 'прогноз', 'прогноз']
-    elif plan_year == current_year:
-        labels = ['отчет', 'оценка', 'прогноз']
-    elif plan_year == current_year - 1:
-        labels = ['отчет', 'отчет', 'оценка']
-    else:
-        labels = ['отчет', 'отчет', 'отчет']
+    # Начальные подписи; на странице плана их можно изменить вручную.
+    labels = ['отчет', 'оценка', 'прогноз']
 
     configs = []
     years = [plan_year - 2, plan_year - 1, plan_year]
@@ -734,7 +798,7 @@ def other_data_indicatorUpdate(plan_id):
         
         indicator_9900 = get_indicator_by_code(indicator_usages, '9900')
         if indicator_9900:
-            indicator_9900.QYearCurrent = to_decimal_1(total)
+            indicator_9900.QYearCurrent = to_decimal_2(total)
             commit_changes()
     
     def update_indicator_9910():

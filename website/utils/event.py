@@ -1,4 +1,6 @@
 import logging
+import re
+from decimal import Decimal
 from flask import current_app
 from .currency_rates import get_usd_rate_with_fallback, update_plan_rates
 from .plans import to_decimal_2, to_decimal_1, generate_unique_display_code
@@ -18,14 +20,84 @@ def parse_number_with_comma(value):
     except (ValueError, TypeError):
         return 0
 
+# Номера и названия — как в окне мероприятия (plan_events.html).
+EVENT_MONEY_FIELDS = {
+    'ObchVolumeFin': '[11] Общий объем финансирования, руб.',
+    'BudgetState': '[13] республиканский бюджет на финансирование госпрограммы',
+    'BudgetRep': '[14] республиканский бюджет',
+    'BudgetLoc': '[15] местный бюджет',
+    'BudgetOther': '[16] другие бюджетные средства',
+    'MoneyOwn': '[17] собственные средства организации',
+    'MoneyLoan': '[18] кредиты банков, займы',
+    'MoneyOther': '[19] Иные',
+}
+EVENT_NAME_MAX = 4000
+INTEGER_MAX = 2_147_483_647  # целочисленный столбец в базе
+
+
+def _read_number(form_data, field, label, errors, whole=False):
+    raw = (form_data.get(field) or '').strip().replace(',', '.')
+    if not raw:
+        return Decimal(0)
+    if not re.fullmatch(r'\d+(\.\d*)?', raw):
+        errors.append(f'«{label}»: введите неотрицательное число без пробелов')
+        return None
+    value = Decimal(raw)
+    if whole and value != value.to_integral_value():
+        errors.append(f'«{label}»: введите целое число')
+        return None
+    if value > INTEGER_MAX:
+        errors.append(f'«{label}»: слишком большое число, не больше {INTEGER_MAX}')
+        return None
+    return value
+
+
+def check_event_form(form_data):
+    """Проверяет поля мероприятия до сохранения. Бросает ValueError, в тексте
+    которого названы все неверно заполненные поля."""
+    errors = []
+    name = (form_data.get('name') or '').strip()
+    if not name:
+        errors.append('«[3] Наименование мероприятия»: заполните поле')
+    elif len(name) > EVENT_NAME_MAX:
+        errors.append(f'«[3] Наименование мероприятия»: не длиннее {EVENT_NAME_MAX} символов')
+
+    volume = _read_number(form_data, 'Volume', '[5] Объем внедрения', errors, whole=True)
+    if volume == 0:
+        errors.append('«[5] Объем внедрения»: введите число больше 0')
+    _read_number(form_data, 'EffTut', '[6] Годовой эффект, т у.т.', errors)
+    if not (form_data.get('ExpectedQuarter') or '').strip():
+        errors.append('«[8] Ожидаемый срок внедрения мероприятия, квартал»: выберите квартал')
+    _read_number(form_data, 'EffCurrYear', '[9] Эффект в текущем году, т у.т.', errors)
+    _read_number(form_data, 'Payback', '[10] Срок окупаемости, лет', errors)
+    _read_number(form_data, 'EffRub', '[7] Годовой эффект, руб.', errors)
+
+    money = {field: _read_number(form_data, field, label, errors) for field, label in EVENT_MONEY_FIELDS.items()}
+    current_year = sum(value or 0 for field, value in money.items() if field != 'ObchVolumeFin')
+    if current_year > INTEGER_MAX:
+        errors.append(f'«[12] Объем финансирования в текущем году, руб.»: сумма граф 13–19 больше {INTEGER_MAX}')
+
+    if errors:
+        raise ValueError('Мероприятие не сохранено. ' + '; '.join(errors) + '.')
+
+
+def check_eff_rub(value):
+    if value > INTEGER_MAX:
+        raise ValueError('Мероприятие не сохранено. «[7] Годовой эффект, руб.» получился слишком большим: '
+                         'проверьте графу [6], т у.т.')
+
+
 def process_event_data(current_plan, direction, event_type, form_data):
+    check_event_form(form_data)
+
     usd_rate, error = get_usd_rate_with_fallback(current_plan)
     
     if error:
         current_app.logger.error(f'Error getting USD rate for plan_id={current_plan.id}: {error}')
         raise ValueError(f'Невозможно получить курс доллара: {error}')
     
-    USD_RATE = usd_rate
+    # Свежий курс приходит как Decimal — с float он не перемножается.
+    USD_RATE = float(usd_rate)
     
     if current_plan.cost_per_toe_usd and float(current_plan.cost_per_toe_usd) > 0:
         COST_PER_TOE_USD = float(current_plan.cost_per_toe_usd)
@@ -38,7 +110,7 @@ def process_event_data(current_plan, direction, event_type, form_data):
     
     current_app.logger.info(f'Processing event data: plan_id={current_plan.id}, USD_RATE={USD_RATE}, COST_PER_TOE_USD={COST_PER_TOE_USD}')
     
-    Volume = int(form_data.get('Volume')) if form_data.get('Volume') else None
+    Volume = parse_number_with_comma(form_data.get('Volume'))
     EffTut_raw = form_data.get('EffTut')
     EffTut = float(to_decimal_2(EffTut_raw))
     ExpectedQuarter = form_data.get('ExpectedQuarter') or None
@@ -74,6 +146,7 @@ def process_event_data(current_plan, direction, event_type, form_data):
 
     if event_type == 'saving':
         EffRub = parse_number_with_comma(form_data.get('EffRub')) if is_manual_eff_rub else int(EffTut * COST_PER_TOE_USD * USD_RATE)
+        check_eff_rub(EffRub)
 
         if is_double_effect:
             return {

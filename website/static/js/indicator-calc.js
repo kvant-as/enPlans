@@ -1,3 +1,8 @@
+// Знаков после запятой: строки 5, 7 и 8 — два, остальные — один.
+function indicatorDecimals(groupId) {
+    return groupId === 5 || groupId === 7 || groupId === 8 ? 2 : 1;
+}
+
 class PlanIndicators {
     constructor(token) {
         this.token = token;
@@ -48,12 +53,7 @@ class PlanIndicators {
             if (submitBtn) submitBtn.disabled = true;
 
             try {
-                const response = await fetch(form.action, {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: new FormData(form)
-                });
-                const data = await response.json();
+                const data = await postAjax(form.action, new FormData(form));
 
                 this.notify(data.message, data.success);
 
@@ -64,7 +64,7 @@ class PlanIndicators {
                 }
             } catch (e) {
                 console.error('[PlanIndicators] submit error', e);
-                this.notify('Не удалось сохранить показатель', false);
+                this.notify('Не удалось обновить таблицу. Обновите страницу и проверьте, сохранился ли показатель.', false);
             } finally {
                 if (submitBtn) submitBtn.disabled = wasDisabled;
             }
@@ -73,27 +73,9 @@ class PlanIndicators {
 
     async deleteIndicatorAjax(id) {
         await this.withScrollPreserved(async () => {
-            try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const formData = new FormData();
-                if (csrfMeta) formData.append('csrf_token', csrfMeta.content);
-
-                const response = await fetch(`../delete-indicator/${id}`, {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: formData
-                });
-                const data = await response.json();
-
-                this.notify(data.message, data.success);
-
-                if (data.success) {
-                    await this.refreshTable();
-                }
-            } catch (e) {
-                console.error('[PlanIndicators] delete error', e);
-                this.notify('Не удалось удалить показатель', false);
-            }
+            const data = await postAjax(`../delete-indicator/${id}`, new FormData());
+            this.notify(data.message, data.success);
+            if (data.success) await this.refreshTable();
         });
     }
 
@@ -287,13 +269,13 @@ class PlanIndicators {
         
         let coeffValue = parseFloat(coeff.replace(',', '.'));
         if (isNaN(coeffValue)) coeffValue = 0;
-        const formattedCoeff = coeffValue.toFixed(3).replace('.', ',');
+        const formattedCoeff = coeffValue.toFixed(5).replace('.', ',');
         
         const coeffInputs = document.querySelectorAll('#AddIndicatorModal .coeff-input-display');
         // "т у.т." и "%" сами по себе не пересчитываются в натуральную
         // величину — коэффициент всегда 1, менять его нельзя (см. "x" в
         // колонках "в нат. велич." таблицы показателей).
-        const isTut = unitName === 'т у.т.' || unitName === '%';
+        const isTut = isTutOrPercentUnit(unitName);
         
         coeffInputs.forEach(input => {
             input.value = formattedCoeff;
@@ -356,12 +338,9 @@ class PlanIndicators {
             let decimalPlaces = 1;
             let defaultValue = '0,0';
 
-            if (groupNumber === 5) {
+            if (indicatorDecimals(groupNumber) === 2) {
                 decimalPlaces = 2;
                 defaultValue = '0,00';
-            } else if (groupNumber === 6 || groupNumber === 7 || groupNumber === 8) {
-                decimalPlaces = 1;
-                defaultValue = '0,0';
             } else {
                 // Натуральные величины (группы 1-4, "Часть 1") — раньше
                 // здесь было decimalPlaces=0 (только целые), из-за чего
@@ -428,13 +407,7 @@ class PlanIndicators {
         const formatResultValue = (value, groupId) => {
             if (value === null || value === undefined || isNaN(value)) return '0';
             
-            if (groupId === 5) {
-                return value.toFixed(2).replace('.', ',');
-            } else if (groupId === 6 || groupId === 7 || groupId === 8) {
-                return value.toFixed(1).replace('.', ',');
-            } else {
-                return value.toFixed(1).replace('.', ',');
-            }
+            return groupDigits(value.toFixed(indicatorDecimals(groupId)).replace('.', ','));
         };
 
         const years = ['before', 'prev', 'current'];
@@ -446,13 +419,13 @@ class PlanIndicators {
             if (input && resultSpan && coeffInput) {
                 let currentCoeff = 0;
                 if (coeffInput.value) {
-                    let coeffText = coeffInput.value.replace(',', '.');
+                    let coeffText = coeffInput.value.replace(/\s/g, '').replace(',', '.');
                     currentCoeff = parseFloat(coeffText);
                 }
                 if (isNaN(currentCoeff)) currentCoeff = 0;
                 
                 if (input.value) {
-                    let inputValue = input.value.replace(',', '.');
+                    let inputValue = input.value.replace(/\s/g, '').replace(',', '.');
                     let value = parseFloat(inputValue);
                     if (isNaN(value)) value = 0;
                     const tutValue = value * currentCoeff;
@@ -507,15 +480,15 @@ class PlanIndicators {
             tr.setAttribute('data-id', row.id);
             tr.setAttribute('data-code', row.code);
             
-            const formatValue = (value, groupId) => {
+            const formatValue = (value, groupId, isWhole = true) => {
                 if (value === null || value === undefined || isNaN(value)) return '';
 
-                if (groupId === 5) {
-                    return value.toFixed(2).replace('.', ',');
-                } else if (groupId === 6 || groupId === 7 || groupId === 8) {
-                    return value.toFixed(1).replace('.', ',');
+                if (groupId >= 5) {
+                    return groupDigits(value.toFixed(indicatorDecimals(groupId)).replace('.', ','));
                 } else {
-                    return value.toFixed(1).replace('.', ',');
+                    // Группы 1-4: т у.т., Гкал и тыс. кВт·ч целыми (форма
+                    // 12-тэк), остальные натуральные величины с одним знаком.
+                    return groupDigits(value.toFixed(isWhole ? 0 : 1).replace('.', ','));
                 }
             };
             
@@ -523,7 +496,10 @@ class PlanIndicators {
             // колонка "в нат. велич." не несёт смысла (натуральная величина
             // и т у.т. — одно и то же число) — показываем "x" вместо
             // дублирующего значения. Колонки "в т у.т." заполняются как обычно.
-            const isUnitBlocked = row.unit_name === 'т у.т.' || row.unit_name === '%';
+            const isUnitBlocked = isTutOrPercentUnit(row.unit_name);
+
+            // Строки 5 и 6 заполняются только за год плана.
+            const isPlanYearOnly = row.group === 5 || row.group === 6;
 
             let backgroundColor = '';
             let iconHtml = '';
@@ -584,11 +560,11 @@ class PlanIndicators {
                     ${this.escapeHtml(row.name)}${row.note ? ' (' + this.escapeHtml(row.note) + ')' : ''}
                 </td>
                 <td style="text-align: start">${this.escapeHtml(row.unit_name)}</td>
-                <td>${isUnitBlocked ? 'x' : formatValue(row.QYearBeforePrev_unit, row.group)}</td>
-                <td>${formatValue(row.QYearBeforePrev_tut, row.group)}</td>
-                <td>${isUnitBlocked ? 'x' : formatValue(row.QYearPrev_unit, row.group)}</td>
-                <td>${formatValue(row.QYearPrev_tut, row.group)}</td>
-                <td>${isUnitBlocked ? 'x' : formatValue(row.QYearCurrent_unit, row.group)}</td>
+                <td>${isUnitBlocked || isPlanYearOnly ? 'x' : formatValue(row.QYearBeforePrev_unit, row.group, row.unit_is_whole)}</td>
+                <td>${isPlanYearOnly ? 'x' : formatValue(row.QYearBeforePrev_tut, row.group)}</td>
+                <td>${isUnitBlocked || isPlanYearOnly ? 'x' : formatValue(row.QYearPrev_unit, row.group, row.unit_is_whole)}</td>
+                <td>${isPlanYearOnly ? 'x' : formatValue(row.QYearPrev_tut, row.group)}</td>
+                <td>${isUnitBlocked ? 'x' : formatValue(row.QYearCurrent_unit, row.group, row.unit_is_whole)}</td>
                 <td>${formatValue(row.QYearCurrent_tut, row.group)}</td>
                 <td class="difference-cell" style="border-right: none; text-align: center; background-color: ${backgroundColor};">
                     ${cellContent}
@@ -609,9 +585,7 @@ class PlanIndicators {
         const indicatorsMenu = document.getElementById('MenuMainTable');
 
         if (indicatorsTable && indicatorsMenu && typeof TableContextMenu !== 'undefined') {
-            if (window.indicatorsTableMenu) {
-                window.indicatorsTableMenu = null;
-            }
+            window.indicatorsTableMenu?.destroy();
 
             // Раньше это были захардкоженные списки кодов — теперь берём
             // из is_computed/is_mandatory, которые приходят с сервера
@@ -726,6 +700,9 @@ function checkCategoryRequired() {
         }
     }
     
+    const nameTitle = document.getElementById('name-section-title');
+    if (nameTitle) nameTitle.textContent = isCategoryRequired ? '1. Наименование' : 'Наименование (если таких строк несколько)';
+
     if (isCategoryRequired) {
         categorySection.style.display = 'block';
         nameSection.style.display = 'block';
@@ -746,8 +723,10 @@ function checkCategoryRequired() {
         
         validateForm();
     } else {
+        // Обычный вид топлива: наименование нужно, только чтобы различать
+        // повторные строки одного вида.
         categorySection.style.display = 'none';
-        nameSection.style.display = 'none';
+        nameSection.style.display = activeRow ? 'block' : 'none';
         if (submitBtn) {
             submitBtn.disabled = false;
         }
@@ -795,12 +774,9 @@ function Edit_indicator_modal() {
         let decimalPlaces = 1;
         let defaultValue = '0,0';
 
-        if (groupId === 5) {
+        if (indicatorDecimals(groupId) === 2) {
             decimalPlaces = 2;
             defaultValue = '0,00';
-        } else if (groupId === 6 || groupId === 7 || groupId === 8) {
-            decimalPlaces = 1;
-            defaultValue = '0,0';
         } else {
             // Натуральные величины (группы 1-4) — один знак после запятой
             // для точного перевода в т у.т. (см. ту же правку в Add-модалке).
@@ -843,13 +819,7 @@ function Edit_indicator_modal() {
     const formatDisplayValue = (value, groupId) => {
         if (value === null || value === undefined || isNaN(value)) return '';
         
-        if (groupId === 5) {
-            return value.toFixed(2).replace('.', ',');
-        } else if (groupId === 6 || groupId === 7 || groupId === 8) {
-            return value.toFixed(1).replace('.', ',');
-        } else {
-            return value.toFixed(1).replace('.', ',');
-        }
+        return groupDigits(value.toFixed(indicatorDecimals(groupId)).replace('.', ','));
     };
     
     const beforePrevInput = document.getElementById('QYearBeforePrev-edit');
@@ -863,6 +833,8 @@ function Edit_indicator_modal() {
     fetch(`/api/get-indicator/${idIndicator}`)
         .then(response => response.json())
         .then(data => {
+            // Пока шёл ответ, могли выбрать другую строку.
+            if (document.querySelector('.rows .active-row')?.getAttribute('data-id') !== idIndicator) return;
             if (data.error) throw new Error(data.error);
             
             const editSelectedIndicatorName = document.getElementById('edit-selected-indicator-name');
@@ -884,7 +856,7 @@ function Edit_indicator_modal() {
             const isCodes9911to9914 = ['9911', '9912', '9913', '9914'].includes(indicatorCode);
             // "т у.т." и "%" сами по себе не пересчитываются в натуральную
             // величину — коэффициент всегда 1, менять его нельзя.
-            const isTut = unitName === 'т у.т.' || unitName === '%';
+            const isTut = isTutOrPercentUnit(unitName);
             
             if (isCodes9911to9914) {
                 if (QYearBeforePrevNoDisplay) QYearBeforePrevNoDisplay.style.display = 'none';
@@ -918,6 +890,9 @@ function Edit_indicator_modal() {
                 }
             }
             
+            const editNameTitle = document.getElementById('edit-name-section-title');
+            if (editNameTitle) editNameTitle.textContent = data.is_custom ? '1. Наименование' : 'Наименование (если таких строк несколько)';
+
             // Устанавливаем категорию топлива
             if (data.is_custom) {
                 if (editCategorySection) editCategorySection.style.display = 'block';
@@ -971,28 +946,28 @@ function Edit_indicator_modal() {
                 validateEditForm();
             } else {
                 if (editCategorySection) editCategorySection.style.display = 'none';
-                if (editNameSection) editNameSection.style.display = 'none';
+                if (editNameSection) editNameSection.style.display = data.is_mandatory ? 'none' : 'block';
                 if (editNameInput) {
                     editNameInput.required = false;
-                    editNameInput.value = '';
+                    editNameInput.value = data.note || '';
                 }
                 const submitEditBtn = document.getElementById('edit-submit-btn');
                 if (submitEditBtn) submitEditBtn.disabled = false;
             }
             
             const coeffValue = data.CoeffToTut || 0;
-            const formattedCoeff = coeffValue.toFixed(3).replace('.', ',');
+            const formattedCoeff = coeffValue.toFixed(5).replace('.', ',');
             
             const coeffInputs = document.querySelectorAll('#EditIndicatorModal .coeff-input-display');
             coeffInputs.forEach(function(input) {
                 let valueToSet = formattedCoeff;
                 
                 if (data.coeff_before_prev && input.dataset.year === 'before') {
-                    valueToSet = data.coeff_before_prev.toFixed(3).replace('.', ',');
+                    valueToSet = data.coeff_before_prev.toFixed(5).replace('.', ',');
                 } else if (data.coeff_prev && input.dataset.year === 'prev') {
-                    valueToSet = data.coeff_prev.toFixed(3).replace('.', ',');
+                    valueToSet = data.coeff_prev.toFixed(5).replace('.', ',');
                 } else if (data.coeff_current && input.dataset.year === 'current') {
-                    valueToSet = data.coeff_current.toFixed(3).replace('.', ',');
+                    valueToSet = data.coeff_current.toFixed(5).replace('.', ',');
                 }
                 
                 input.value = valueToSet;
@@ -1086,13 +1061,7 @@ function updateEditTutResults() {
     const formatResultValue = (value, groupId) => {
         if (value === null || value === undefined || isNaN(value)) return '0';
         
-        if (groupId === 5) {
-            return value.toFixed(2).replace('.', ',');
-        } else if (groupId === 6 || groupId === 7 || groupId === 8) {
-            return value.toFixed(1).replace('.', ',');
-        } else {
-            return value.toFixed(1).replace('.', ',');
-        }
+        return groupDigits(value.toFixed(indicatorDecimals(groupId)).replace('.', ','));
     };
     
     const isCodes9911to9914 = ['9911', '9912', '9913', '9914'].includes(indicatorCode);
@@ -1100,24 +1069,21 @@ function updateEditTutResults() {
     const updateResult = function(inputId, resultId) {
         const input = document.getElementById(inputId);
         const resultSpan = document.getElementById(resultId);
-        let year = 'current';
-        if (inputId.includes('Before')) {
-            year = 'before';
-        } else if (inputId.includes('Curr') || inputId.includes('Prev')) {
-            year = 'prev';
-        }
+        // Год берём из самого поля: по id его не угадать, прошлый год —
+        // QYearCurr-edit, а план — QYearCurrent-edit.
+        const year = input ? input.dataset.year : 'current';
         const coeffInput = document.querySelector('#EditIndicatorModal .coeff-input-display[data-year="' + year + '"]');
         
         if (input && resultSpan) {
             let currentCoeff = 0;
             if (coeffInput && coeffInput.value) {
-                let coeffText = coeffInput.value.replace(',', '.');
+                let coeffText = coeffInput.value.replace(/\s/g, '').replace(',', '.');
                 currentCoeff = parseFloat(coeffText);
             }
             if (isNaN(currentCoeff)) currentCoeff = 0;
             
             if (input.value) {
-                let inputValue = input.value.replace(',', '.');
+                let inputValue = input.value.replace(/\s/g, '').replace(',', '.');
                 let value = parseFloat(inputValue);
                 if (isNaN(value)) value = 0;
                 const tutValue = value * currentCoeff;

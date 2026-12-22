@@ -164,9 +164,9 @@ class Plan(db.Model):
     audit_time = db.Column(db.DateTime)
     
     energy_saving = db.Column(Numeric(scale=1))
-    share_fuel = db.Column(Numeric(scale=1))
+    share_fuel = db.Column(Numeric(scale=2))
     saving_fuel = db.Column(Numeric(scale=1))
-    share_energy = db.Column(Numeric(scale=1))
+    share_energy = db.Column(Numeric(scale=2))
     
     afch = db.Column(db.Boolean, default=False)
     usd_rate = db.Column(Numeric(scale=4))
@@ -216,6 +216,17 @@ class Plan(db.Model):
     @property
     def is_historical(self):
         return self.snapshot_of_plan_id is not None
+
+    @property
+    def reviewed_at(self):
+        """Когда план последний раз проверили: согласовали, утвердили или
+        вернули с замечаниями. Внутреннее рассмотрение не считается."""
+        if self.is_historical:
+            # Снимок создаётся в момент возврата с замечаниями.
+            return self.snapshot_at
+        dates = [d for p in self.approval_paths if not p.is_internal
+                 for d in (p.viewed_at, p.rejected_at) if d]
+        return max(dates, default=None)
 
 class PlanTicket(db.Model):
     __tablename__ = 'Plan_tickets'
@@ -329,7 +340,7 @@ class Indicator(db.Model):
     id_unit = db.Column(db.Integer, db.ForeignKey('core.DirUnit.IdUnit'), nullable=False)
     code = db.Column(db.String(400))
     name = db.Column(db.String(400))
-    CoeffToTut = db.Column(Numeric(scale=3))
+    CoeffToTut = db.Column(Numeric(scale=5))
     
     is_local = db.Column(db.Boolean, default=False)
     is_renewable = db.Column(db.Boolean, default=False)
@@ -361,9 +372,9 @@ class IndicatorUsage(db.Model):
     is_local = db.Column(db.Boolean, default=False)
     is_renewable = db.Column(db.Boolean, default=False)
     
-    coeff_before_prev = db.Column(Numeric(scale=3), nullable=True)
-    coeff_prev = db.Column(Numeric(scale=3), nullable=True)         
-    coeff_current = db.Column(Numeric(scale=3), nullable=True)
+    coeff_before_prev = db.Column(Numeric(scale=5), nullable=True)
+    coeff_prev = db.Column(Numeric(scale=5), nullable=True)         
+    coeff_current = db.Column(Numeric(scale=5), nullable=True)
     
     indicator = db.relationship("Indicator", back_populates="indicators_usage")
     plan = db.relationship("Plan", back_populates="indicators_usage")

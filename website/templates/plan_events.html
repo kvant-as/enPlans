@@ -85,7 +85,7 @@
               <a>Ожидаемый срок внедрения мероприятия, квартал {{ icons.icon_sort() }}</a>
               <div class="resizer"></div>
             </th>
-            <th rowspan="3" class="resizable vertical-text" style="min-width: 110px">
+            <th rowspan="3" class="resizable vertical-text col-eff-curr">
               <a>{{ eff_curr_label }} {{ icons.icon_sort() }}</a>
               <div class="resizer"></div>
             </th>
@@ -98,7 +98,7 @@
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable vertical-text">
-              <a>Обьем финансирования в текущем году, руб {{ icons.icon_sort() }}</a>
+              <a>Объем финансирования в текущем году, руб. {{ icons.icon_sort() }}</a>
               <div class="resizer"></div>
             </th>
             <th colspan="7" class="resizable">
@@ -135,7 +135,7 @@
             </th>
           </tr>
           <tr>
-            <th class="resizable vertical-text" style = "min-width: 100px;">
+            <th class="resizable vertical-text col-gosprogram">
               <a>республиканский бюджет на финансирование госпрограммы {{ icons.icon_sort() }}</a>
               <div class="resizer"></div>
             </th>
@@ -334,7 +334,7 @@
                         <label>[5] {{ _('Объем внедрения') }}</label>
                         <div class="input-with-icon">
                             {{ icons.icon_pie() }}
-                            <input type="number" id="add-volume-input" name="Volume" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                            <input type="text" inputmode="numeric" id="add-volume-input" name="Volume" class="app-numeric-input-integer" value="0" required>
                         </div>
                     </div>
                     <div class="row-app-group">
@@ -443,14 +443,14 @@
                             <label>[12] {{ _('Объем финансирования в текущем году, руб.') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="text" name="VolumeFinCurrentYear" class="app-input" value="0" readonly>
+                                <input type="text" name="VolumeFinCurrentYear" data-number class="app-input" value="0" readonly>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[13] {{ _('республиканский бюджет на финансирование госпрограммы') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetState" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetState" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div>
@@ -459,14 +459,14 @@
                             <label>[14] {{ _('республиканский бюджет') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetRep" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetRep" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[15] {{ _('местный бюджет') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetLoc" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetLoc" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div> 
@@ -475,14 +475,14 @@
                             <label>[16] {{ _('другие бюджетные средства') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetOther" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetOther" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[17] {{ _('собственные средства организации') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="MoneyOwn" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="MoneyOwn" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div>
@@ -491,14 +491,14 @@
                             <label>[18] {{ _('кредиты банков, займы') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="MoneyLoan" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="MoneyLoan" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[19] {{ _('Иные') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="MoneyOther" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="MoneyOther" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div>
@@ -617,7 +617,7 @@
                             <label>[5] {{ _('Объем внедрения') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="Volume" step="1" placeholder="Объем" class="app-numeric-input-integer" id="change-Volume-edit-model" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="Volume" placeholder="Объем" class="app-numeric-input-integer" id="change-Volume-edit-model" required>
                             </div>
                         </div>
                         <div class="row-app-group">
@@ -725,14 +725,14 @@
                                 <label>[12] {{ _('Объем финансирования в текущем году, руб.') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="text" id="change-VolumeFinCurrentYear-edit-model" name="VolumeFinCurrentYear" placeholder="0" class="app-input" readonly>
+                                    <input type="text" id="change-VolumeFinCurrentYear-edit-model" data-number name="VolumeFinCurrentYear" placeholder="0" class="app-input" readonly>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[13] {{ _('республиканский бюджет на финансирование госпрограммы') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetState-edit-model" name="BudgetState" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetState-edit-model" name="BudgetState" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div>
@@ -741,14 +741,14 @@
                                 <label>[14] {{ _('республиканский бюджет') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetRep-edit-model" name="BudgetRep" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetRep-edit-model" name="BudgetRep" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[15] {{ _('местный бюджет') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetLoc-edit-model" name="BudgetLoc" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetLoc-edit-model" name="BudgetLoc" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div> 
@@ -757,14 +757,14 @@
                                 <label>[16] {{ _('другие бюджетные средства') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetOther-edit-model" name="BudgetOther" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetOther-edit-model" name="BudgetOther" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[17] {{ _('собственные средства организации') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-MoneyOwn-edit-model" name="MoneyOwn" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-MoneyOwn-edit-model" name="MoneyOwn" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div>
@@ -773,14 +773,14 @@
                                 <label>[18] {{ _('кредиты банков, займы') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-MoneyLoan-edit-model" name="MoneyLoan" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-MoneyLoan-edit-model" name="MoneyLoan" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[19] {{ _('Иные') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-MoneyOther-edit-model" name="MoneyOther" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-MoneyOther-edit-model" name="MoneyOther" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div>

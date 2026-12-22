@@ -9,13 +9,13 @@ from flask_login import (
 )
 
 from common_models import current_utc_time, get_current_application_id
-from website.utils.plans import check_and_create_period_directions, generate_unique_display_code, other_data_indicatorUpdate, to_decimal_1, to_decimal_2, to_decimal_3, update_ChangeTimePlan, validate_period_values
+from website.utils.plans import check_and_create_period_directions, generate_unique_display_code, other_data_indicatorUpdate, to_decimal_1, to_decimal_2, to_decimal_5, update_ChangeTimePlan, validate_period_values
 from website.routes.auth import user_with_all_params
 from website.routes.views import owner_only, reader_forbidden, historical_forbidden, org_head_forbidden
 from website.sessions import session_required
 from website.user import send_email
 
-from website.utils.event import process_event_data, create_event_record, update_double_effect_payback
+from website.utils.event import check_eff_rub, check_event_form, create_event_record, parse_number_with_comma, process_event_data, update_double_effect_payback
 from website.utils.teo import save_teo_file, delete_teo_file
 
 from ..ecp import CHECK_REQUIRED, CertificateError, check_certificate, check_response, take_sign_check
@@ -1253,15 +1253,7 @@ def plan_indicators(token):
 
     indicators_non_mandatory = (Indicator.query
         .filter_by(IsMandatory=False)
-        .filter(
-            db.or_(
-                Indicator.is_custom == True,
-                ~Indicator.id.in_(
-                    db.session.query(IndicatorUsage.id_indicator)
-                    .filter(IndicatorUsage.id_plan == current_plan.id)
-                )
-            )
-        )
+        .order_by(Indicator.Group, Indicator.RowN)
         .all()
     )
     return render_template('plan_indicators.html',  
@@ -1337,7 +1329,7 @@ def process_indicator_data(indicator, QYearBeforePrev_ed, QYearPrev_ed, QYearCur
         if not value:
             return None
         value = str(value).replace(',', '.')
-        return to_decimal_3(value)
+        return to_decimal_5(value)
     
     # Коэффициент переводит натуральную величину в т у.т. — если сама
     # единица измерения показателя уже "т у.т." или "%", пересчитывать
@@ -1453,6 +1445,26 @@ def process_indicator_data(indicator, QYearBeforePrev_ed, QYearPrev_ed, QYearCur
     
     return result, None
 
+def _repeated_fuel_error(plan, indicator, name, usage_id=None):
+    """Один вид топлива можно добавить несколько раз, но строки должны
+    отличаться наименованием — иначе их не различить в плане и отчётах."""
+    if indicator.IsMandatory or indicator.is_custom:
+        return None
+    for usage in plan.indicators_usage:
+        if (usage.id_indicator == indicator.id and usage.id != usage_id
+                and (usage.note or '').strip().lower() == name.lower()):
+            if name:
+                return f'«{indicator.name}» с наименованием «{name}» уже есть в плане. Укажите другое наименование.'
+            return f'«{indicator.name}» уже есть в плане. Укажите наименование, чтобы отличать строки.'
+    return None
+
+
+def _server_error(what):
+    """Текст для непредвиденной ошибки: подробности — в журнале, по времени их
+    найдёт техподдержка."""
+    return f'{what} из-за ошибки на сервере ({current_utc_time():%d.%m.%Y %H:%M} UTC). Повторите, а если не поможет, сообщите это время в техподдержку.'
+
+
 def _is_ajax_request():
     return request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
@@ -1485,7 +1497,7 @@ def create_indicator(token):
         QYearCurrent_ed = to_decimal_2(request.form.get('QYearCurrent'))
         id_indicator = request.form.get('id_indicator')
         fuel_category = request.form.get('fuel_category')
-        name_other = str(request.form.get('name_other'))
+        name_other = (request.form.get('name_other') or '').strip()
         
         custom_coeff_before = request.form.get('custom_coeff_before')
         custom_coeff_prev = request.form.get('custom_coeff_prev')
@@ -1502,6 +1514,13 @@ def create_indicator(token):
         if not indicator:
             current_app.logger.warning(f'Indicator with id {id_indicator} not found')
             return _indicator_action_response(token, 'Показатель не найден', 'error')
+
+        if indicator.IsMandatory:
+            return _indicator_action_response(token, 'Этот показатель уже есть в каждом плане', 'error')
+
+        error = _repeated_fuel_error(current_plan, indicator, name_other)
+        if error:
+            return _indicator_action_response(token, error, 'error')
 
         data, error = process_indicator_data(
             indicator, QYearBeforePrev_ed, QYearPrev_ed, QYearCurrent_ed,
@@ -1538,7 +1557,7 @@ def create_indicator(token):
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error creating indicator: {str(e)}', exc_info=True)
-        return _indicator_action_response(token, f'Ошибка при добавлении показателя: {str(e)}', 'error')
+        return _indicator_action_response(token, _server_error('Показатель не добавлен'), 'error')
 
 
 @plan_bp.route('/edit-indicator/<token>', methods=['POST'])
@@ -1564,12 +1583,20 @@ def edit_indicator(token):
         
         indicator = indicator_usage.indicator
         indicator_code = indicator.code
+
+        name_other = (request.form.get('name_other') or '').strip()
+
+        # Строка, у которой наименование не меняли, сохраняется всегда.
+        error = None
+        if name_other != (indicator_usage.note or '').strip():
+            error = _repeated_fuel_error(current_plan, indicator, name_other, indicator_usage.id)
+        if error:
+            return _indicator_action_response(token, error, 'error')
         
         QYearBeforePrev_ed = to_decimal_2(request.form.get('QYearBeforePrev'))
         QYearPrev_ed = to_decimal_2(request.form.get('QYearPrev'))
         QYearCurrent_ed = to_decimal_2(request.form.get('QYearCurrent'))
         fuel_category = request.form.get('fuel_category')
-        name_other = str(request.form.get('name_other'))
         
         custom_coeff_before = request.form.get('custom_coeff_before')
         custom_coeff_prev = request.form.get('custom_coeff_prev')
@@ -1626,8 +1653,10 @@ def edit_indicator(token):
 
             indicator_usage.QYearCurrent = data['QYearCurrent']
         else:
-            indicator_usage.QYearBeforePrev = data['QYearBeforePrev']
-            indicator_usage.QYearPrev = data['QYearPrev']
+            # Строки 5 и 6 заполняются только за год плана.
+            if indicator.Group not in (5, 6):
+                indicator_usage.QYearBeforePrev = data['QYearBeforePrev']
+                indicator_usage.QYearPrev = data['QYearPrev']
             indicator_usage.QYearCurrent = data['QYearCurrent']
         
         indicator_usage.is_local = data['is_local']
@@ -1649,7 +1678,7 @@ def edit_indicator(token):
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error editing indicator: {str(e)}', exc_info=True)
-        return _indicator_action_response(token, f'Ошибка при редактировании показателя: {str(e)}', 'error')
+        return _indicator_action_response(token, _server_error('Показатель не сохранён'), 'error')
     
     
 @plan_bp.route('/delete-indicator/<int:id>', methods=['POST'])
@@ -1837,7 +1866,7 @@ def create_event(token):
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error creating event for plan_id={current_plan.id}: {str(e)}', exc_info=True)
-        return _event_action_response('Ошибка при добавлении мероприятия', 'error', event_type, token)
+        return _event_action_response(_server_error('Мероприятие не добавлено'), 'error', event_type, token)
 
 @plan_bp.route('/edit-event/<int:id>', methods=['POST'])
 @user_with_all_params()
@@ -1894,6 +1923,7 @@ def edit_event(id):
             current_app.logger.info(f'Updated period EffCurrYear for event {id}: {EffCurrYear}')
             
         else:
+            check_event_form(request.form)
             name = request.form.get('name') or None
             Volume_value = request.form.get('Volume')
             ExpectedQuarter_value = request.form.get('ExpectedQuarter')
@@ -1903,11 +1933,7 @@ def edit_event(id):
             # При объёме внедрения = 1 мероприятие не может внедряться "в
             # течение" нескольких кварталов — только в одном конкретном.
             if Volume_value and ExpectedQuarter_value and '-' in ExpectedQuarter_value:
-                try:
-                    volume_int = int(float(Volume_value))
-                except (TypeError, ValueError):
-                    volume_int = None
-                if volume_int == 1:
+                if parse_number_with_comma(Volume_value) == 1:
                     return _event_action_response(
                         'При объёме внедрения, равном 1, ожидаемый срок внедрения мероприятия должен '
                         'быть одним конкретным кварталом (1, 2, 3 или 4), а не диапазоном.',
@@ -1983,7 +2009,8 @@ def edit_event(id):
 
                 current_app.logger.info(f'Regular event calculation: EffRub={EffRub}, Payback={Payback}')
 
-            Volume = int(float(Volume_value)) if Volume_value and Volume_value.strip() else None
+            check_eff_rub(EffRub)
+            Volume = parse_number_with_comma(Volume_value)
             ExpectedQuarter = ExpectedQuarter_value if ExpectedQuarter_value and ExpectedQuarter_value.strip() else None
             
             current_event.name = name
@@ -2023,10 +2050,14 @@ def edit_event(id):
 
         return _event_action_response('Мероприятие изменено', 'success', event_type, current_plan.token)
 
+    except ValueError as e:
+        db.session.rollback()
+        current_app.logger.warning(f'Event {id} not saved: {e}')
+        return _event_action_response(str(e), 'error')
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error editing event {id}: {str(e)}', exc_info=True)
-        return _event_action_response(f'Ошибка при редактировании мероприятия: {str(e)}', 'error')
+        return _event_action_response(_server_error('Мероприятие не сохранено'), 'error')
 
 @plan_bp.route('/delete-eventes/<int:id>', methods=['POST'])
 @user_with_all_params()

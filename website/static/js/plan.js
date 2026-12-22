@@ -67,31 +67,11 @@ class PlanEvents {
 
     async uploadTeoFile(eventId, file) {
         await this.withScrollPreserved(async () => {
-            try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const formData = new FormData();
-                formData.append('teo_file', file);
-                if (csrfMeta) formData.append('csrf_token', csrfMeta.content);
-
-                const response = await fetch(`/plans/plan/event/${eventId}/teo`, {
-                    method: 'POST',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRFToken': csrfMeta ? csrfMeta.content : ''
-                    },
-                    body: formData
-                });
-                const data = await response.json();
-
-                this.notify(data.message, data.success);
-
-                if (data.success) {
-                    await this.refreshTable();
-                }
-            } catch (e) {
-                console.error('[PlanEvents] teo upload error', e);
-                this.notify('Не удалось прикрепить файл ТЭО', false);
-            }
+            const formData = new FormData();
+            formData.append('teo_file', file);
+            const data = await postAjax(`/plans/plan/event/${eventId}/teo`, formData);
+            this.notify(data.message, data.success);
+            if (data.success) await this.refreshTable();
         });
     }
 
@@ -178,21 +158,21 @@ class PlanEvents {
             <td style="text-align: center;">${this.escapeHtml(row.display_code || row.direction_code)}</td>
             <td style="text-align: start;">${this.escapeHtml(row.name)}</td>
             <td style="text-align: center;">${this.escapeHtml(row.unit_name)}</td>
-            <td style="text-align: end;">${(row.Volume || 0).toString()}</td>
+            <td style="text-align: end;">${this.formatWhole(row.Volume)}</td>
             <td style="text-align: end;">${this.formatNumber(row.EffTut)}</td>
-            <td style="text-align: end;">${(row.EffRub || 0).toString()}</td>
+            <td style="text-align: end;">${this.formatWhole(row.EffRub)}</td>
             <td style="text-align: center;">${row.ExpectedQuarter || ''}</td> 
             <td style="text-align: end;">${this.formatNumber(row.EffCurrYear)}</td>
-            <td style="text-align: end;">${(row.Payback || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(row.ObchVolumeFin || 0).toString()}</td>
-            <td style="text-align: end;">${(row.VolumeFinCurrentYear || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetState || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetRep || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetLoc || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetOther || 0).toString()}</td>
-            <td style="text-align: end;">${(row.MoneyOwn || 0).toString()}</td>
-            <td style="text-align: end;">${(row.MoneyLoan || 0).toString()}</td>
-            <td style="text-align: end;">${(row.MoneyOther || 0).toString()}</td>
+            <td style="text-align: end;">${this.formatWhole(row.Payback)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.ObchVolumeFin)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.VolumeFinCurrentYear)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.BudgetState)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.BudgetRep)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.BudgetLoc)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.BudgetOther)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.MoneyOwn)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.MoneyLoan)}</td>
+            <td style="text-align: end;">${this.formatWhole(row.MoneyOther)}</td>
             <td style="text-align: center;" class="teo-cell no-print-col">${this.renderTeoCell(row)}</td>
         `;
 
@@ -251,20 +231,20 @@ class PlanEvents {
             <td style="text-align: left; padding-left: 60px;" colspan="3">${sectionTitle}</td>
             <td style="text-align: end;">-</td>
             <td style="text-align: end;">-</td>
-            <td style="text-align: end;">${this.sumEvents(events, 'EffTut').toFixed(2).replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'EffRub') || 0).toString().replace('.', ',')}</td>
+            <td style="text-align: end;">${this.formatNumber(this.sumEvents(events, 'EffTut'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'EffRub'))}</td>
             <td style="text-align: end;">-</td>
-            <td style="text-align: end;">${this.sumEvents(events, 'EffCurrYear').toFixed(2).replace('.', ',')}</td>
+            <td style="text-align: end;">${this.formatNumber(this.sumEvents(events, 'EffCurrYear'))}</td>
             <td style="text-align: end;">-</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'ObchVolumeFin') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'VolumeFinCurrentYear') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetState') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetRep') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetLoc') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetOther') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'MoneyOwn') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'MoneyLoan') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'MoneyOther') || 0).toString().replace('.', ',')}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'ObchVolumeFin'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'VolumeFinCurrentYear'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetState'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetRep'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetLoc'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetOther'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'MoneyOwn'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'MoneyLoan'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'MoneyOther'))}</td>
             <td></td>
         `;
         tbody.appendChild(totalRow);
@@ -293,20 +273,20 @@ class PlanEvents {
             { text: `Всего по части ${partNumber}, в том числе:`, colSpan: 3 },
             { text: '-' },
             { text: '-' },
-            { text: this.sumEvents(allEvents, 'EffTut').toFixed(2).replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'EffRub') || 0).toString().replace('.', ',') },
+            { text: this.formatNumber(this.sumEvents(allEvents, 'EffTut')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'EffRub')) },
             { text: '-' },
-            { text: this.sumEvents(allEvents, 'EffCurrYear').toFixed(2).replace('.', ',') },
+            { text: this.formatNumber(this.sumEvents(allEvents, 'EffCurrYear')) },
             { text: '-' },
-            { text: (this.sumEvents(allEvents, 'ObchVolumeFin') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'VolumeFinCurrentYear') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetState') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetRep') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetLoc') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetOther') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'MoneyOwn') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'MoneyLoan') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'MoneyOther') || 0).toString().replace('.', ',') },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'ObchVolumeFin')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'VolumeFinCurrentYear')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetState')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetRep')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetLoc')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetOther')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'MoneyOwn')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'MoneyLoan')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'MoneyOther')) },
             { text: '' }
         ];
 
@@ -365,10 +345,6 @@ class PlanEvents {
             
             otherContent.appendChild(row);
         });
-        
-        if (window.eventTableMenu) {
-            window.eventTableMenu.init();
-        }
     }
 
     initTableContextMenu() {
@@ -376,10 +352,8 @@ class PlanEvents {
         const eventMenu = document.getElementById('MenuMainTable');
         
         if (eventTable && eventMenu && typeof TableContextMenu !== 'undefined') {
-            if (window.eventTableMenu) {
-                window.eventTableMenu = null;
-            }
-            
+            window.eventTableMenu?.destroy();
+
             window.eventTableMenu = new TableContextMenu('eventTable', 'MenuMainTable', {
                 contextEditButtonId: 'contextEditButton',
                 contextDeleteButtonId: 'contextDeleteButton',
@@ -425,7 +399,7 @@ class PlanEvents {
                     const effCurrYearInput = document.getElementById('period-EffCurrYear-edit');
                     const hiddenEffCurrYear = document.getElementById('change-EffCurrYear-edit-model');
                     if (effCurrYearInput && hiddenEffCurrYear) {
-                        hiddenEffCurrYear.value = effCurrYearInput.value.replace(',', '.');
+                        hiddenEffCurrYear.value = effCurrYearInput.value.replace(/\s/g, '').replace(',', '.');
                     }
                 }
 
@@ -443,12 +417,14 @@ class PlanEvents {
             if (submitBtn) submitBtn.disabled = true;
 
             try {
-                const data = await this.submitFormWithProgress(form, (percent) => {
-                    if (submitBtnText) {
-                        submitBtnText.textContent = percent < 100
-                            ? `Загрузка... ${percent}%`
-                            : 'Сохранение...';
-                    }
+                const data = await postAjax(form.action, new FormData(form), {
+                    onProgress: (percent) => {
+                        if (submitBtnText) {
+                            submitBtnText.textContent = percent < 100
+                                ? `Загрузка... ${percent}%`
+                                : 'Сохранение...';
+                        }
+                    },
                 });
 
                 this.notify(data.message, data.success);
@@ -483,8 +459,10 @@ class PlanEvents {
                     await this.refreshTable();
                 }
             } catch (e) {
+                // Ответ сервера postAjax разбирает сам — сюда попадает только
+                // сбой при обновлении страницы после него.
                 console.error('[PlanEvents] submit error', e);
-                this.notify('Не удалось сохранить мероприятие', false);
+                this.notify('Не удалось обновить таблицу. Обновите страницу и проверьте, сохранилось ли мероприятие.', false);
             } finally {
                 if (submitBtn) submitBtn.disabled = wasDisabled;
                 if (submitBtnText && originalBtnText !== undefined) submitBtnText.textContent = originalBtnText;
@@ -492,58 +470,11 @@ class PlanEvents {
         });
     }
 
-    // fetch() не даёт отследить прогресс именно ОТПРАВКИ (upload), только
-    // получения ответа — на медленном канале с файлом 20 МБ это выглядело
-    // бы как "зависшая" кнопка без обратной связи. XMLHttpRequest умеет
-    // upload.onprogress, поэтому POST с файлом идёт через него.
-    submitFormWithProgress(form, onProgress) {
-        return new Promise((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', form.action, true);
-            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-
-            xhr.upload.addEventListener('progress', (e) => {
-                if (e.lengthComputable && onProgress) {
-                    onProgress(Math.round((e.loaded / e.total) * 100));
-                }
-            });
-
-            xhr.onload = () => {
-                try {
-                    resolve(JSON.parse(xhr.responseText));
-                } catch (err) {
-                    reject(err);
-                }
-            };
-            xhr.onerror = () => reject(new Error('network error'));
-
-            xhr.send(new FormData(form));
-        });
-    }
-
     async deleteEventAjax(id) {
         await this.withScrollPreserved(async () => {
-            try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const formData = new FormData();
-                if (csrfMeta) formData.append('csrf_token', csrfMeta.content);
-
-                const response = await fetch(`/plans/plan/delete-eventes/${id}`, {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: formData
-                });
-                const data = await response.json();
-
-                this.notify(data.message, data.success);
-
-                if (data.success) {
-                    await this.refreshTable();
-                }
-            } catch (e) {
-                console.error('[PlanEvents] delete error', e);
-                this.notify('Не удалось удалить мероприятие', false);
-            }
+            const data = await postAjax(`/plans/plan/delete-eventes/${id}`, new FormData());
+            this.notify(data.message, data.success);
+            if (data.success) await this.refreshTable();
         });
     }
 
@@ -652,7 +583,12 @@ class PlanEvents {
             return '0,00';
         }
         
-        return num.toFixed(2).replace('.', ',');
+        return groupDigits(num.toFixed(2).replace('.', ','));
+    }
+
+    // Рубли, объём и срок окупаемости — без добавления знаков после запятой.
+    formatWhole(value) {
+        return groupDigits(String(value || 0).replace('.', ','));
     }
 
     escapeHtml(text) {
@@ -778,7 +714,18 @@ class TableContextMenu {
         this.init();
     }
 
+    // Снимает все обработчики. Строки таблицы после сохранения создаются
+    // заново, а кнопки над ней остаются: без этого старое меню продолжало
+    // бы отвечать на щелчки вместе с новым.
+    destroy() {
+        this.listeners?.abort();
+        this.selectedRow = null;
+    }
+
     init() {
+        this.listeners = new AbortController();
+        const { signal } = this.listeners;
+
         if (this.hideCodeColumn) {
             this.hideCodeColumnInTable();
         }
@@ -795,20 +742,20 @@ class TableContextMenu {
             }
         });
         
-        selectors.forEach(selector => {
-            this.table.querySelectorAll(selector).forEach(row => {
-                row.removeEventListener('contextmenu', this.onRowRightClick.bind(this));
-                row.removeEventListener('click', this.onRowLeftClick.bind(this));
-                row.addEventListener('contextmenu', (event) => this.onRowRightClick(event, row));
-                row.addEventListener('click', (event) => this.onRowLeftClick(event, row));
-            });
+        // Одним запросом: строка, подходящая под несколько селекторов,
+        // должна получить обработчик один раз.
+        this.table.querySelectorAll(selectors.join(', ')).forEach(row => {
+            row.addEventListener('contextmenu', (event) => this.onRowRightClick(event, row), { signal });
+            row.addEventListener('click', (event) => this.onRowLeftClick(event, row), { signal });
         });
-        
+
         document.addEventListener('click', (event) => {
             if (!this.menu.contains(event.target)) {
                 this.hideMenu();
             }
-        });
+        }, { signal });
+
+        document.addEventListener('keydown', (event) => this.onArrowKey(event), { signal });
 
         if (this.contextEditButton) {
             this.contextEditButton.addEventListener('click', (e) => {
@@ -817,7 +764,7 @@ class TableContextMenu {
                 if (this.isRowActive() && this.editCallback && !this.isEditDisabled(this.selectedRow)) {
                     this.editCallback(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         if (this.contextDeleteButton) {
@@ -827,7 +774,7 @@ class TableContextMenu {
                 if (this.isRowActive() && !this.isDeleteDisabled(this.selectedRow)) {
                     this.showConfirmModal(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         if (this.tableEditButton) {
@@ -837,7 +784,7 @@ class TableContextMenu {
                 if (this.isRowActive() && this.editCallback && !this.isEditDisabled(this.selectedRow)) {
                     this.editCallback(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         if (this.tableDeleteButton) {
@@ -847,7 +794,7 @@ class TableContextMenu {
                 if (this.isRowActive() && !this.isDeleteDisabled(this.selectedRow)) {
                     this.showConfirmModal(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         this.updateButtonsState();

@@ -380,7 +380,8 @@ class PlanStatControl {
 
         Object.entries(this.mapping).forEach(([planCode, mappingItem]) => {
             const indicatorName = mappingItem.name || planCode;
-            const planTr = this.findPlanRow(planCode);
+            const planRows = this.findPlanRows(planCode);
+            const planTr = planRows[0];
             if (!planTr) {
                 this.addLog(`Показатель «${indicatorName}» не найден в таблице`, 'error');
                 return;
@@ -394,7 +395,7 @@ class PlanStatControl {
             // для остальных единиц (тонн, тыс. куб. м, тыс. кВт·ч, Гкал
             // и т.п.) — как и раньше, по "в нат. велич.".
             const unitName = this.getUnitName(planTr);
-            const isTutUnit = unitName === 'т у.т.' || unitName === '%';
+            const isTutUnit = isTutOrPercentUnit(unitName);
             const columns = isTutUnit ? this.tutYearColumns : this.natYearColumns;
 
             this.statYears.forEach(year => {
@@ -404,10 +405,18 @@ class PlanStatControl {
                     return;
                 }
 
-                const planCell = this.getCellValue(planTr, column);
+                // Один вид топлива может стоять в плане несколькими
+                // строками — со статистикой сравнивается их сумма.
+                const planCells = planRows.map(row => this.getCellValue(row, column));
+                const planCell = {
+                    value: Number(planCells.reduce((sum, cell) => sum + cell.value, 0).toFixed(3)),
+                    decimals: Math.max(...planCells.map(cell => cell.decimals)),
+                };
                 const statValue = this.getStatValue(year, mappingItem);
 
-                this.paint(planTr, column, planCell, statValue, year, indicatorName, mappingItem.report);
+                planRows.forEach((row, index) => {
+                    this.paint(row, column, planCell, statValue, year, indicatorName, mappingItem.report, index === 0);
+                });
             });
         });
 
@@ -425,17 +434,9 @@ class PlanStatControl {
         return cells[3] ? cells[3].textContent.trim() : '';
     }
 
-    findPlanRow(code) {
-        const rows = this.tbody?.querySelectorAll('tr');
-        if (!rows || rows.length === 0) return null;
-        
-        for (const row of rows) {
-            const rowCode = row.dataset.code;
-            if (String(rowCode) === String(code)) {
-                return row;
-            }
-        }
-        return null;
+    findPlanRows(code) {
+        return Array.from(this.tbody?.querySelectorAll('tr') || [])
+            .filter(row => String(row.dataset.code) === String(code));
     }
 
     getStatValue(year, mappingItem) {
@@ -493,7 +494,7 @@ class PlanStatControl {
         return Number(String(value).replace(/\s/g, '').replace(',', '.'));
     }
 
-    paint(row, column, planCell, stat, year, indicatorName, report) {
+    paint(row, column, planCell, stat, year, indicatorName, report, log = true) {
         const cells = row.querySelectorAll('td');
         const cell = cells[column];
         if (!cell) return;
@@ -522,7 +523,7 @@ class PlanStatControl {
             cell.classList.remove('match');
             indicator.title = `Не совпадает: план ${plan} != статистика ${stat}`;
 
-            this.addLog(`Не совпадает: «${indicatorName}», год ${year}, план ${plan}, статистика ${stat}`, 'error');
+            if (log) this.addLog(`Не совпадает: «${indicatorName}», год ${year}, план ${plan}, статистика ${stat}`, 'error');
 
             const showTooltip = (e) => {
                 this.showTooltip(stat, year, indicatorName, report, e, plan);

@@ -32,14 +32,13 @@ class EventModalManager {
             if (decimalPlaces === 1) return '0,0';
             return '0,00';
         }
-        if (decimalPlaces === 0) return Math.round(value).toString();
-        if (decimalPlaces === 1) return value.toFixed(1).replace('.', ',');
-        return value.toFixed(2).replace('.', ',');
+        if (decimalPlaces === 0) return groupDigits(Math.round(value));
+        return groupDigits(value.toFixed(decimalPlaces === 1 ? 1 : 2).replace('.', ','));
     }
 
     parseNumber(value) {
         if (!value) return 0;
-        const str = value.toString().trim();
+        const str = value.toString().replace(/\s/g, '');
         if (str === '') return 0;
         return parseFloat(str.replace(',', '.')) || 0;
     }
@@ -702,6 +701,7 @@ class EventModalManager {
         try {
             const response = await fetch(`/api/get-event/${idEvent}`);
             const data = await response.json();
+            if (this.getActiveRow()?.getAttribute('data-id') !== String(idEvent)) return;
 
             if (data.error) throw new Error(data.error);
 
@@ -710,7 +710,7 @@ class EventModalManager {
                 let value = data.EffCurrYear || 0;
                 value = parseFloat(value);
                 if (isNaN(value)) value = 0;
-                effCurrYearInput.value = value.toFixed(2).replace('.', ',');
+                effCurrYearInput.value = groupDigits(value.toFixed(2).replace('.', ','));
             }
 
             const form = document.getElementById('editEventeForm');
@@ -761,6 +761,9 @@ class EventModalManager {
             }),
             this.fetchPlanRates()
         ]).then(([eventData, rates]) => {
+            // Пока шёл ответ, могли выбрать другую строку — её данные
+            // нельзя затирать запоздавшими.
+            if (this.getActiveRow()?.getAttribute('data-id') !== idEvent) return;
             console.log('editEventModal: данные получены');
             if (eventData.error) {
                 console.log('editEventModal: eventData.error:', eventData.error);
@@ -923,7 +926,7 @@ class EventModalManager {
     setEventFields(data) {
         const fields = {
             'change-name-edit-model': data.name || '',
-            'change-Volume-edit-model': data.Volume || '',
+            'change-Volume-edit-model': groupDigits(data.Volume || ''),
             // Раньше при отсутствии значения подставлялась пустая строка, а
             // оба поля обязательны — форму было невозможно отправить, пока
             // пользователь не введёт их вручную. Остальные числовые поля
@@ -932,15 +935,15 @@ class EventModalManager {
             'change-EffRub-edit-model': data.EffRub ? this.formatNumber(parseFloat(data.EffRub), 0) : '0',
             'change-EffCurrYear-edit-model': data.EffCurrYear ? this.formatNumber(parseFloat(data.EffCurrYear), 2) : '0,00',
             'change-Payback-edit-model': data.Payback ? this.formatNumber(parseFloat(data.Payback), 1) : '0,0',
-            'change-ObchVolumeFin-edit-model': data.ObchVolumeFin || '0',
+            'change-ObchVolumeFin-edit-model': groupDigits(data.ObchVolumeFin || '0'),
             'change-VolumeFinCurrentYear-edit-model': data.VolumeFinCurrentYear ? this.formatNumber(parseFloat(data.VolumeFinCurrentYear), 0) : '0',
-            'change-BudgetState-edit-model': data.BudgetState || '0',
-            'change-BudgetRep-edit-model': data.BudgetRep || '0',
-            'change-BudgetLoc-edit-model': data.BudgetLoc || '0',
-            'change-BudgetOther-edit-model': data.BudgetOther || '0',
-            'change-MoneyOwn-edit-model': data.MoneyOwn || '0',
-            'change-MoneyLoan-edit-model': data.MoneyLoan || '0',
-            'change-MoneyOther-edit-model': data.MoneyOther || '0'
+            'change-BudgetState-edit-model': groupDigits(data.BudgetState || '0'),
+            'change-BudgetRep-edit-model': groupDigits(data.BudgetRep || '0'),
+            'change-BudgetLoc-edit-model': groupDigits(data.BudgetLoc || '0'),
+            'change-BudgetOther-edit-model': groupDigits(data.BudgetOther || '0'),
+            'change-MoneyOwn-edit-model': groupDigits(data.MoneyOwn || '0'),
+            'change-MoneyLoan-edit-model': groupDigits(data.MoneyLoan || '0'),
+            'change-MoneyOther-edit-model': groupDigits(data.MoneyOther || '0')
         };
 
         Object.entries(fields).forEach(([id, value]) => {
@@ -1490,7 +1493,7 @@ function initVolumeQuarterRestriction() {
         const apply = () => {
             const selector = getSelector();
             if (!selector) return;
-            selector.setSingleQuarterOnly(parseInt(input.value, 10) === 1);
+            selector.setSingleQuarterOnly(parseInt(input.value.replace(/\s/g, ''), 10) === 1);
         };
 
         input.addEventListener('input', apply);
@@ -1548,25 +1551,12 @@ function initTeoFields() {
             if (!eventId) return;
             if (!confirm('Удалить прикреплённый файл ТЭО?')) return;
 
-            try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const response = await fetch(`/plans/plan/event/${eventId}/teo`, {
-                    method: 'DELETE',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRFToken': csrfMeta ? csrfMeta.content : ''
-                    }
-                });
-                const data = await response.json();
-                if (data.success) {
-                    applyTeoEditState({ has_teo: false }, null);
-                    if (window.planEvents) window.planEvents.refreshTable();
-                } else {
-                    alert(data.message || 'Не удалось удалить файл ТЭО');
-                }
-            } catch (e) {
-                console.error('[TEO] remove error', e);
-                alert('Не удалось удалить файл ТЭО');
+            const data = await postAjax(`/plans/plan/event/${eventId}/teo`, new FormData(), { method: 'DELETE' });
+            if (data.success) {
+                applyTeoEditState({ has_teo: false }, null);
+                if (window.planEvents) window.planEvents.refreshTable();
+            } else {
+                alert(data.message);
             }
         });
     }

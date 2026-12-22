@@ -723,9 +723,9 @@ def create_plan():
         # положительное, но дублируем на сервере на случай прямого запроса).
         if energy_saving > 0:
             energy_saving = to_decimal_1(0)
-        share_fuel = to_decimal_1(request.form.get('share_fuel'))
+        share_fuel = to_decimal_2(request.form.get('share_fuel'))
         saving_fuel = to_decimal_1(request.form.get('saving_fuel'))
-        share_energy = to_decimal_1(request.form.get('share_energy'))
+        share_energy = to_decimal_2(request.form.get('share_energy'))
 
         org_id = None
 
@@ -881,9 +881,9 @@ def edit_plan(token):
         energy_saving = to_decimal_1(request.form.get('energy_saving'))
         if energy_saving > 0:
             energy_saving = to_decimal_1(0)
-        share_fuel = to_decimal_1(request.form.get('share_fuel'))
+        share_fuel = to_decimal_2(request.form.get('share_fuel'))
         saving_fuel = to_decimal_1(request.form.get('saving_fuel'))
-        share_energy = to_decimal_1(request.form.get('share_energy'))
+        share_energy = to_decimal_2(request.form.get('share_energy'))
 
         current_plan.year = new_year
         current_plan.energy_saving = energy_saving
