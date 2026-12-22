@@ -2437,41 +2437,72 @@ class ExportPlansLoader {
         }
     }
     
+    // Окно формирования файла: листы плана ложатся в стопку, по готовности
+    // стопка разворачивается и становится файлом (стили — .export-progress-modal).
     showExportProgress() {
-        let modal = document.getElementById('export-progress-modal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'export-progress-modal';
-            modal.className = 'export-progress-modal';
-            modal.innerHTML = `
-                <div class="modal-content">
-                    <div class="progress-bar-container">
-                        <div class="progress-bar-fill"></div>
+        document.getElementById('export-progress-modal')?.remove();
+        const sheets = {
+            title: '<i class="w40"></i><i class="w70 strong"></i><i class="w55"></i>',
+            table: '<b></b>',
+            chart: '<u style="height:35%"></u><u style="height:60%"></u><u style="height:45%"></u><u style="height:80%"></u>',
+            text: '<i class="w70 strong"></i><i></i><i></i><i class="w55"></i><i></i><i class="w40"></i>'
+        };
+        const modal = document.createElement('div');
+        modal.id = 'export-progress-modal';
+        modal.className = 'export-progress-modal active';
+        modal.innerHTML = `
+            <div class="modal-content">
+                <div class="export-scene" aria-hidden="true">
+                    <div class="export-stage">
+                        <div class="export-shadow"></div>
+                        <div class="export-base"></div><div class="export-base"></div><div class="export-base"></div>
+                        ${Object.entries(sheets).map(([name, html]) => `<div class="export-sheet is-${name}">${html}</div>`).join('')}
+                        <div class="export-cover">
+                            <span>${this.selectedFormat.toUpperCase()}</span>
+                            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M12 25l8 8 16-18"/></svg>
+                        </div>
                     </div>
-                    <p class="progress-text">Подготовка файлов... 0%</p>
                 </div>
-            `;
-            document.body.appendChild(modal);
-        }
-        modal.style.display = 'flex';
-        modal.classList.add('active');
+                <div role="status">
+                    <p class="export-title">Формируем файл</p>
+                    <p class="progress-text">Собираем данные</p>
+                </div>
+                <div class="progress-bar-container"><div class="progress-bar-fill"></div></div>
+            </div>
+        `;
+        document.body.appendChild(modal);
     }
     
-    updateExportProgress(percent) {
+    updateExportProgress({ progress = 0, done = 0, total = 0 }) {
+        const modal = document.getElementById('export-progress-modal');
+        if (!modal || !total) return;
+        // Полоса медленно подходит к следующему шагу и не доходит до него,
+        // пока план не готов.
+        modal.querySelector('.progress-bar-fill').style.width = `${progress + 80 / total * 0.8}%`;
+        if (total > 1) modal.querySelector('.progress-text').textContent = `Готово планов: ${done} из ${total}`;
+    }
+    
+    finishExportProgress() {
         const modal = document.getElementById('export-progress-modal');
         if (!modal) return;
-        const fill = modal.querySelector('.progress-bar-fill');
-        const text = modal.querySelector('.progress-text');
-        if (fill) fill.style.width = `${percent}%`;
-        if (text) text.textContent = `Подготовка файлов... ${Math.round(percent)}%`;
+        // Останавливаем листы там, где они сейчас, чтобы они доехали до
+        // места плавно, а не скачком.
+        const parts = modal.querySelectorAll('.export-stage, .export-sheet');
+        const now = Array.from(parts, el => [getComputedStyle(el).transform, getComputedStyle(el).opacity]);
+        parts.forEach((el, i) => {
+            el.style.animation = 'none';
+            [el.style.transform, el.style.opacity] = now[i];
+        });
+        modal.offsetWidth;
+        modal.classList.add('is-done');
+        parts.forEach(el => { el.style.transform = el.style.opacity = ''; });
+        modal.querySelector('.progress-bar-fill').style.width = '100%';
+        modal.querySelector('.export-title').textContent = 'Файл готов';
+        modal.querySelector('.progress-text').textContent = 'Скачивание началось';
     }
     
     hideExportProgress() {
-        const modal = document.getElementById('export-progress-modal');
-        if (modal) {
-            modal.style.display = 'none';
-            modal.classList.remove('active');
-        }
+        document.getElementById('export-progress-modal')?.remove();
     }
     
     showNotification(message, type) {
@@ -2548,22 +2579,23 @@ class ExportPlansLoader {
                 const data = await response.json();
                 
                 if (data.success) {
-                    this.updateExportProgress(data.progress || 0);
-                    
                     if (data.status === 'completed') {
                         clearInterval(this.progressInterval);
+                        this.finishExportProgress();
                         window.location.href = `/export/download/${this.currentTaskId}`;
                         setTimeout(() => {
                             this.hideExportProgress();
                             this.exportInProgress = false;
                             this.currentTaskId = null;
-                        }, 1000);
+                        }, 2200);
                     } else if (data.status === 'error') {
                         clearInterval(this.progressInterval);
                         this.hideExportProgress();
                         this.showNotification(data.error || 'Ошибка при экспорте', 'error');
                         this.exportInProgress = false;
                         this.currentTaskId = null;
+                    } else {
+                        this.updateExportProgress(data);
                     }
                 }
             } catch (error) {

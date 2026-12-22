@@ -14,6 +14,8 @@ notifications, support chat, admin panel.
 
 - Python 3.12
 - PostgreSQL 17+
+- LibreOffice on a Linux server (`soffice` in `PATH`) for exporting plans to PDF;
+  on Windows, installed Excel is used
 - [common-models](../common-models) and [eres-admin](../eres-admin) next to the app:
 
 ```

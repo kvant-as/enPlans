@@ -1,9 +1,15 @@
 import io
 import os
+import shutil
+import subprocess
+import tempfile
+import textwrap
 import zipfile
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from itertools import zip_longest
+from pathlib import Path
 from flask import current_app
 from .models import Direction, Indicator, Plan, Event, IndicatorUsage, Organization
+from .utils.plans import get_display_tut, is_tut_unit, is_whole_unit, round_half_up, tut_decimals
 from sqlalchemy.orm import sessionmaker, joinedload
 
 export_tasks = {}
@@ -57,19 +63,23 @@ def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
                 # вызван CoInitialize — create_export_archive_async целиком
                 # выполняется в своём отдельном threading.Thread, так что
                 # инициализация здесь корректна для всего дальнейшего цикла.
-                import pythoncom
-                import win32com.client
-                pythoncom.CoInitialize()
-                com_initialized = True
-                excel_app = win32com.client.DispatchEx("Excel.Application")
-                excel_app.Visible = False
-                excel_app.DisplayAlerts = False
+                # На Linux Excel нет — там PDF делает LibreOffice (xlsx_to_pdf).
+                try:
+                    import pythoncom
+                    import win32com.client
+                    pythoncom.CoInitialize()
+                    com_initialized = True
+                    excel_app = win32com.client.DispatchEx("Excel.Application")
+                    excel_app.Visible = False
+                    excel_app.DisplayAlerts = False
+                except Exception as e:
+                    current_app.logger.info(f'Excel недоступен, PDF формирует LibreOffice: {e}')
 
             total_plans = len(plan_ids)
             generated = []
             for idx, plan_id in enumerate(plan_ids):
-                progress = 10 + int((idx + 1) / total_plans * 80)
-                export_tasks[task_id]['progress'] = progress
+                export_tasks[task_id].update(
+                    progress=10 + int(idx / total_plans * 80), done=idx, total=total_plans)
 
                 plan = session.query(Plan).options(
                     joinedload(Plan.indicators_usage).joinedload(IndicatorUsage.indicator).joinedload(Indicator.unit),
@@ -214,15 +224,39 @@ def export_xml_single(plan: Plan):
     file_stream.write(ET.tostring(root, encoding='utf-8'))
     file_stream.seek(0)
 
-    if export_type in ("org_small", "org_large"):
-        filename = f"{plan.organization.okpo}_{plan.year}_{plan.id}.xml"
-    else:
-        filename = f"{plan.year}_{plan.id}.xml"
+    return (file_stream, "application/xml", f'{plan.token}.xml')
 
-    return (file_stream, "application/xml", filename)
+
+def xlsx_to_pdf(xlsx_path, pdf_path, excel_app=None):
+    """Книга Excel → PDF: через сам Excel (Windows) или через LibreOffice."""
+    if excel_app is not None:
+        workbook = excel_app.Workbooks.Open(xlsx_path)
+        try:
+            # Type=0 -> xlTypePDF
+            workbook.ExportAsFixedFormat(0, pdf_path)
+        finally:
+            workbook.Close(SaveChanges=False)
+        return
+
+    soffice = shutil.which('soffice') or shutil.which('libreoffice')
+    if not soffice:
+        raise RuntimeError('Экспорт в PDF временно недоступен: на сервере не установлен LibreOffice. '
+                           'Выберите формат Excel или обратитесь в техподдержку.')
+
+    # Отдельный профиль на каждый запуск: с общим профилем второй
+    # одновременный экспорт завершается без файла.
+    with tempfile.TemporaryDirectory(prefix='enplans_lo_', ignore_cleanup_errors=True) as profile:
+        result = subprocess.run(
+            [soffice, f'-env:UserInstallation={Path(profile).as_uri()}', '--headless', '--norestore',
+             '--convert-to', 'pdf', '--outdir', os.path.dirname(pdf_path), xlsx_path],
+            capture_output=True, text=True, errors='replace', timeout=180,
+        )
+    if not os.path.exists(pdf_path):
+        current_app.logger.error(f'LibreOffice не создал PDF (код {result.returncode}): {result.stderr}')
+        raise RuntimeError('Не удалось сформировать PDF. Повторите попытку или выберите формат Excel.')
+
 
 def export_pdf_single(plan: Plan, excel_app, temp_dir):
-    import os
     import uuid as uuid_module
 
     xlsx_stream, _, xlsx_filename = export_xlsx_single(plan)
@@ -234,12 +268,7 @@ def export_pdf_single(plan: Plan, excel_app, temp_dir):
     with open(xlsx_path, 'wb') as f:
         f.write(xlsx_stream.getvalue())
 
-    workbook = excel_app.Workbooks.Open(xlsx_path)
-    try:
-        # Type=0 -> xlTypePDF
-        workbook.ExportAsFixedFormat(0, pdf_path)
-    finally:
-        workbook.Close(SaveChanges=False)
+    xlsx_to_pdf(xlsx_path, pdf_path, excel_app)
 
     with open(pdf_path, 'rb') as f:
         pdf_bytes = f.read()
@@ -254,6 +283,8 @@ def export_xlsx_single(plan: Plan):
     from openpyxl import Workbook
     from openpyxl.styles import Font, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.pagebreak import Break
+    from openpyxl.worksheet.properties import PageSetupProperties
 
     export_type = type_of_export(plan)
     # ===============================
@@ -279,6 +310,8 @@ def export_xlsx_single(plan: Plan):
     center = Alignment(horizontal="center", vertical="center", wrap_text=True)
     left = Alignment(horizontal="left", vertical="center", wrap_text=True)
     right = Alignment(horizontal="right", vertical="center", wrap_text=True)
+    # Длинное число уменьшается под ширину столбца, а не превращается в «###».
+    number_cell = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)
     
     thin_bottom = Side(border_style="thin", color="000000")
     bottom_border = Border(bottom=thin_bottom)
@@ -342,8 +375,33 @@ def export_xlsx_single(plan: Plan):
         
         return cell
     
+    def fit_table_to_pages(ws, title_row, keep_together):
+        """Масштаб по ширине листа и разрывы страниц: строки из
+        keep_together [(первая, последняя)] не разделяются."""
+        page_width, page_height = 740, 480
+        width = sum((ws.column_dimensions[get_column_letter(c)].width * 7 + 5) * 0.75
+                    for c in range(1, ws.max_column + 1))
+        scale = min(1, page_width / width)
+        ws.page_setup.scale = int(scale * 100)
+        ws.print_title_rows = f'{title_row}:{title_row}'
+
+        def height(row):
+            return ws.row_dimensions[row].height or 15
+
+        capacity = page_height / scale * 0.96
+        last_of = dict(keep_together)
+        used, row = 0, 1
+        while row <= ws.max_row:
+            last = last_of.get(row, row)
+            block = sum(height(r) for r in range(row, last + 1))
+            if used + block > capacity and row > title_row + 1:
+                ws.row_breaks.append(Break(id=row - 1))
+                used = height(title_row)
+            used += block
+            row = last + 1
+
     def page_settings(ws, print_area):
-        ws.print_area = print_area      
+        ws.print_area = print_area
         ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
         ws.page_setup.paperSize = ws.PAPERSIZE_A4
         ws.page_margins.left = 0.7
@@ -388,88 +446,141 @@ def export_xlsx_single(plan: Plan):
             return ""
         return f'«{dt.day}» {MONTHS_RU_GENITIVE[dt.month]} {dt.year} г.'
 
-    def get_approval_signer_fio_and_date(plan, step_type):
-        """ФИО (без должности/телефона) того, кто согласовал/утвердил, и
-        дата (datetime, для format_signed_date) — для организаций
-        указанной роли (step_type: 'region'/'coordinator'/'approver') в
-        ПОСЛЕДНЕМ цикле согласования. Используется только для уже
-        утверждённого плана (is_approved) — пока план не утверждён,
-        подпись в экспорте не отображается вовсе."""
-        if not plan.approval_paths:
-            return "", None
-        latest_cycle = max(p.cycle for p in plan.approval_paths)
-        paths = [
-            p for p in sorted(plan.approval_paths, key=lambda p: p.step_order)
-            if p.cycle == latest_cycle and p.step_type == step_type and p.is_viewed
-        ]
-        fio_text = "; ".join(extract_fio_from_snapshot(p.viewed_by_snapshot) for p in paths if p.viewed_by_snapshot)
-        date_obj = next((p.viewed_at for p in paths if p.viewed_at), None)
-        return fio_text, date_obj
+    # Пройденные этапы последней отправки плана. Подписи выводятся только в
+    # утверждённом плане, до этого в бланке остаются пустые места.
+    approved_steps = []
+    if plan.is_approved:
+        external_steps = [p for p in plan.approval_paths if not p.is_internal]
+        last_cycle = max((p.cycle for p in external_steps), default=None)
+        approved_steps = sorted(
+            (p for p in external_steps if p.cycle == last_cycle and p.is_viewed),
+            key=lambda p: p.step_order
+        )
 
-    def get_approval_signer_post_fio_date(plan, step_type):
-        """Как get_approval_signer_fio_and_date, но дополнительно отдаёт
-        должность — для блоков с отдельной линией "(должность)" (только
-        на титульном листе)."""
-        if not plan.approval_paths:
-            return "", "", None
-        latest_cycle = max(p.cycle for p in plan.approval_paths)
-        paths = [
-            p for p in sorted(plan.approval_paths, key=lambda p: p.step_order)
-            if p.cycle == latest_cycle and p.step_type == step_type and p.is_viewed
-        ]
-        posts, fios = [], []
-        for p in paths:
-            if p.viewed_by_snapshot:
-                post, fio = extract_post_and_fio_from_snapshot(p.viewed_by_snapshot)
-                if post:
-                    posts.append(post)
-                if fio:
-                    fios.append(fio)
-        post_text = "; ".join(posts)
-        fio_text = "; ".join(fios)
-        date_obj = next((p.viewed_at for p in paths if p.viewed_at), None)
-        return post_text, fio_text, date_obj
+    EMPTY_SIGNER = {'org': '', 'post': '', 'fio': '', 'date': None}
 
-    def get_approval_org_name(plan, step_type):
-        """Название организации указанной роли (подтвердившей свой этап)
-        в ПОСЛЕДНЕМ цикле согласования — для линии НАД "(министерство,
-        концерн, государственный комитет)", куда подставляется реальное
-        наименование утверждающей организации."""
-        if not plan.approval_paths:
-            return ""
-        latest_cycle = max(p.cycle for p in plan.approval_paths)
-        paths = [
-            p for p in sorted(plan.approval_paths, key=lambda p: p.step_order)
-            if p.cycle == latest_cycle and p.step_type == step_type and p.is_viewed and p.organization
-        ]
-        return "; ".join(p.organization.full_name for p in paths)
+    def signer_from_step(step):
+        if step is None:
+            return EMPTY_SIGNER
+        post, fio = extract_post_and_fio_from_snapshot(step.viewed_by_snapshot)
+        return {'org': step.organization.full_name if step.organization else '',
+                'post': post, 'fio': fio, 'date': step.viewed_at}
 
-    def get_org_name_by_okpo(okpo):
-        dop_org_data = [
-            ('Брестское областное управление', '100000001000'),
-            ('Витебское областное управление', '200000002000'),
-            ('Гомельское областное управление', '300000003000'),
-            ('Гродненское областное управление', '400000004000'),
-            ('Управление г. Минск', '500000005000'),
-            ('Минское областное управление', '600000006000'),
-            ('Могилевское областное управление', '700000007000'),
-            ('Департамент по энергоэффективности', '800000008000'),
+    coordinators = [p for p in approved_steps if p.step_type == 'coordinator']
+    department_step = next(
+        (p for p in coordinators
+         if p.organization and p.organization.full_name.startswith('Департамент по энергоэффективности')), None)
+    region_signer = signer_from_step(next((p for p in approved_steps if p.step_type == 'region'), None))
+    approver_signer = signer_from_step(next((p for p in approved_steps if p.step_type == 'approver'), None))
+    department_signer = signer_from_step(department_step)
+    other_signers = [signer_from_step(p) for p in coordinators if p is not department_step]
+
+    # Кто подписал план в самой организации-разработчике.
+    legal_entity_signer = dict(EMPTY_SIGNER, org=plan.organization.full_name if plan.organization else '')
+    if plan.is_approved:
+        post, fio = extract_post_and_fio_from_snapshot(plan.internal_signed_by_snapshot)
+        legal_entity_signer.update(post=post, fio=fio, date=plan.internal_signed_at)
+
+    def get_supervision_text():
+        """Управление-надзор определяется по четвёртой с конца цифре ОКПО."""
+        names = {
+            '1': 'Брестское областное управление',
+            '2': 'Витебское областное управление',
+            '3': 'Гомельское областное управление',
+            '4': 'Гродненское областное управление',
+            '5': 'Минское городское управление',
+            '6': 'Минское областное управление',
+            '7': 'Могилевское областное управление',
+            '8': 'Департамент по энергоэффективности',
+        }
+        okpo = str((plan.organization.okpo if plan.organization else None) or '')
+        digit = okpo[-4] if len(okpo) >= 4 else ''
+        if digit == '5':
+            return f'{names[digit]} по надзору за рациональным использованием топливно-энергетических ресурсов'
+        return (f"{names.get(digit, 'областное (городское) управление')} "
+                "по надзору за рациональным использованием ТЭР")
+
+    def wrapped_height(text, chars, line=14):
+        """Высота строки под текст: объединённые ячейки Excel сам не растягивает."""
+        return max(1, len(textwrap.wrap(str(text or ''), chars))) * line + 2
+
+    def get_plan_executors():
+        executors = [(e.developer_name, e.developer_phone) for e in plan.executors if e.developer_name]
+        if not executors and plan.user:
+            name = ' '.join(filter(None, [plan.user.last_name, plan.user.first_name, plan.user.patronymic_name]))
+            executors = [(name, plan.user.telephone)] if name else []
+        return executors
+
+    def right_signature_blocks(is_large):
+        others = list(other_signers)
+        blocks = [
+            (legal_entity_signer['org'], "(юридическое лицо)", legal_entity_signer),
+            (approver_signer['org'], "(министерство, концерн, государственный комитет)", approver_signer),
         ]
-    
-        if not okpo or len(str(okpo)) < 4:
-            return ""  
-        
-        okpo_str = str(okpo)
-        if len(okpo_str) >= 4:
-            fourth_from_end = okpo_str[-4]  
-        else:
-            return ""
-        
-        for name, code in dop_org_data:
-            if code.endswith(str(fourth_from_end) + "000"):
-                return name
-        
-        return ""
+        if is_large:
+            committee = next((s for s in others if 'исполнительный комитет' in s['org'].lower()), EMPTY_SIGNER)
+            if committee in others:
+                others.remove(committee)
+            blocks.append((committee['org'], "(облисполком, горисполком)", committee))
+        return blocks + [(s['org'], "(согласующая организация)", s) for s in others]
+
+    def draw_signatures(ws, start_row, left_blocks, right_blocks, left_cols, right_cols):
+        """Подписи под таблицей в две колонки, ниже — исполнители плана.
+        Блок: (организация, пояснение под ней, подписавший). Возвращает
+        диапазоны строк, которые нельзя разделять при печати."""
+        row = start_row
+        blocks = []
+        for pair in zip_longest(left_blocks, right_blocks):
+            heights = [16, 13, 13, 16, 13, 16]
+            for block, (col_start, col_end) in zip(pair, (left_cols, right_cols)):
+                if not block:
+                    continue
+                title, caption, signer = block
+                chars = int(sum(ws.column_dimensions[get_column_letter(c)].width
+                                for c in range(col_start, col_end + 1)))
+                date_text = format_signed_date(signer['date'])
+                lines = [
+                    (title, regular_font_10, bottom_border if caption else None),
+                    (caption, regular_font_9, None),
+                    ("Документ подписан электронной цифровой подписью" if date_text else "", regular_font_9_italic, None),
+                    (', '.join(filter(None, [signer['post'], signer['fio']])), regular_font_10, bottom_border),
+                    ("(должность, инициалы и фамилия)", regular_font_9, None),
+                    (date_text or "«___» ____________ 20__ г.", regular_font_10, None),
+                ]
+                for i, (text, font, border) in enumerate(lines):
+                    set_cell(ws, row_start=row + i, col_start=col_start, col_end=col_end, text=text,
+                             font=font, alignment=bottom_left, border=border)
+                    heights[i] = max(heights[i], wrapped_height(text, chars, 13))
+            for i, height in enumerate(heights):
+                ws.row_dimensions[row + i].height = height
+            blocks.append((row, row + len(heights)))
+            row += len(heights) + 1
+
+        for name, phone in get_plan_executors():
+            set_cell(ws, row_start=row, col_start=left_cols[0], col_end=right_cols[1],
+                     text=f"Исполнитель: {name}, тел.: {phone or '—'}", font=regular_font_10)
+            ws.row_dimensions[row].height = 16
+            row += 1
+
+        blocks[-1] = (blocks[-1][0], row - 1)
+        return blocks
+
+    def target_text(value, places=None):
+        if value is None:
+            return '-'
+        return str(value if places is None else round_half_up(value, places)).replace('.', ',')
+
+    def fit_title_rows(ws):
+        """Высота строк шапки титула под фактический текст."""
+        for row in (2, 4, 5, 6, 7):
+            left_chars = 42 if row in (4, 5) else 24
+            height = max(wrapped_height(ws.cell(row, 2).value, left_chars, 15),
+                         wrapped_height(ws.cell(row, 11).value, 24, 15))
+            ws.row_dimensions[row].height = max(height, 18)
+        # Титул всегда на одном листе.
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        for cell in ('B2', 'K2', 'B7', 'K7'):
+            ws[cell].alignment = bottom_left
 
     def org_small_title_xlsx(wb, plan):
         ws = wb.create_sheet("Титульный лист", 0)
@@ -512,7 +623,7 @@ def export_xlsx_single(plan: Plan):
             # не трогаем никогда, а должность/ФИО подставляем прямо на
             # линию (с нижней границей ячейки вместо текста-подчёркивания,
             # чтобы линия не пропадала вместе с подставленным текстом).
-            region_post, region_fio, region_date = get_approval_signer_post_fio_date(plan, 'region') if plan.is_approved else ("", "", "")
+            region_post, region_fio, region_date = region_signer['post'], region_signer['fio'], region_signer['date']
 
             ws.merge_cells("B2:D2")
             cell = ws["B2"]
@@ -525,23 +636,10 @@ def export_xlsx_single(plan: Plan):
             ws["B3"].font = regular_font_9
             ws["B3"].alignment = center
 
-            ws.merge_cells("B4:F4")
-            ws["B4"].value = "_______________"
+            ws.merge_cells("B4:F5")
+            ws["B4"].value = get_supervision_text()
             ws["B4"].font = regular_font_11
             ws["B4"].alignment = left
-
-            okpo = plan.organization.okpo if plan.organization else None
-            org_name = get_org_name_by_okpo(okpo)
-
-            if org_name:
-                org_text = f"{org_name} по надзору за рациональным использованием ТЭР"
-            else:
-                org_text = f"областное (городское) управление по надзору за рациональным использованием ТЭР"
-
-            ws.merge_cells("B5:F5")
-            ws["B5"].value = org_text
-            ws["B5"].font = regular_font_11
-            ws["B5"].alignment = left
 
             ws.merge_cells("B6:D6")
             ws["B6"].value = "Документ подписан электронной цифровой подписью" if plan.is_approved else ""
@@ -571,7 +669,7 @@ def export_xlsx_single(plan: Plan):
             ws["K1"].value = "Утверждаю".upper()
             ws["K1"].font = bold_font_11
 
-            approver_post, approver_fio, approver_date = get_approval_signer_post_fio_date(plan, 'approver') if plan.is_approved else ("", "", "")
+            approver_post, approver_fio, approver_date = approver_signer['post'], approver_signer['fio'], approver_signer['date']
 
             ws.merge_cells("K2:M2")
             cell = ws["K2"]
@@ -586,7 +684,7 @@ def export_xlsx_single(plan: Plan):
 
             ws.merge_cells("K4:M4")
             cell = ws["K4"]
-            cell.value = get_approval_org_name(plan, 'approver') if plan.is_approved else ""
+            cell.value = approver_signer['org']
             cell.font = regular_font_11
             cell.alignment = left
             apply_border_to_range(ws, "K4:M4", bottom_border)
@@ -621,6 +719,7 @@ def export_xlsx_single(plan: Plan):
 
         title_first_sign()
         title_second_sign()
+        fit_title_rows(ws)
         
         ws.merge_cells("A14:O15")
         ws["A14"].value = "ПЛАН МЕРОПРИЯТИЙ ПО ЭНЕРГОСБЕРЕЖЕНИЮ"
@@ -683,16 +782,16 @@ def export_xlsx_single(plan: Plan):
         ws["I28"].font = bold_font_11
         ws["I28"].alignment = center
 
-        ws["J25"].value = f"{plan.energy_saving}"
+        ws["J25"].value = target_text(plan.energy_saving)
         ws["J25"].font = bold_font_11
         ws["J25"].alignment = center        
-        ws["J26"].value = f"{plan.share_fuel}"
+        ws["J26"].value = target_text(plan.saving_fuel)
         ws["J26"].font = bold_font_11
         ws["J26"].alignment = center        
-        ws["J27"].value = f"{plan.saving_fuel}"
+        ws["J27"].value = target_text(plan.share_fuel, 2)
         ws["J27"].font = bold_font_11
         ws["J27"].alignment = center        
-        ws["J28"].value = f"{plan.share_energy}"
+        ws["J28"].value = target_text(plan.share_energy, 2)
         ws["J28"].font = bold_font_11
         ws["J28"].alignment = center       
 
@@ -749,8 +848,9 @@ def export_xlsx_single(plan: Plan):
             ws["B1"].font = bold_font_11
 
             ws.merge_cells("B2:D2")
-            ws["B2"].value = "_______________________"
+            ws["B2"].value = department_signer['post']
             ws["B2"].font = bold_font_11
+            apply_border_to_range(ws, "B2:D2", bottom_border)
             
             ws.merge_cells("B3:D3")
             ws["B3"].value = "(должность)"
@@ -767,18 +867,15 @@ def export_xlsx_single(plan: Plan):
             ws["B5"].font = regular_font_11
             ws["B5"].alignment = left
 
-            # Департамент — фиксированный республиканский адресат, не
-            # привязанный ни к одной организации из цепочки согласования
-            # этого плана, поэтому ФИО/дату взять неоткуда — заготовка
-            # подписи остаётся как в оригинале, меняется только фраза.
             ws.merge_cells("B6:D6")
-            ws["B6"].value = "Документ подписан электронной цифровой подписью" if plan.is_approved else ""
+            ws["B6"].value = "Документ подписан электронной цифровой подписью" if department_signer['date'] else ""
             ws["B6"].font = regular_font_9_italic
             ws["B6"].alignment = center
 
             ws.merge_cells("B7:D7")
-            ws["B7"].value = "_______________________"
+            ws["B7"].value = department_signer['fio']
             ws["B7"].font = bold_font_11
+            apply_border_to_range(ws, "B7:D7", bottom_border)
 
             ws.merge_cells("B8:D8")
             ws["B8"].value = "(подпись, инициалы и фамилия)"
@@ -786,7 +883,7 @@ def export_xlsx_single(plan: Plan):
             ws["B8"].alignment = left
 
             ws.merge_cells("B9:E9")
-            ws["B9"].value = "«___» ____________ 20__ г."
+            ws["B9"].value = format_signed_date(department_signer['date']) or "«___» ____________ 20__ г."
             ws["B9"].font = regular_font_11
             ws["B9"].alignment = left
 
@@ -795,7 +892,7 @@ def export_xlsx_single(plan: Plan):
             ws["K1"].value = "Утверждаю".upper()
             ws["K1"].font = bold_font_11
 
-            approver_post, approver_fio, approver_date = get_approval_signer_post_fio_date(plan, 'approver') if plan.is_approved else ("", "", "")
+            approver_post, approver_fio, approver_date = approver_signer['post'], approver_signer['fio'], approver_signer['date']
 
             ws.merge_cells("K2:M2")
             cell = ws["K2"]
@@ -810,7 +907,7 @@ def export_xlsx_single(plan: Plan):
 
             ws.merge_cells("K4:M4")
             cell = ws["K4"]
-            cell.value = get_approval_org_name(plan, 'approver') if plan.is_approved else ""
+            cell.value = approver_signer['org']
             cell.font = regular_font_11
             cell.alignment = left
             apply_border_to_range(ws, "K4:M4", bottom_border)
@@ -845,6 +942,7 @@ def export_xlsx_single(plan: Plan):
 
         title_first_sign()
         title_second_sign()
+        fit_title_rows(ws)
         
         ws.merge_cells("A14:O15")
         ws["A14"].value = "ПЛАН МЕРОПРИЯТИЙ ПО ЭНЕРГОСБЕРЕЖЕНИЮ"
@@ -907,16 +1005,16 @@ def export_xlsx_single(plan: Plan):
         ws["I28"].font = bold_font_11
         ws["I28"].alignment = center
 
-        ws["J25"].value = f"{plan.energy_saving}"
+        ws["J25"].value = target_text(plan.energy_saving)
         ws["J25"].font = bold_font_11
         ws["J25"].alignment = center        
-        ws["J26"].value = f"{plan.share_fuel}"
+        ws["J26"].value = target_text(plan.saving_fuel)
         ws["J26"].font = bold_font_11
         ws["J26"].alignment = center        
-        ws["J27"].value = f"{plan.saving_fuel}"
+        ws["J27"].value = target_text(plan.share_fuel, 2)
         ws["J27"].font = bold_font_11
         ws["J27"].alignment = center        
-        ws["J28"].value = f"{plan.share_energy}"
+        ws["J28"].value = target_text(plan.share_energy, 2)
         ws["J28"].font = bold_font_11
         ws["J28"].alignment = center       
 
@@ -1015,7 +1113,7 @@ def export_xlsx_single(plan: Plan):
             ws["K1"].value = "Утверждаю".upper()
             ws["K1"].font = bold_font_11
 
-            approver_post, approver_fio, approver_date = get_approval_signer_post_fio_date(plan, 'approver') if plan.is_approved else ("", "", "")
+            approver_post, approver_fio, approver_date = approver_signer['post'], approver_signer['fio'], approver_signer['date']
 
             ws.merge_cells("K2:M2")
             cell = ws["K2"]
@@ -1030,7 +1128,7 @@ def export_xlsx_single(plan: Plan):
 
             ws.merge_cells("K4:M4")
             cell = ws["K4"]
-            cell.value = get_approval_org_name(plan, 'approver') if plan.is_approved else ""
+            cell.value = approver_signer['org']
             cell.font = regular_font_11
             cell.alignment = left
             apply_border_to_range(ws, "K4:M4", bottom_border)
@@ -1127,16 +1225,16 @@ def export_xlsx_single(plan: Plan):
         ws["I28"].font = bold_font_11
         ws["I28"].alignment = center
 
-        ws["J25"].value = f"{plan.energy_saving}"
+        ws["J25"].value = target_text(plan.energy_saving)
         ws["J25"].font = bold_font_11
         ws["J25"].alignment = center        
-        ws["J26"].value = f"{plan.share_fuel}"
+        ws["J26"].value = target_text(plan.saving_fuel)
         ws["J26"].font = bold_font_11
         ws["J26"].alignment = center        
-        ws["J27"].value = f"{plan.saving_fuel}"
+        ws["J27"].value = target_text(plan.share_fuel, 2)
         ws["J27"].font = bold_font_11
         ws["J27"].alignment = center        
-        ws["J28"].value = f"{plan.share_energy}"
+        ws["J28"].value = target_text(plan.share_energy, 2)
         ws["J28"].font = bold_font_11
         ws["J28"].alignment = center       
 
@@ -1337,16 +1435,16 @@ def export_xlsx_single(plan: Plan):
         ws["I28"].font = bold_font_11
         ws["I28"].alignment = center
 
-        ws["J25"].value = f"{plan.energy_saving}"
+        ws["J25"].value = target_text(plan.energy_saving)
         ws["J25"].font = bold_font_11
         ws["J25"].alignment = center        
-        ws["J26"].value = f"{plan.share_fuel}"
+        ws["J26"].value = target_text(plan.saving_fuel)
         ws["J26"].font = bold_font_11
         ws["J26"].alignment = center        
-        ws["J27"].value = f"{plan.saving_fuel}"
+        ws["J27"].value = target_text(plan.share_fuel, 2)
         ws["J27"].font = bold_font_11
         ws["J27"].alignment = center        
-        ws["J28"].value = f"{plan.share_energy}"
+        ws["J28"].value = target_text(plan.share_energy, 2)
         ws["J28"].font = bold_font_11
         ws["J28"].alignment = center       
 
@@ -1375,17 +1473,8 @@ def export_xlsx_single(plan: Plan):
         for col, width in columns:
             ws.column_dimensions[col].width = width
 
-        for row in range(1, 34):
-            if row == 1:
-                ws.row_dimensions[row].height = 21
-            elif row == 2:
-                ws.row_dimensions[row].height = 12
-            elif row == 3:
-                ws.row_dimensions[row].height = 85.5
-            elif row == 4:
-                ws.row_dimensions[row].height = 34
-            else:
-                ws.row_dimensions[row].height = 15
+        for row, height in ((1, 21), (2, 12), (3, 85.5)):
+            ws.row_dimensions[row].height = height
 
         thin_border = Border(
             left=Side(style="thin"), right=Side(style="thin"),
@@ -1409,7 +1498,7 @@ def export_xlsx_single(plan: Plan):
             f"{plan.year - 2} г. {configs[0].label}",
             f"{plan.year - 1} г. {configs[1].label}",
             f"{plan.year} г. {configs[2].label}",
-            "Изменение ТЭР прогнозного года к предыдущему (увеличение +, уменьшение -), т у.т."
+            "Изменение ТЭР прогнозного года к предыдущему (увеличение +, уменьшение -)"
         ]
 
         ws.append(headers)
@@ -1420,278 +1509,76 @@ def export_xlsx_single(plan: Plan):
             cell.alignment = center
             cell.border = thin_border
 
-        def format_value(value, group):
-            if value is None or value == '':
-                return ''
-
-            try:
-                # round()/float() используют банковское округление
-                # (ROUND_HALF_EVEN) и теряют точность на двоичном float —
-                # отсюда "может отличаться на единицу" на границе X,X5.
-                # Decimal.quantize с ROUND_HALF_UP считает так, как от
-                # него ожидают (половина всегда вверх).
-                dec = value if isinstance(value, Decimal) else Decimal(str(value))
-            except (InvalidOperation, ValueError, TypeError):
-                return value
-
-            # Округление как в таблице «Показатели» на странице плана
-            # (indicator-calc.js, formatValue): группа 5 — два знака после
-            # запятой, остальные — один.
-            if group == 5:
-                return float(dec.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
-            return float(dec.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
+        # Те же округлённые значения, что и на странице плана.
+        display_tut = get_display_tut(plan.indicators_usage)
 
         previous_group = None
         row_index = 3
+        keep_together = []
 
         for usage in sorted(plan.indicators_usage,
             key=lambda u: (
                 (0, u.indicator.Group) if u.indicator.Group is not None else (1, float('-inf')),
-                (0, u.indicator.RowN) if u.indicator.RowN is not None else (1, float('-inf'))
+                (0, u.indicator.RowN) if u.indicator.RowN is not None else (1, float('-inf')),
+                u.id
             )
         ):
             group = usage.indicator.Group
-
-            if group != previous_group:
-                if group is not None:
-                    try:
-                        group_float = float(group)
-                        if group_float.is_integer():
-                            group_value = int(group_float)
-                        else:
-                            group_value = group
-                    except (ValueError, TypeError):
-                        group_value = group
-                else:
-                    group_value = ""
-            else:
-                group_value = ""
-
+            is_header = group is not None and group != previous_group
             previous_group = group
+            group_value = ""
+            if is_header:
+                # Дробные номера текстом: число 1.1 русский Excel покажет как 1,1.
+                group_value = int(group) if float(group).is_integer() else str(group)
 
-            # QYearBeforePrev/Prev/Current в БД всегда хранятся в т у.т.
-            # (см. process_indicator_data: natural_value * coeff при
-            # сохранении) — колонка "Единица измерения" показывает
-            # натуральную единицу показателя (Гкал, кВт·ч и т.д.), поэтому
-            # для вывода их нужно делить обратно на тот же коэффициент,
-            # иначе в колонке с подписью "Гкал" оказывается число в т у.т.
-            def natural_value(stored_value, year_type):
-                if stored_value is None:
-                    return None
-                coeff = usage.get_coeff_for_year(year_type) or 1
-                try:
-                    return stored_value / coeff
-                except (TypeError, ZeroDivisionError):
-                    return stored_value
+            unit_name = usage.indicator.unit.name
+            tut = display_tut[usage.id]
 
-            if group in [5, 6]:
-                QYearBeforePrev = 'x'
-                QYearPrev = 'x'
-                QYearCurrent = format_value(natural_value(usage.QYearCurrent, 'current'), group)
-                difference = 'x'
+            # Строки показателя: (единица, [год-2, год-1, год, изменение], знаки).
+            if group in (5, 6):
+                lines = [(unit_name, ['x', 'x', tut[2], 'x'], tut_decimals(group))]
+            elif unit_name == '%' or is_tut_unit(unit_name):
+                lines = [(unit_name, [*tut, tut[2] - tut[1]], tut_decimals(group))]
             else:
-                QYearBeforePrev = format_value(natural_value(usage.QYearBeforePrev, 'before'), group)
-                QYearPrev = format_value(natural_value(usage.QYearPrev, 'prev'), group)
-                QYearCurrent = format_value(natural_value(usage.QYearCurrent, 'current'), group)
-                # "Изменение... т у.т." — эта колонка, в отличие от
-                # предыдущих трёх, явно подписана как "т у.т." в заголовке,
-                # поэтому остаётся в хранимых (не переведённых) величинах.
-                difference = format_value((usage.QYearCurrent or 0) - (usage.QYearPrev or 0), group)
+                # В базе хранятся т у.т., натуральная величина — обратный
+                # пересчёт по коэффициенту своего года.
+                places = 0 if is_whole_unit(unit_name) else 1
+                natural = [
+                    round_half_up((stored or 0) / (usage.get_coeff_for_year(year) or 1), places)
+                    for stored, year in ((usage.QYearBeforePrev, 'before'), (usage.QYearPrev, 'prev'),
+                                         (usage.QYearCurrent, 'current'))
+                ]
+                lines = [
+                    (unit_name, [*natural, natural[2] - natural[1]], places),
+                    ('т у. т.', [*tut, tut[2] - tut[1]], tut_decimals(group)),
+                ]
 
-            row = [
-                group_value,
-                (usage.indicator.name if usage.indicator.name else "-") +
-                (f" ({usage.note})" if usage.note else ""),
-                usage.indicator.unit.name,
-                QYearBeforePrev,
-                QYearPrev,
-                QYearCurrent,
-                difference,
-            ]
-            ws.append(row)
+            name = (usage.indicator.name or "-") + (f" ({usage.note})" if usage.note else "")
+            first_row = row_index + 1
+            font = bold_font_11 if is_header else regular_font_11
 
-            row_index += 1
-
-            if group_value in [5, 8]:
-                ws.row_dimensions[row_index].height = 34
-
-            for col in range(1, len(row) + 1):
-                cell = ws.cell(row=row_index, column=col)
-
-                if group_value != "":
-                    cell.font = bold_font_11
-                else:
-                    cell.font = regular_font_11
-
-                cell.alignment = center if col != 2 else left
-                cell.border = thin_border
-
-                if col == 1:
-                    if group_value != "":
-                        if isinstance(group_value, (int, float)):
-                            try:
-                                num = float(group_value)
-                                if num.is_integer():
-                                    cell.number_format = '0'
-                                else:
-                                    cell.number_format = '0.0'
-                            except:
-                                cell.number_format = '@'
-                        else:
-                            cell.number_format = '@'
-                    else:
+            for unit, values, places in lines:
+                row_index += 1
+                is_first = row_index == first_row
+                row = [group_value if is_first else '', name if is_first else '', unit, *values]
+                for col, value in enumerate(row, start=1):
+                    is_number = col > 3 and value != 'x'
+                    cell = ws.cell(row=row_index, column=col, value=float(value) if is_number else value)
+                    cell.font = font
+                    cell.alignment = center if col != 2 else left
+                    cell.border = thin_border
+                    if is_number:
+                        cell.number_format = '0.' + '0' * places if places else '0'
+                    elif isinstance(value, str):
                         cell.number_format = '@'
-                elif col in [4, 5, 6, 7]:
-                    value = row[col-1]
-                    if value != 'x' and value != '':
-                        if group == 5:
-                            cell.number_format = '0.00'
-                        else:
-                            cell.number_format = '0.0'
-                    else:
-                        cell.number_format = '@'
-                else:
-                    cell.number_format = '@'
 
-        def org_small_signatures_indicators_xlsx(ws, start_row, plan):
-            okpo = plan.organization.okpo if plan.organization else None
-            org_name = get_org_name_by_okpo(okpo)
-            
-            if org_name:
-                org_text = f"_______________ {org_name} по надзору за рациональным использованием ТЭР"
-            else:
-                org_text = f"_______________ областное (городское) управление по надзору за рациональным использованием ТЭР"
-            
-            set_cell(ws, row_start=start_row+2, col_start=2, row_end=start_row+3, col_end=2,
-                    text=org_text, font=regular_font_10)
-
-            # "(подпись, инициалы и фамилия)" ниже — не заменяемый текст,
-            # а подпись-пояснение к линии НАД собой; сама подпись-пояснение
-            # не трогается, ФИО подставляется прямо на линию (с нижней
-            # границей ячейки вместо текста-подчёркивания, чтобы линия не
-            # пропадала вместе с подставленным текстом).
-            region_fio, region_date = get_approval_signer_fio_and_date(plan, 'region') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+4, col_start=2, col_end=2,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+5, col_start=2, col_end=2,
-                    text=region_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+6, col_start=2, col_end=2,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+7, col_start=2, col_end=2,
-                    text=format_signed_date(region_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+2, col_start=5, col_end=7,
-                    text="__________________________________", merge_direction='horizontal')
-
-            set_cell(ws, row_start=start_row+3, col_start=5, col_end=7,
-                    text="(юридическое лицо)", merge_direction='horizontal', font=regular_font_9, alignment=center)
-
-            coordinator_fio, coordinator_date = get_approval_signer_fio_and_date(plan, 'coordinator') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+4, col_start=5, col_end=7,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+5, col_start=5, col_end=7,
-                    text=coordinator_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+6, col_start=5, col_end=7,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+7, col_start=5, col_end=7,
-                    text=format_signed_date(coordinator_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+9, col_start=5, col_end=7,
-                    text=get_approval_org_name(plan, 'approver') if plan.is_approved else "", merge_direction='horizontal', border=bottom_border)
-
-            set_cell(ws, row_start=start_row+10, col_start=5, col_end=7,
-                    text="(министерство, концерн, государственный коммитет)", merge_direction='horizontal', font=regular_font_9, row_height=11)
-
-            approver_fio, approver_date = get_approval_signer_fio_and_date(plan, 'approver') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+11, col_start=5, col_end=7,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+12, col_start=5, col_end=7,
-                    text=approver_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+13, col_start=5, col_end=7,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+14, col_start=5, col_end=7,
-                    text=format_signed_date(approver_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-        def org_large_signatures_indicators_xlsx(ws, start_row, plan):
-            set_cell(ws, row_start=start_row+2, col_start=2, col_end=2, merge_direction='horizontal', row_height=31,
-                    text="Департамент по энергоэффективности Госстандарта", font=bold_font_11)
-            
-            set_cell(ws, row_start=start_row+3, col_start=2, row_end=start_row+4, col_end=2, 
-                    text="Отдел анализа и прогнозирования развития энергосбережения производственно-технического управления", font=regular_font_10)
-            
-            set_cell(ws, row_start=start_row+5, col_start=2, col_end=2,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+6, col_start=2, col_end=2,
-                    text="_______________________", merge_direction='horizontal', alignment=bottom_left)
-            set_cell(ws, row_start=start_row+7, col_start=2, col_end=2,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+8, col_start=2, col_end=2,
-                    text="«___» ____________ 20__ г.", merge_direction='horizontal')
-
-            okpo = plan.organization.okpo if plan.organization else None
-            org_name = get_org_name_by_okpo(okpo)
-
-            if org_name:
-                org_text = f"{org_name} по надзору за рациональным использованием ТЭР"
-            else:
-                org_text = f"_______________ областное (городское) управление по надзору за рациональным использованием ТЭР"
-
-            set_cell(ws, row_start=start_row+10, col_start=2, row_end=start_row+11, col_end=2,
-                    text=org_text, font=regular_font_10)
-
-            region_fio, region_date = get_approval_signer_fio_and_date(plan, 'region') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+12, col_start=2, col_end=2,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+13, col_start=2, col_end=2,
-                    text=region_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+14, col_start=2, col_end=2,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+15, col_start=2, col_end=2,
-                    text=format_signed_date(region_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+3, col_start=5, col_end=7,
-                    text="__________________________________", merge_direction='horizontal')
-
-            set_cell(ws, row_start=start_row+4, col_start=5, col_end=7,
-                    text="(юридическое лицо)", merge_direction='horizontal', font=regular_font_9, alignment=center)
-
-            coordinator_fio, coordinator_date = get_approval_signer_fio_and_date(plan, 'coordinator') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+5, col_start=5, col_end=7,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+6, col_start=5, col_end=7,
-                    text=coordinator_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+7, col_start=5, col_end=7,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+8, col_start=5, col_end=7,
-                    text=format_signed_date(coordinator_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+10, col_start=5, col_end=7,
-                    text=get_approval_org_name(plan, 'approver') if plan.is_approved else "", merge_direction='horizontal', border=bottom_border)
-
-            set_cell(ws, row_start=start_row+11, col_start=5, col_end=7,
-                    text="(министерство, концерн, государственный коммитет)", merge_direction='horizontal', font=regular_font_9, row_height=11)
-
-            approver_fio, approver_date = get_approval_signer_fio_and_date(plan, 'approver') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+12, col_start=5, col_end=7,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+13, col_start=5, col_end=7,
-                    text=approver_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+14, col_start=5, col_end=7,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+15, col_start=5, col_end=7,
-                    text=format_signed_date(approver_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+17, col_start=5, col_end=8,
-                    text="_______________ облисполком (горисполком)", merge_direction='horizontal')
-
-            set_cell(ws, row_start=start_row+18, col_start=5, col_end=7,
-                    text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+19, col_start=5, col_end=7,
-                    text="_______________________", merge_direction='horizontal', row_height=5, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+20, col_start=5, col_end=7,
-                    text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+21, col_start=5, col_end=7,
-                    text="«___» ____________ 20__ г.", merge_direction='horizontal')
+            height = max(16, wrapped_height(name, 54, 15) / len(lines))
+            for row in range(first_row, row_index + 1):
+                ws.row_dimensions[row].height = height
+            keep_together.append((first_row, row_index))
+            if len(lines) > 1:
+                for col in (1, 2):
+                    ws.merge_cells(start_row=first_row, start_column=col, end_row=row_index, end_column=col)
 
         def min_signatures_indicators_xlsx(ws, start_row, plan):
              
@@ -1783,10 +1670,15 @@ def export_xlsx_single(plan: Plan):
             set_cell(ws, row_start=start_row+8, col_start=4, col_end=7, 
                     text="«___» ____________ 20__ г.", merge_direction='horizontal')   
         
-        if export_type == "org_small":
-            org_small_signatures_indicators_xlsx(ws, row_index + 1, plan) 
-        elif export_type == "org_large":
-            org_large_signatures_indicators_xlsx(ws, row_index + 1, plan)
+        if export_type in ("org_small", "org_large"):
+            left_blocks = [(get_supervision_text(), "", region_signer)]
+            if export_type == "org_large":
+                left_blocks.insert(0, (
+                    "Департамент по энергоэффективности Госстандарта",
+                    "Отдел анализа и прогнозирования развития энергосбережения производственно-технического управления",
+                    department_signer))
+            keep_together += draw_signatures(ws, row_index + 2, left_blocks,
+                                             right_signature_blocks(export_type == "org_large"), (2, 2), (4, 7))
         elif export_type == "ministry":
             min_signatures_indicators_xlsx(ws, row_index + 1, plan)
         elif export_type == "region":
@@ -1794,34 +1686,26 @@ def export_xlsx_single(plan: Plan):
         else:
             ValueError("Erorr export_type 1sthalf")
             
-        page_settings(ws, print_area = "A1:G75")
+        page_settings(ws, print_area=f"A1:G{ws.max_row}")
+        fit_table_to_pages(ws, 3, keep_together)
         return ws
 
     def create_events_sheet(wb, plan, sheet_name, title, is_increase=False):
         ws = wb.create_sheet(sheet_name)
         
         columns = [
-            ("A", 4), ("B", 9), ("C", 15), ("D", 6),
-            ("E", 6.75), ("F", 6.43), ("G", 6.86), ("H", 6.43),
-            ("I", 9.43), ("J", 5), ("K", 7.86), ("L", 7.43),
-            ("M", 6.57), ("N", 6.57), ("O", 6), ("P", 7.14),
-            ("Q", 6.71), ("R", 7), ("S", 7.43)
+            ("A", 4), ("B", 12), ("C", 22), ("D", 6),
+            ("E", 6.75), ("F", 8), ("G", 9), ("H", 6.43),
+            ("I", 9.43), ("J", 5.5), ("K", 9), ("L", 9),
+            ("M", 7.5), ("N", 7.5), ("O", 7.5), ("P", 7.5),
+            ("Q", 9), ("R", 7.5), ("S", 7.5)
         ]
         
         for col, width in columns:
             ws.column_dimensions[col].width = width
 
-        for row in range(1, 34):
-            if row == 1:
-                ws.row_dimensions[row].height = 21.75
-            elif row == 4:
-                ws.row_dimensions[row].height = 23.25
-            elif row == 5:
-                ws.row_dimensions[row].height = 19.5
-            elif row == 6:
-                ws.row_dimensions[row].height = 159
-            else:
-                ws.row_dimensions[row].height = 15
+        for row, height in ((1, 21.75), (2, 15), (3, 15), (4, 23.25), (5, 19.5), (6, 159), (7, 15)):
+            ws.row_dimensions[row].height = height
 
         ws.merge_cells("A1:S1")
         ws["A1"].value = title
@@ -1844,7 +1728,7 @@ def export_xlsx_single(plan: Plan):
         else:
             ws["F3"].value = "Условно-годовой экономический эффект"
         ws["F6"].value = "т у.т."
-        ws["G6"].value = "тыс. руб."
+        ws["G6"].value = "руб."
         ws.merge_cells("H3:H6"); ws["H3"].value = "Ожидаемый срок внедрения мероприятия, квартал"
         
         if is_increase:
@@ -1883,50 +1767,26 @@ def export_xlsx_single(plan: Plan):
             
         PERIOD_CODES = {"0001", "0002", "0003", "0004"}
         
+        # Те же строки и в том же порядке, что на странице плана
+        # (api_bp.get_events_data).
+        plan_events = sorted(
+            (e for e in plan.events if e.direction and (e.is_increase if is_increase else e.is_econom)),
+            key=lambda e: e.id
+        )
+        events = [e for e in plan_events if e.direction.code not in PERIOD_CODES and not e.is_corrected]
+        events_corrected = [e for e in plan_events if e.direction.code not in PERIOD_CODES and e.is_corrected]
+        events_periods = [e for e in plan_events if e.direction.code in PERIOD_CODES and not e.is_corrected]
+
         if is_increase:
-            events = Event.query.filter(
-                Event.id_plan == plan.id,
-                Event.is_increase == True,
-                Event.is_corrected == False,
-                Event.display_code.notin_(PERIOD_CODES)
-            ).all()
-            events_corrected = Event.query.filter(
-                Event.id_plan == plan.id,
-                Event.is_increase == True,
-                Event.is_corrected == True,
-                Event.display_code.notin_(PERIOD_CODES)
-            ).all()
-            events_periods = Event.query.filter(
-                Event.id_plan == plan.id,
-                Event.is_increase == True,
-                Event.display_code.in_(PERIOD_CODES)
-            ).all()
             section_title_1 = "3.1 Мероприятия по увеличению использования местных ТЭР (первоначальная редакция)"
             section_title_2 = "3.2 Мероприятия по увеличению использования местных ТЭР (включенные в перечень при внесении в него изменений)"
             total_title = "Всего по части 3, в том числе:"
         else:
-            events = Event.query.filter(
-                Event.id_plan == plan.id,
-                Event.is_econom == True,
-                Event.is_corrected == False,
-                Event.display_code.notin_(PERIOD_CODES)
-            ).all()
-            events_corrected = Event.query.filter(
-                Event.id_plan == plan.id,
-                Event.is_econom == True,
-                Event.is_corrected == True,
-                Event.display_code.notin_(PERIOD_CODES)
-            ).all()
-            events_periods = Event.query.filter(
-                Event.id_plan == plan.id,
-                Event.is_econom == True,
-                Event.display_code.in_(PERIOD_CODES)
-            ).all()
             section_title_1 = "Раздел 2.1 Мероприятия по экономии ТЭР (первоначальная редакция)"
             section_title_2 = "Раздел 2.2 Мероприятия по экономии ТЭР (включенные в план при внесении в него изменений)"
             total_title = "Всего по части 2, в том числе:"
-        
-        def add_section(title, execs, start_number=1):
+
+        def add_section(title, execs):
             nonlocal row_index
             
             row_index += 1
@@ -1938,7 +1798,7 @@ def export_xlsx_single(plan: Plan):
             sums = {col: 0 for col in sum_cols}
             
             if execs:
-                for idx, econ in enumerate(execs, start=start_number):
+                for idx, econ in enumerate(execs, start=1):
                     row_index += 1
             
                     unit_name = ""
@@ -1975,9 +1835,11 @@ def export_xlsx_single(plan: Plan):
                         except (TypeError, ValueError):
                             pass
                     ws.append(row)
+                    ws.row_dimensions[row_index].height = max(
+                        wrapped_height(row[2], 21, 13), wrapped_height(unit_name, 6, 13), 16)
                     for col_idx in range(1, 20):
                         cell = ws.cell(row=row_index, column=col_idx)
-                        cell.alignment = left if col_idx == 3 else center
+                        cell.alignment = left if col_idx == 3 else center if col_idx in (2, 4) else number_cell
                         cell.font = regular_font_10
                         if col_idx == 6 or col_idx == 9:
                             cell.number_format = '0.00'
@@ -2001,15 +1863,12 @@ def export_xlsx_single(plan: Plan):
             
             for col in sum_cols:
                 cell = ws.cell(row=row_index, column=col, value=sums[col])
-                cell.alignment = center
+                cell.alignment = number_cell
                 cell.font = regular_font_10_italic
                 if col == 6 or col == 9:
                     cell.number_format = '0.00'
-                elif col == 7 or col == 10:
-                    cell.number_format = '0.0'
                 else:
                     cell.number_format = '0'
-            return start_number + len(execs)
 
         def add_totals_and_periods(ws, row_index, events, events_corrected, events_periods):
             all_events = events + events_corrected
@@ -2030,21 +1889,14 @@ def export_xlsx_single(plan: Plan):
             for col in sum_cols:
                 total = sum(get_value(e, col) for e in all_events)
                 cell = ws.cell(row=row_index, column=col, value=total)
-                cell.alignment = center
+                cell.alignment = number_cell
                 cell.font = bold_font_10
                 if col == 6 or col == 9:
                     cell.number_format = '0.00'
-                elif col == 7:
-                    cell.number_format = '0.0'
                 else:
                     cell.number_format = '0'
             
-            PERIOD_CODES_LIST = ["0001", "0002", "0003", "0004"]
-            
-            period_events = [e for e in events_periods if e.display_code in PERIOD_CODES_LIST]
-            period_events.sort(key=lambda x: PERIOD_CODES_LIST.index(x.display_code))
-            
-            for event in period_events:
+            for event in sorted(events_periods, key=lambda e: e.direction.code):
                 row_index += 1
                 
                 ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=8)
@@ -2064,104 +1916,13 @@ def export_xlsx_single(plan: Plan):
             
             return row_index
 
-        next_number = add_section(section_title_1, events, 1)
-        second_number = add_section(section_title_2, events_corrected, next_number)
+        add_section(section_title_1, events)
+        add_section(section_title_2, events_corrected)
         row_index = add_totals_and_periods(ws, row_index, events, events_corrected, events_periods)
 
         for row in ws.iter_rows(min_row=3, max_row=row_index, min_col=1, max_col=19):
             for cell in row:
                 cell.border = thin_border
-
-        def org_small_signatures_events(ws, start_row, plan):
-            plan_usd_rate = plan.usd_rate
-            plan_cost_per_toe_usd = plan.cost_per_toe_usd
-            
-            text = f"Стоимость 1 т у.т. принята равной {plan_cost_per_toe_usd} долларов, при курсе {plan_usd_rate} руб."
-            set_cell(ws, row_start=start_row, col_start=2, col_end=9, text=text, font=regular_font_10_italic, row_height=None)
-
-            okpo = plan.organization.okpo if plan.organization else None
-            org_name = get_org_name_by_okpo(okpo)
-            
-            if org_name:
-                org_text = f"_______________ {org_name} по надзору за рациональным использованием ТЭР"
-            else:
-                org_text = f"_______________ областное (городское) управление по надзору за рациональным использованием ТЭР"
-
-            set_cell(ws, row_start=start_row+2, col_start=2, row_end=start_row+3, col_end=9, text=org_text)
-            region_fio, region_date = get_approval_signer_fio_and_date(plan, 'region') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+4, col_start=2, col_end=3, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+5, col_start=2, col_end=3, text=region_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+6, col_start=2, col_end=3, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=center)
-            set_cell(ws, row_start=start_row+7, col_start=2, col_end=3, text=format_signed_date(region_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+2, col_start=12, col_end=17, text="__________________________________", merge_direction='horizontal')
-            set_cell(ws, row_start=start_row+3, col_start=12, col_end=16, text="(юридическое лицо)", merge_direction='horizontal', font=regular_font_9, alignment=center)
-            coordinator_fio, coordinator_date = get_approval_signer_fio_and_date(plan, 'coordinator') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+4, col_start=12, col_end=15, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+5, col_start=12, col_end=15, text=coordinator_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+6, col_start=12, col_end=15, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+7, col_start=12, col_end=15, text=format_signed_date(coordinator_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-            set_cell(ws, row_start=start_row+9, col_start=12, col_end=17, text=get_approval_org_name(plan, 'approver') if plan.is_approved else "", merge_direction='horizontal', border=bottom_border)
-            set_cell(ws, row_start=start_row+10, col_start=12, col_end=17, text="(министерство, концерн, государственный коммитет)", merge_direction='horizontal', font=regular_font_9, row_height=11)
-            approver_fio, approver_date = get_approval_signer_fio_and_date(plan, 'approver') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+11, col_start=12, col_end=15, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+12, col_start=12, col_end=15, text=approver_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+13, col_start=12, col_end=15, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+14, col_start=12, col_end=15, text=format_signed_date(approver_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-        def org_large_signatures_events(ws, start_row, plan):
-            big_space = " " * 10
-            text = f"Стоимость 1 т у.т. принята равной{big_space}долларов, при курсе{big_space}руб."
-            set_cell(ws, row_start=start_row, col_start=2, col_end=9, text=text, font=regular_font_10_italic, row_height=None)
-
-            set_cell(ws, row_start=start_row+2, col_start=2, col_end=9, merge_direction='horizontal', font=bold_font_10, text='Департамент по энергоэффективности Госстандарта')
-            set_cell(ws, row_start=start_row+3, col_start=2, col_end=9, merge_direction='horizontal', text='Производственно-техническое управление')
-            set_cell(ws, row_start=start_row+4, col_start=2, col_end=3, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+5, col_start=2, col_end=3, text="_______________________", merge_direction='horizontal', row_height=5, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+6, col_start=2, col_end=3, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=center)
-            set_cell(ws, row_start=start_row+7, col_start=2, col_end=3, text="«___» ____________ 20__ г.", merge_direction='horizontal')
-
-            set_cell(ws, row_start=start_row+9, col_start=2, col_end=9, row_end=start_row+10, text='Управление экономики и финансов')
-            set_cell(ws, row_start=start_row+11, col_start=2, col_end=3, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+12, col_start=2, col_end=3, text="_______________________", merge_direction='horizontal', row_height=5, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+13, col_start=2, col_end=3, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=center)
-            set_cell(ws, row_start=start_row+14, col_start=2, col_end=3, text="«___» ____________ 20__ г.", merge_direction='horizontal')
-
-            okpo = plan.organization.okpo if plan.organization else None
-            org_name = get_org_name_by_okpo(okpo)
-
-            if org_name:
-                org_text = f"{org_name} по надзору за рациональным использованием ТЭР"
-            else:
-                org_text = f"_______________ областное (городское) управление по надзору за рациональным использованием ТЭР"
-
-            set_cell(ws, row_start=start_row+16, col_start=2, merge_direction='horizontal', col_end=9, text=org_text)
-            region_fio, region_date = get_approval_signer_fio_and_date(plan, 'region') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+17, col_start=2, col_end=3, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+18, col_start=2, col_end=3, text=region_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+19, col_start=2, col_end=3, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=center)
-            set_cell(ws, row_start=start_row+20, col_start=2, col_end=3, text=format_signed_date(region_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+2, col_start=12, col_end=17, text="__________________________________", merge_direction='horizontal')
-            set_cell(ws, row_start=start_row+3, col_start=12, col_end=16, text="(юридическое лицо)", merge_direction='horizontal', font=regular_font_9, alignment=center)
-            coordinator_fio, coordinator_date = get_approval_signer_fio_and_date(plan, 'coordinator') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+4, col_start=12, col_end=15, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+5, col_start=12, col_end=15, text=coordinator_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+6, col_start=12, col_end=15, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+7, col_start=12, col_end=15, text=format_signed_date(coordinator_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-            set_cell(ws, row_start=start_row+9, col_start=12, col_end=17, text=get_approval_org_name(plan, 'approver') if plan.is_approved else "", merge_direction='horizontal', border=bottom_border)
-            set_cell(ws, row_start=start_row+10, col_start=12, col_end=17, text="(министерство, концерн, государственный коммитет)", merge_direction='horizontal', font=regular_font_9, row_height=11)
-            approver_fio, approver_date = get_approval_signer_fio_and_date(plan, 'approver') if plan.is_approved else ("", "")
-            set_cell(ws, row_start=start_row+11, col_start=12, col_end=15, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+12, col_start=12, col_end=15, text=approver_fio, merge_direction='horizontal', row_height=5, alignment=bottom_left, border=bottom_border)
-            set_cell(ws, row_start=start_row+13, col_start=12, col_end=15, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+14, col_start=12, col_end=15, text=format_signed_date(approver_date) if plan.is_approved else "«___» ____________ 20__ г.", merge_direction='horizontal', border=(bottom_border if plan.is_approved else None))
-
-            set_cell(ws, row_start=start_row+16, col_start=12, col_end=17, row_height=40, text="_______________ облисполком (горисполком)", merge_direction='horizontal')
-            set_cell(ws, row_start=start_row+17, col_start=12, col_end=15, text="Документ подписан электронной цифровой подписью" if plan.is_approved else "", merge_direction='horizontal', font=regular_font_9_italic, alignment=center)
-            set_cell(ws, row_start=start_row+18, col_start=12, col_end=15, text="_______________________", merge_direction='horizontal', row_height=5, alignment=bottom_left)
-            set_cell(ws, row_start=start_row+19, col_start=12, col_end=15, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
-            set_cell(ws, row_start=start_row+20, col_start=12, col_end=15, text="«___» ____________ 20__ г.", merge_direction='horizontal')
 
         def min_signatures_events(ws, start_row, plan):
             big_space = " " * 10
@@ -2220,10 +1981,19 @@ def export_xlsx_single(plan: Plan):
             set_cell(ws, row_start=start_row+7, col_start=12, col_end=15, text="(подпись, инициалы и фамилия)", merge_direction='horizontal', font=regular_font_9, row_height=11, alignment=left)
             set_cell(ws, row_start=start_row+8, col_start=12, col_end=15, text="«___» ____________ 20__ г.", merge_direction='horizontal')
 
-        if export_type == "org_small":
-            org_small_signatures_events(ws, row_index + 1, plan)
-        elif export_type == "org_large":
-            org_large_signatures_events(ws, row_index + 1, plan)
+        if export_type in ("org_small", "org_large"):
+            left_blocks = [(get_supervision_text(), "", region_signer)]
+            if export_type == "org_large":
+                cost_text = f"Стоимость 1 т у.т. принята равной{' ' * 10}долларов, при курсе{' ' * 10}руб."
+                left_blocks[:0] = [
+                    ("Департамент по энергоэффективности Госстандарта", "Производственно-техническое управление", department_signer),
+                    ("Департамент по энергоэффективности Госстандарта", "Управление экономики и финансов", EMPTY_SIGNER),
+                ]
+            else:
+                cost_text = f"Стоимость 1 т у.т. принята равной {plan.cost_per_toe_usd} долларов, при курсе {plan.usd_rate} руб."
+            set_cell(ws, row_start=row_index + 1, col_start=2, col_end=12, text=cost_text, font=regular_font_10_italic)
+            signature_rows = draw_signatures(ws, row_index + 3, left_blocks,
+                                             right_signature_blocks(export_type == "org_large"), (2, 8), (11, 17))
         elif export_type == "ministry":
             min_signatures_events(ws, row_index + 1, plan)
         elif export_type == "region":
@@ -2231,7 +2001,8 @@ def export_xlsx_single(plan: Plan):
         else:
             ValueError("Erorr export_type events")
         
-        page_settings(ws, print_area="A1:S32")
+        page_settings(ws, print_area=f"A1:S{ws.max_row}")
+        fit_table_to_pages(ws, 7, signature_rows)
         
         return ws
 
@@ -2269,19 +2040,8 @@ def export_xlsx_single(plan: Plan):
     wb.save(file_stream)
     file_stream.seek(0)
 
-    if export_type == "org_small":
-        filename = f"{plan.organization.okpo}_{plan.year}_{plan.id}.xlsx"
-    elif export_type == "org_large":
-        filename = f"{plan.organization.okpo}_{plan.year}_{plan.id}.xlsx"
-    elif export_type == "ministry":
-        filename = f"{plan.year}_{plan.id}.xlsx"
-    elif export_type == "region":
-        filename = f"{plan.year}_{plan.id}.xlsx"
-    else:
-        ValueError("Erorr export_type filename")
-   
     return (
         file_stream,
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        filename
+        f'{plan.token}.xlsx'
     )

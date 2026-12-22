@@ -9,6 +9,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib.enums import TA_CENTER
 from io import BytesIO
+from xml.sax.saxutils import escape
 from flask import send_file
 import os
 
@@ -21,10 +22,26 @@ from .auth import user_with_all_params
         
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-import platform
 
 audit_bp = Blueprint('audit_bp', __name__, url_prefix='/')
 logger = logging.getLogger(__name__)
+
+FONTS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static', 'fonts')
+
+
+def register_pdf_fonts():
+    """Шрифт печатных форм лежит вместе с сайтом: от шрифтов, установленных
+    на сервере, печать не зависит (без кириллицы текст выходил квадратами)."""
+    for name in ('Montserrat-Regular', 'Montserrat-Bold'):
+        if name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(name, os.path.join(FONTS_DIR, f'{name}.ttf')))
+    return 'Montserrat-Regular', 'Montserrat-Bold'
+
+
+def pdf_text(value, style):
+    """Абзац из обычного текста: <, > и & печатаются как есть, переносы
+    строк сохраняются."""
+    return Paragraph(escape(str(value or '')).replace('\n', '<br/>'), style)
 
 @audit_bp.route('/print-tickets/<token>', methods=['GET'])
 @user_with_all_params()
@@ -46,27 +63,12 @@ def print_tickets(token):
             return redirect(request.referrer)
         
         buffer = BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm)
+        doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm,
+                                leftMargin=12*mm, rightMargin=12*mm)
         styles = getSampleStyleSheet()
         elements = []
         
-        if platform.system() == 'Windows':
-            font_path = 'C:/Windows/Fonts/arial.ttf'
-        elif platform.system() == 'Linux':
-            font_path = '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'
-        else:
-            font_path = '/System/Library/Fonts/Helvetica.ttc'
-        
-        if os.path.exists(font_path):
-            pdfmetrics.registerFont(TTFont('CustomFont', font_path))
-            font_name = 'CustomFont'
-        else:
-            font_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'static', 'fonts', 'Montserrat-Regular.ttf')
-            if os.path.exists(font_path):
-                pdfmetrics.registerFont(TTFont('CustomFont', font_path))
-                font_name = 'CustomFont'
-            else:
-                font_name = 'Helvetica'
+        font_name, bold_font_name = register_pdf_fonts()
         
         title_style = ParagraphStyle(
             'TitleStyle',
@@ -75,7 +77,7 @@ def print_tickets(token):
             alignment=TA_CENTER,
             spaceAfter=20,
             textColor=colors.HexColor('#00798f'),
-            fontName=font_name
+            fontName=bold_font_name
         )
         
         header_style = ParagraphStyle(
@@ -95,29 +97,36 @@ def print_tickets(token):
             fontName=font_name
         )
         
+        header_cell_style = ParagraphStyle(
+            'HeaderCellStyle',
+            parent=cell_style,
+            fontName=bold_font_name,
+            textColor=colors.white
+        )
+
         elements.append(Paragraph('КВИТАНЦИИ ПЛАНА №' + current_plan.token[:8].upper(), title_style))
         elements.append(Paragraph('Год: ' + str(current_plan.year), header_style))
         elements.append(Spacer(1, 10))
         
         data = [
-            ['Дата', 'Отправитель', 'Сообщение']
+            [pdf_text(name, header_cell_style) for name in ('Дата', 'Отправитель', 'Сообщение')]
         ]
         
         for ticket in tickets:
             try:
                 if ticket.is_system:
                     sender = 'Система'
-                elif ticket.user:
-                    sender = ticket.user.organization.full_name if ticket.user.organization.full_name else 'Неизвестно'
+                elif ticket.user and ticket.user.organization:
+                    sender = ticket.user.organization.full_name or 'Неизвестно'
                 else:
                     sender = 'Неизвестно'
                 
                 date_str = ticket.begin_time.strftime('%d.%m.%Y %H:%M') if ticket.begin_time else ''
                 
                 data.append([
-                    Paragraph(date_str, cell_style),
-                    Paragraph(sender, cell_style),
-                    Paragraph(ticket.note, cell_style)
+                    pdf_text(date_str, cell_style),
+                    pdf_text(sender, cell_style),
+                    pdf_text(ticket.note, cell_style)
                 ])
             except Exception as e:
                 current_app.logger.error(f"Error processing ticket {ticket.id if hasattr(ticket, 'id') else 'unknown'}: {str(e)}")
@@ -127,20 +136,15 @@ def print_tickets(token):
                     Paragraph('Ошибка при обработке квитанции', cell_style)
                 ])
         
-        table = Table(data, colWidths=[50*mm, 50*mm, 100*mm])
+        table = Table(data, colWidths=[30*mm, 52*mm, 104*mm], repeatRows=1)
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#00798f')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('FONTNAME', (0, 0), (-1, 0), font_name),
-            ('FONTSIZE', (0, 0), (-1, 0), 10),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
             ('TOPPADDING', (0, 0), (-1, 0), 8),
             ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#f5f9ff')),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cccccc')),
-            ('FONTSIZE', (0, 1), (-1, -1), 9),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-            ('WORDWRAP', (0, 0), (-1, -1), True),
         ]))
         
         elements.append(table)
@@ -192,23 +196,7 @@ def print_signatures(token):
         styles = getSampleStyleSheet()
         elements = []
 
-        if platform.system() == 'Windows':
-            font_path = 'C:/Windows/Fonts/arial.ttf'
-        elif platform.system() == 'Linux':
-            font_path = '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'
-        else:
-            font_path = '/System/Library/Fonts/Helvetica.ttc'
-
-        if os.path.exists(font_path):
-            pdfmetrics.registerFont(TTFont('CustomFont', font_path))
-            font_name = 'CustomFont'
-        else:
-            font_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'static', 'fonts', 'Montserrat-Regular.ttf')
-            if os.path.exists(font_path):
-                pdfmetrics.registerFont(TTFont('CustomFont', font_path))
-                font_name = 'CustomFont'
-            else:
-                font_name = 'Helvetica'
+        font_name, bold_font_name = register_pdf_fonts()
 
         title_style = ParagraphStyle(
             'TitleStyle',
@@ -217,7 +205,7 @@ def print_signatures(token):
             alignment=TA_CENTER,
             spaceAfter=20,
             textColor=colors.HexColor('#00798f'),
-            fontName=font_name
+            fontName=bold_font_name
         )
 
         header_style = ParagraphStyle(
@@ -246,35 +234,38 @@ def print_signatures(token):
             textColor=colors.HexColor('#555555'),
         )
 
+        header_cell_style = ParagraphStyle(
+            'HeaderCellStyle',
+            parent=cell_style,
+            fontName=bold_font_name,
+            textColor=colors.white
+        )
+
         elements.append(Paragraph('ПОДПИСИ ПЛАНА №' + current_plan.token[:8].upper(), title_style))
         elements.append(Paragraph('Год: ' + str(current_plan.year), header_style))
         elements.append(Spacer(1, 10))
 
         headers = ['Тип действия', 'Организация', 'Должность, ФИО, телефон', 'Статус', 'Дата', 'Замечания']
-        data = [headers]
+        data = [[pdf_text(name, header_cell_style) for name in headers]]
         span_rows = []  # индексы строк в data, которые нужно объединить на всю ширину
 
         for kind, payload in print_rows:
             if kind == 'header':
                 row_idx = len(data)
-                data.append([Paragraph(payload, dev_row_style), '', '', '', '', ''])
+                data.append([pdf_text(payload, dev_row_style), '', '', '', '', ''])
                 span_rows.append(row_idx)
             else:
-                data.append([Paragraph(str(cell), cell_style) for cell in payload])
+                data.append([pdf_text(cell, cell_style) for cell in payload])
 
-        table = Table(data, colWidths=[28*mm, 40*mm, 48*mm, 24*mm, 18*mm, 28*mm], repeatRows=1)
+        table = Table(data, colWidths=[28*mm, 38*mm, 41*mm, 27*mm, 20*mm, 32*mm], repeatRows=1)
 
         table_style = [
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#00798f')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('FONTNAME', (0, 0), (-1, 0), font_name),
-            ('FONTSIZE', (0, 0), (-1, 0), 9),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
             ('TOPPADDING', (0, 0), (-1, 0), 8),
             ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#f5f9ff')),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cccccc')),
-            ('FONTSIZE', (0, 1), (-1, -1), 8),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ]
         for row_idx in span_rows:

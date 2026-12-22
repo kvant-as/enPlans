@@ -9363,39 +9363,262 @@ button[disabled] {
   width: 100%;
   height: 100%;
   background: rgba(0, 0, 0, 0.5);
-  display: none;
+  display: flex;
   justify-content: center;
   align-items: center;
   z-index: 10000;
+  --export-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: exportFade 0.25s ease-out;
 }
 .export-progress-modal .modal-content {
-  max-width: 450px;
-  min-width: 350px;
-  padding: var(--space-32);
+  width: min(400px, calc(100vw - 32px));
+  max-width: none;
+  min-width: 0;
+  padding: var(--space-24);
   opacity: 1;
-  transform: scale(1);
+  transform: none;
+  text-align: center;
+  overflow: hidden;
+}
+.export-scene {
+  height: 248px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  perspective: 900px;
+}
+.export-stage {
+  position: relative;
+  width: 132px;
+  height: 176px;
+  margin-top: 48px;
+  transform-style: preserve-3d;
+  transform: rotateX(56deg) rotateZ(-38deg);
+  animation: exportSway 7s ease-in-out infinite alternate;
+  transition: transform 0.9s var(--export-ease), margin-top 0.9s var(--export-ease);
+}
+.export-stage > * {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-radius: 8px;
+}
+.export-shadow {
+  background: rgba(16, 50, 58, 0.28);
+  filter: blur(14px);
+  transform: translate3d(-10px, 12px, -14px);
+}
+.export-base,
+.export-sheet,
+.export-cover {
+  background: #fff;
+  border: 1px solid #cfdcdf;
+}
+.export-base:nth-child(2) {
+  transform: translateZ(-9px);
+}
+.export-base:nth-child(3) {
+  transform: translateZ(-6px);
+}
+.export-base:nth-child(4) {
+  transform: translateZ(-3px);
+}
+.export-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  backface-visibility: hidden;
+  animation: exportSheet 5.2s linear infinite;
+  transition: transform 0.7s var(--export-ease), opacity 0.4s ease-out;
+}
+.export-sheet.is-table {
+  animation-delay: -1.3s;
+}
+.export-sheet.is-chart {
+  animation-delay: -2.6s;
+}
+.export-sheet.is-text {
+  animation-delay: -3.9s;
+}
+.export-sheet i {
+  height: 5px;
+  border-radius: 3px;
+  background: #dbe5e8;
+}
+.export-sheet .strong {
+  height: 9px;
+  background: var(--green-main);
+}
+.export-sheet .w40 {
+  width: 40%;
+}
+.export-sheet .w55 {
+  width: 55%;
+}
+.export-sheet .w70 {
+  width: 70%;
+}
+.export-sheet.is-title {
+  justify-content: center;
+  align-items: center;
+}
+.export-sheet b {
+  flex: 1;
+  border: 1px solid #cfdcdf;
+  border-top: 14px solid var(--green-main);
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 13px, #dbe5e8 13px 14px),
+    repeating-linear-gradient(90deg, transparent 0 24px, #dbe5e8 24px 25px);
+}
+.export-sheet.is-chart {
+  flex-direction: row;
+  align-items: flex-end;
+}
+.export-sheet u {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: #b9d3d9;
+}
+.export-sheet u:last-child {
+  background: var(--green-main);
+}
+.export-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  color: var(--green-main);
+  opacity: 0;
+  transform: translateZ(90px);
+  transition: transform 0.7s var(--export-ease) 0.15s, opacity 0.35s ease-out 0.15s;
+}
+.export-cover span {
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--green-main);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+}
+.export-cover svg {
+  width: 48px;
+  height: 48px;
+}
+.export-cover path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.45s ease-out 0.7s;
+}
+.export-progress-modal .export-title {
+  margin: 0 0 var(--space-4);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--black);
+}
+.export-progress-modal .progress-text {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-subtitle2);
+  font-variant-numeric: tabular-nums;
 }
 .export-progress-modal .progress-bar-container {
-  width: 100%;
-  height: 8px;
+  height: 6px;
+  margin-top: var(--space-20);
   background: var(--background-grey);
   border-radius: 100px;
-  margin: var(--space-24) 0;
   overflow: hidden;
 }
 .export-progress-modal .progress-bar-fill {
-  width: 0%;
+  width: 4%;
   height: 100%;
-  background: linear-gradient(90deg, var(--green-main), var(--green-light));
+  background: var(--green-main);
   border-radius: 100px;
-  transition: width 0.3s ease;
+  transition: width 8s cubic-bezier(0.1, 0.7, 0.3, 1);
 }
-.export-progress-modal .progress-text {
-  font-size: 14px;
-  color: var(--text-subtitle2);
-  font-weight: 500;
-  margin: 0;
-  text-align: center;
+.export-progress-modal.is-done .progress-bar-fill {
+  transition: width 0.4s ease-out;
+}
+.export-progress-modal.is-done .export-stage {
+  margin-top: 0;
+  transform: rotateX(0deg) rotateZ(0deg);
+}
+.export-progress-modal.is-done .export-sheet {
+  transform: translateZ(2px);
+}
+.export-progress-modal.is-done .export-cover {
+  opacity: 1;
+  transform: translateZ(6px);
+}
+.export-progress-modal.is-done .export-cover path {
+  stroke-dashoffset: 0;
+}
+@keyframes exportFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes exportSway {
+  from {
+    transform: rotateX(58deg) rotateZ(-44deg);
+  }
+  to {
+    transform: rotateX(53deg) rotateZ(-30deg);
+  }
+}
+/* Лист прилетает сверху, ложится на стопку и по мере прихода следующих
+   опускается до основания. Четыре листа идут со сдвигом в четверть цикла. */
+@keyframes exportSheet {
+  0% {
+    opacity: 0;
+    transform: translate3d(40px, -10px, 130px) rotateX(-38deg) rotateZ(16deg);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  8% {
+    opacity: 1;
+  }
+  20%,
+  25% {
+    transform: translate3d(0, 0, 72px) rotateX(0deg) rotateZ(0deg);
+    animation-timing-function: ease-in-out;
+  }
+  45%,
+  50% {
+    transform: translate3d(0, 0, 48px) rotateX(0deg) rotateZ(0deg);
+    animation-timing-function: ease-in-out;
+  }
+  70%,
+  75% {
+    transform: translate3d(0, 0, 24px) rotateX(0deg) rotateZ(0deg);
+    animation-timing-function: ease-in-out;
+  }
+  95% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 1px) rotateX(0deg) rotateZ(0deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .export-progress-modal,
+  .export-stage,
+  .export-sheet {
+    animation: none;
+  }
+  .export-sheet {
+    transform: translateZ(24px);
+  }
+  .export-stage,
+  .export-sheet,
+  .export-cover,
+  .export-cover path {
+    transition: none;
+  }
 }
 .info-modal-content {
   border-radius: 20px;

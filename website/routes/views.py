@@ -638,6 +638,8 @@ def export_status(task_id):
         'success': True,
         'status': task['status'],
         'progress': task.get('progress', 0),
+        'done': task.get('done', 0),
+        'total': task.get('total', 0),
         'error': task.get('error', '')
     })
 
