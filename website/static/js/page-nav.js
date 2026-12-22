@@ -1,9 +1,8 @@
-/* AJAX-навигация по вкладкам navigation-container (macros/components.html ::
-   navigation_header): переход между /plans, /export и /profile без
-   перезагрузки страницы.
+/* Переходы между страницами сайта без перезагрузки: меню, шапка, подвал,
+   кнопки «Назад» и обычные ссылки <a href>.
 
    Как работает:
-   - пункт меню с data-nav-href → fetch той же страницы, что отдаёт сервер
+   - элемент с data-nav-href или ссылка → fetch той же страницы, что отдаёт сервер
      при обычном переходе (отдельных partial-роутов нет);
    - из ответа берётся #page-content (обёртка {% block content %} в
      base.html) и подменяется на текущей странице, плюс <title> и
@@ -14,16 +13,40 @@
    - обработчики, навешанные на document/window скриптами страницы,
      снимаются при уходе с неё (AbortController), чтобы не копились;
    - затем повторно вызываются инициализаторы из base.js/plan.js, которые
-     при обычной загрузке срабатывают на DOMContentLoaded.
+     при обычной загрузке срабатывают на DOMContentLoaded;
+   - сверху страницы идёт линия загрузки (progress).
 
-   Если что-то идёт не так (редирект на логин, ошибка сервера, другая
-   страница) — обычный переход по ссылке. */
+   Новая страница на base.html: добавьте её адрес в PAGE_RES, иначе переход
+   на неё будет обычным. Из скриптов: PageNav.go('/адрес').
+
+   Страницы регистрации меняются так же, а формы с data-nav-form отправляются через fetch, и показывается та страница, на
+   которую сервер перенаправил (/sign → /code → /param/personal → …).
+
+   Если что-то идёт не так (сменился вход, ошибка сервера, адреса нет в
+   PAGE_RES — админ-панель, файлы, выход) — обычный переход по ссылке. */
 (function () {
     'use strict';
 
-    const AJAX_PATHS = ['/plans', '/export', '/profile'];
+    // Страницы, которые собраны на base.html.
+    const PAGE_RES = [
+        /^\/$/,
+        /^\/FAQ$/,
+        /^\/news(\/\d+)?$/,
+        /^\/(plans|create-plan|export|stats)$/,
+        /^\/plans\/plan-edit\/[^/]+$/,
+        /^\/plans\/plan\/send\/[^/]+$/,
+        /^\/profile(\/edit)?$/,
+        /^\/(change-email|complete-profile|forgot-password)$/,
+        /^\/reset-password\/[^/]+$/,
+    ];
     // Разделы плана (macros/components.html :: plan_navigation_header).
     const PLAN_SECTION_RE = /^\/plans\/plan\/(tasks|indicators|events-saving|events-increase|actions|signatures)\/[^/]+$/;
+    // Регистрация: почта и пароль → код из письма → этапы /param/<этап>.
+    const AUTH_PATHS = ['/login', '/sign', '/code', '/resend-code', '/param'];
+    const REG_STEP_RE = /^\/param\/[a-z]+$/;
+    // Элементы вне #page-content, которые зависят от открытого плана:
+    // контекстное меню строк таблицы и вопрос о потреблении. Меняем целиком.
+    const PAGE_LEVEL_IDS = ['MenuMainTable', 'planTypeModal'];
     // Модалки, которые base.html выводит вне #page-content только для части
     // страниц (change_orgUser_modal — профиль).
     const BODY_LEVEL_IDS = ['orgUserModal'];
@@ -38,18 +61,85 @@
         return path.replace(/\/+$/, '') || '/';
     }
 
-    function isAjaxPath(path) {
-        const p = normPath(path);
-        return AJAX_PATHS.includes(p) || PLAN_SECTION_RE.test(p);
-    }
-
     function isAjaxUrl(url) {
         const u = new URL(url, window.location.href);
-        return u.origin === window.location.origin && isAjaxPath(u.pathname);
+        const p = normPath(u.pathname);
+        return u.origin === window.location.origin && (
+            AUTH_PATHS.includes(p) || REG_STEP_RE.test(p) || PLAN_SECTION_RE.test(p) ||
+            PAGE_RES.some((re) => re.test(p)));
     }
 
     function canNavigateFromHere() {
-        return !!document.getElementById('page-content') && isAjaxPath(renderedPath);
+        return !!document.getElementById('page-content');
+    }
+
+    // Шапка зависит от того, кто вошёл, и при подмене контента не меняется —
+    // если вход, имя или организация изменились, нужна обычная загрузка.
+    function accountKey(doc) {
+        const info = doc.querySelector('#user-profile-panel .account-info-item');
+        return (doc.getElementById('notifBtn') ? '1' : '0') + (info ? info.textContent.replace(/\s+/g, ' ').trim() : '');
+    }
+    function sameAuthState(doc) {
+        return accountKey(doc) === accountKey(document);
+    }
+
+    // Токен форм живёт ограниченное время, а страница теперь открыта дольше
+    // — обновляем его и там, где разметка при переходе не меняется.
+    function refreshCsrf(doc) {
+        const fresh = doc.querySelector('meta[name="csrf-token"]');
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (!fresh || !meta) return;
+        meta.content = fresh.content;
+        document.querySelectorAll('input[name="csrf_token"]').forEach((input) => { input.value = fresh.content; });
+    }
+
+    /* ---------- Линия загрузки сверху ----------
+       Как на сайте «Квант-АС»: выезжает, замедляясь к 70% ширины, а когда
+       страница готова — уезжает назад и гаснет. Движение — в base.css
+       (.page-progress), здесь только включаем и выключаем. */
+    const PROGRESS_MIN_MS = 220;  // чтобы на быстром переходе линия не мигала
+    const progress = (function () {
+        const bar = document.createElement('div');
+        bar.className = 'page-progress';
+        bar.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(bar);
+        let startedAt = 0;
+        let timer = null;
+
+        function hide() {
+            clearTimeout(timer);
+            bar.classList.remove('is-loading');
+        }
+
+        return {
+            start() {
+                clearTimeout(timer);
+                startedAt = Date.now();
+                bar.classList.add('is-loading');
+            },
+            done() {
+                clearTimeout(timer);
+                timer = setTimeout(hide, Math.max(0, PROGRESS_MIN_MS - (Date.now() - startedAt)));
+            },
+            hide,
+        };
+    })();
+
+    // Стили, подключённые внутри страницы (faq.css), ждём до подмены —
+    // иначе она мелькнёт без оформления. media=print — пока не применяются.
+    async function loadPageStyles(newContent) {
+        const links = Array.from(newContent.querySelectorAll('link[rel="stylesheet"]'));
+        return Promise.all(links.map((old) => new Promise((resolve) => {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.media = 'print';
+            link.href = old.getAttribute('href');
+            link.dataset.pageStyle = '';
+            link.onload = link.onerror = () => resolve(link);
+            setTimeout(() => resolve(link), 3000);
+            document.head.appendChild(link);
+            old.remove();
+        })));
     }
 
     // Внешние скрипты, уже выполненные на этой странице (обычная загрузка
@@ -118,8 +208,9 @@
 
     function highlightNav(path) {
         document.querySelectorAll('.navigation-container').forEach((container) => {
-            const items = container.querySelectorAll('[data-nav-href]');
-            if (!items.length) return;
+            const items = Array.from(container.querySelectorAll('[data-nav-href]'));
+            // Уходим на страницу не из этого меню — вкладку не трогаем.
+            if (!items.some((item) => normPath(item.dataset.navHref) === normPath(path))) return;
             let activeItem = null;
             items.forEach((item) => {
                 const on = normPath(item.dataset.navHref) === normPath(path);
@@ -241,8 +332,18 @@
     // DOMContentLoaded в base.js/plan.js (сами файлы повторно не грузятся).
     function reinitSharedScripts(insertedIds) {
         const steps = [
-            // Разделы плана: показатели, мероприятия, кнопки и модалки (plan.js).
-            () => PLAN_SECTION_RE.test(renderedPath) && typeof initPlanPageContent === 'function' && initPlanPageContent(),
+            // Общие для разделов поля и таблицы (base.js) — до plan.js, как
+            // и при обычной загрузке.
+            () => typeof initNumericInputs === 'function' && initNumericInputs(),
+            () => typeof initDirectionsTable === 'function' && initDirectionsTable(),
+            () => typeof initApprovalAdminForms === 'function' && initApprovalAdminForms(),
+            () => typeof initSections === 'function' && initSections(),
+            // План, его создание и правка, профиль: кнопки и модалки (plan.js).
+            () => typeof initPlanPageContent === 'function' && initPlanPageContent(),
+            // Поля пароля и кода, этапы регистрации, проверка форм.
+            () => typeof initAuthPage === 'function' && initAuthPage(),
+            () => typeof initPageEffects === 'function' && initPageEffects(),
+            () => typeof window.initInfoModals === 'function' && window.initInfoModals(),
             () => typeof initPlansListPage === 'function' && initPlansListPage(),
             () => typeof initPageDropdownMenus === 'function' && initPageDropdownMenus(),
             () => typeof initProfileTabs === 'function' && initProfileTabs(),
@@ -268,9 +369,24 @@
         return hrefs(a) !== '' && hrefs(a) === hrefs(b);
     }
 
+    // Открытые поверх страницы окна при переходе закрываем.
+    function closeOverlays() {
+        document.querySelectorAll('body > .modal.active').forEach((modal) => modal.classList.remove('active'));
+        const welcome = document.getElementById('system-welcom-modal-profile');
+        if (welcome) welcome.style.display = 'none';
+        document.body.classList.remove('faq-lightbox-open');
+        try {
+            if (typeof closeSidebar === 'function') closeSidebar();
+            if (window.TeoViewer && document.getElementById('teoViewerDrawer')) window.TeoViewer.close();
+        } catch (e) { console.error('[page-nav] overlay close failed:', e); }
+    }
+
     async function swap(doc, newContent) {
+        const styles = await loadPageStyles(newContent);
+        closeOverlays();
         if (typeof destroyPlansListPage === 'function') destroyPlansListPage();
         if (typeof destroyPlanPageContent === 'function') destroyPlanPageContent();
+        if (typeof destroyAuthPage === 'function') destroyAuthPage();
         if (pageScope) pageScope.abort();
         pageScope = new AbortController();
 
@@ -286,20 +402,17 @@
 
         const content = document.getElementById('page-content');
 
-        // Контекстное меню строк таблицы (base.html, context_menu) есть только
-        // на «Показателях» и «Мероприятиях» и лежит вне #page-content — без
-        // этого после перехода, например, с «Заданий» его не было, и правый
-        // клик по строке ничего не показывал до перезагрузки страницы.
-        // Меняем целиком: состояние кнопок (disabled) зависит от плана.
-        const oldMenu = document.getElementById('MenuMainTable');
-        const newMenu = doc.getElementById('MenuMainTable');
-        if (newMenu) {
-            const imported = document.importNode(newMenu, true);
-            if (oldMenu) oldMenu.replaceWith(imported);
-            else content.before(imported);
-        } else if (oldMenu) {
-            oldMenu.remove();
-        }
+        PAGE_LEVEL_IDS.forEach((id) => {
+            const current = document.getElementById(id);
+            const incoming = doc.getElementById(id);
+            if (incoming) {
+                const imported = document.importNode(incoming, true);
+                if (current) current.replaceWith(imported);
+                else main.before(imported);
+            } else if (current) {
+                current.remove();
+            }
+        });
 
         const fragment = document.createDocumentFragment();
         Array.from(newContent.childNodes).forEach((node) => fragment.appendChild(document.importNode(node, true)));
@@ -320,7 +433,12 @@
             newNav.replaceWith(oldNav);
             keptNav = oldNav;
         }
+        document.querySelectorAll('link[data-page-style]').forEach((link) => {
+            if (!styles.includes(link)) link.remove();
+        });
+        styles.forEach((link) => { link.media = 'all'; });
         content.replaceChildren(fragment);
+        refreshCsrf(doc);
         if (pillSnap) {
             const { pill } = pillSnap;
             pill.classList.add('no-anim');
@@ -344,8 +462,53 @@
         }
     }
 
+    /* ---------- Прокрутка ----------
+       Положение хранится в history.state: «Назад» возвращает на то же
+       место, хотя страница загружается заново. */
+    let scrollTimer = null;
+    function saveScroll() {
+        clearTimeout(scrollTimer);
+        window.history.replaceState(Object.assign({}, window.history.state, { scrollY: Math.round(window.scrollY) }), '');
+    }
+    window.addEventListener('scroll', () => {
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => { if (!inflight) saveScroll(); }, 150);
+    }, { passive: true });
+
+    // Списки догружаются после показа страницы, поэтому ждём, пока высоты
+    // хватит (до 1,5 с), и бросаем, если пользователь начал листать сам.
+    function restoreScroll(top) {
+        const deadline = Date.now() + 1500;
+        let cancelled = false;
+        const cancel = () => { cancelled = true; };
+        ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((type) =>
+            window.addEventListener(type, cancel, { once: true, passive: true }));
+        (function attempt() {
+            if (cancelled) return;
+            window.scrollTo({ top, behavior: 'instant' });
+            if (Math.abs(window.scrollY - top) > 2 && Date.now() < deadline) setTimeout(attempt, 100);
+        })();
+    }
+
+    function sectionScroll() {
+        if (typeof initSectionScroll === 'function') initSectionScroll();
+    }
+
+    let swapDone = Promise.resolve();
+
+    // opts.body — отправка формы (POST); без него — обычный переход.
+    // Возвращает false, если форму отправить не удалось.
     async function go(url, opts = {}) {
         const target = new URL(url, window.location.href);
+        // Якорь на открытой странице — просто прокрутка.
+        if (!opts.body && opts.push !== false && target.hash && target.origin === window.location.origin &&
+            normPath(target.pathname) === renderedPath && target.search === window.location.search) {
+            if (window.location.hash === target.hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+            else window.location.hash = target.hash;
+            sectionScroll();
+            return;
+        }
+        progress.start();
         if (!canNavigateFromHere() || !isAjaxUrl(target.href)) {
             window.location.href = target.href;
             return;
@@ -353,21 +516,42 @@
 
         if (inflight) inflight.abort();
         const ctrl = inflight = new AbortController();
+        let leaving = false;  // дальше — обычная загрузка, линию не убираем
+        function leave(href) {
+            leaving = true;
+            window.location.href = href;
+        }
         const loadingTimer = setTimeout(() => document.body.classList.add('page-nav-loading'), LOADING_DELAY);
         highlightNav(target.pathname);
 
         try {
-            const res = await fetch(target.href, {
+            let res;
+            const request = fetch(target.href, {
+                method: opts.body ? 'POST' : 'GET',
+                body: opts.body,
                 signal: ctrl.signal,
                 credentials: 'same-origin',
                 headers: { 'Accept': 'text/html' },
             });
+            try {
+                res = await request;
+            } catch (e) {
+                if (opts.body && e.name !== 'AbortError') return submitFailed();
+                throw e;
+            }
             const finalUrl = new URL(res.url || target.href);
+            // В res.url якоря нет.
+            if (!finalUrl.hash) finalUrl.hash = target.hash;
             const isHtml = (res.headers.get('content-type') || '').includes('text/html');
-            // Редирект (логин, заполнение профиля) или ошибка — пусть
+            // Форму повторно не отправляем и введённое не теряем.
+            if (opts.body && (!res.ok || !isHtml)) return submitFailed();
+            // Ошибка или страница не из PAGE_RES (админ-панель) — пусть
             // браузер покажет это обычным переходом.
             if (!res.ok || !isHtml || !isAjaxUrl(finalUrl.href)) {
-                window.location.href = finalUrl.href;
+                // Сообщения из ответа на форму («Добро пожаловать…») сервер
+                // второй раз не отдаст — сохраняем до загрузки страницы.
+                if (opts.body) showFlashes(new DOMParser().parseFromString(await res.text(), 'text/html'));
+                leave(finalUrl.href);
                 return;
             }
 
@@ -376,37 +560,94 @@
 
             const doc = new DOMParser().parseFromString(html, 'text/html');
             const newContent = doc.getElementById('page-content');
-            if (!newContent) {
-                window.location.href = finalUrl.href;
+            if (!newContent || !sameAuthState(doc)) {
+                // Сообщения сервер уже отдал в этом ответе — сохраняем,
+                // чтобы они показались после загрузки.
+                showFlashes(doc);
+                leave(finalUrl.href);
                 return;
             }
+
+            // Сервер вернул на тот же этап — отказ (занятая почта, неверный
+            // код): показываем причину, введённое в форме не трогаем.
+            if (opts.body && [finalUrl, target].every((u) => normPath(u.pathname) === renderedPath)) {
+                showFlashes(doc);
+                return;
+            }
+
+            // Скрипты прошлой страницы должны доработать до подмены.
+            await swapDone;
+            if (ctrl !== inflight) return;
 
             // Адрес меняем ДО запуска скриптов страницы — загрузчики планов
             // читают фильтры из location.search.
             const newUrl = finalUrl.pathname + finalUrl.search + finalUrl.hash;
             const current = window.location.pathname + window.location.search + window.location.hash;
+            const savedScroll = (window.history.state && window.history.state.scrollY) || 0;
             if (opts.push !== false && newUrl !== current) {
+                saveScroll();
                 window.history.pushState({ pageNav: true }, '', newUrl);
             } else {
-                window.history.replaceState({ pageNav: true }, '', newUrl);
+                window.history.replaceState({ pageNav: true, scrollY: savedScroll }, '', newUrl);
             }
             renderedPath = normPath(finalUrl.pathname);
 
-            await swap(doc, newContent);
-            if (opts.push !== false) window.scrollTo(0, 0);
+            const swapping = swap(doc, newContent);
+            swapDone = swapping.catch(() => {});
+            await swapping;
+            if (opts.push !== false) {
+                window.scrollTo({ top: 0, behavior: 'instant' });
+                sectionScroll();
+            } else {
+                restoreScroll(savedScroll);
+            }
+            if (opts.body) focusFirstField();
             showFlashes(doc);
         } catch (e) {
             if (e.name === 'AbortError') return;
             console.error('[page-nav] navigation failed, falling back to full load:', e);
-            window.location.href = target.href;
+            leave(target.href);
         } finally {
             clearTimeout(loadingTimer);
             if (ctrl === inflight) {
                 inflight = null;
                 document.body.classList.remove('page-nav-loading');
+                if (!leaving) progress.done();
             }
         }
     }
+
+    function submitFailed() {
+        if (typeof messageFlash !== 'undefined') {
+            messageFlash.addMessage('Не удалось отправить форму. Проверьте соединение и попробуйте ещё раз.', 'error');
+        }
+        return false;
+    }
+
+    // После отправки формы страница сменилась — ставим курсор в первое поле.
+    function focusFirstField() {
+        const field = document.querySelector('#page-content input:not([type="hidden"]):not([disabled])');
+        if (field) field.focus({ preventScroll: true });
+    }
+
+    // Обработчики самой формы (проверка полей, таймер повторной отправки)
+    // срабатывают раньше и могут отменить отправку.
+    document.addEventListener('submit', async (e) => {
+        const form = e.target.closest('form[data-nav-form]');
+        if (!form || e.defaultPrevented || !canNavigateFromHere() || !isAjaxUrl(form.action)) return;
+        e.preventDefault();
+        if (form.dataset.sending) return;
+        form.dataset.sending = 'true';
+        const button = e.submitter || form.querySelector('button[type="submit"]');
+        const body = new FormData(form);
+        if (button) button.disabled = true;
+        try {
+            await go(form.action, { body });
+        } finally {
+            delete form.dataset.sending;
+            if (button) button.disabled = false;
+        }
+    });
 
     document.addEventListener('click', (e) => {
         const item = e.target.closest('[data-nav-href]');
@@ -418,6 +659,17 @@
             return;
         }
         go(href);
+    });
+
+    // Обычные ссылки <a href>. Обработчики самой страницы срабатывают
+    // раньше и могут отменить переход.
+    document.addEventListener('click', (e) => {
+        const link = e.target.closest('a[href]');
+        if (!link || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+        if ((link.getAttribute('href') || '').startsWith('#') || !isAjaxUrl(link.href)) return;
+        e.preventDefault();
+        go(link.href);
     });
 
     // Вкладки с обычным переходом (меню плана, onclick → location.href):
@@ -447,13 +699,23 @@
     // странице — забота загрузчиков планов (plan.js).
     window.addEventListener('popstate', () => {
         const path = normPath(window.location.pathname);
-        if (path === renderedPath) return;
+        if (path === renderedPath) {
+            // «Назад» во время загрузки другой страницы — остаёмся здесь.
+            if (inflight) {
+                inflight.abort();
+                highlightNav(path);
+            }
+            return;
+        }
         if (isAjaxUrl(window.location.href) && document.getElementById('page-content')) {
             go(window.location.href, { push: false });
         } else {
             window.location.reload();
         }
     });
+
+    // Возврат из кэша браузера: линия осталась от обычного перехода.
+    window.addEventListener('pageshow', (e) => { if (e.persisted) progress.hide(); });
 
     window.PageNav = { go, showFlashes, initNavPills };
 })();

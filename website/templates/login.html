@@ -3,7 +3,7 @@
 
 <div class="auth-page">
   <div class="auth-text-upper">
-    <div class="auth-title" onclick="window.location.href = '/login'">
+    <div class="auth-title" data-nav-href="/login">
       <img src="/static/img/logo.svg" alt="" />
       <a>EnPlans</a>
     </div>
@@ -15,11 +15,11 @@
     <!-- <div class="auth-container-title">{{ _('Вход в систему') }}</div> -->
 
     <div class="auth-choose" data-glass="panel" role="tablist">
-      <a class="auth-tab active" href="/login" role="tab" aria-selected="true">
+      <a class="auth-tab active" href="/login" data-nav-href="/login" role="tab" aria-selected="true">
         {{ icons.icon_login() }}
         <span>{{ _('Авторизация') }}</span>
       </a>
-      <a class="auth-tab" href="/sign" role="tab" aria-selected="false">
+      <a class="auth-tab" href="/sign" data-nav-href="/sign" role="tab" aria-selected="false">
         {{ icons.icon_user() }} {{ _('Регистрация') }}
       </a>
     </div>

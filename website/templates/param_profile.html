@@ -1,0 +1,44 @@
+{% extends "param_layout.html" %} {% block step %}
+    <div class="step auth-step-2 active auth-container">
+      <div class="auth-choose" data-glass="panel" style="justify-content: center" role="tablist">
+        <a
+          class="auth-tab active wave-effect"
+          role="tab"
+          style="width: 100%"
+          aria-selected="true"
+        >
+          {{ _('Профиль организации') }}
+        </a>
+      </div>
+
+      <div class="radio-org-container">
+        {% for value, type in entity_types.items() %}
+        <label>
+          <input
+            type="radio"
+            name="entity_type"
+            value="{{ value }}"
+            class="radio-org-input"
+            {% if value == (draft.entity_type or 'respondent') %}checked{% endif %}
+          />
+          <div class="radio-org-card">
+            {{ icons.icon_user() }}
+            <div class="radio-org-title">{{ type.title }}</div>
+            <div class="radio-org-subtitle">{{ type.subtitle }}</div>
+          </div>
+        </label>
+        {% endfor %}
+      </div>
+
+      <div class="button-auth-area">
+        <button type="submit" class="svg-btn blue" data-glass="button">
+          <span class="btn-text">{{ _('Далее') }}</span>
+          {{ icons.icon_arrow_right() }}
+        </button>
+        <button type="button" class="svg-btn" data-glass="button" data-nav-href="{{ url_for('auth.param_step', step='personal') }}">
+          {{ icons.icon_arrow_left() }}
+          <span class="btn-text">{{ _('Назад') }}</span>
+        </button>
+      </div>
+    </div>
+{% endblock %}

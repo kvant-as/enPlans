@@ -1,0 +1,47 @@
+{#  Каркас этапов регистрации (/param/<этап>, website/registration.py):
+    заголовок, индикатор этапов и форма. Сами этапы — param_personal,
+    param_profile, param_organization, param_ecp. Форма отправляется без
+    перезагрузки страницы (data-nav-form, static/js/page-nav.js). #}
+{% extends "base.html" %} {% block title %}{{ steps[step] }} - {{ _('Регистрация - EnPlans') }}{%
+endblock %} {% block content %}
+
+<div class="auth-page">
+  <div class="auth-text-upper">
+    <div class="auth-title" data-nav-href="/login">
+      <img src="/static/img/logo.svg" alt="" />
+      <a>EnPlans</a>
+    </div>
+    <p class="auth-subtitle">
+      {{ _('Автоматизированный комплекс формирования, согласования и утверждения планов мероприятий по энергосбережению организаций') }}
+    </p>
+  </div>
+
+  {% set current_index = (steps | list).index(step) %}
+  <div class="plan-send-stepper" id="registrationStepper">
+    {% for title in steps.values() %}
+    {% if not loop.first %}<div class="plan-send-step-line"></div>{% endif %}
+    <div class="plan-send-step-dot{% if loop.index0 < current_index %} completed{% elif loop.index0 == current_index %} active{% endif %}"
+         {% if loop.index0 == current_index %}aria-current="step"{% endif %}>
+      <span class="plan-send-step-circle">{{ loop.index }}</span>
+      <span class="plan-send-step-label">{{ _(title) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+
+  <form
+    class="steps-wrapper"
+    method="POST"
+    action="{{ url_for('auth.param_step', step=step) }}"
+    id="registration-form"
+    data-nav-form
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+{% block step %}{% endblock %}
+  </form>
+</div>
+
+{% block after_form %}{% endblock %}
+
+{{ affects.blurback() }}
+
+{% endblock %}

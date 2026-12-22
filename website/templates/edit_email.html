@@ -5,7 +5,7 @@
 {% block content %}
 <div class="auth-page">
     <div class="auth-text-upper">
-        <div class="auth-title" onclick="window.location.href = '/profile'">
+        <div class="auth-title" data-nav-href="/profile">
             <img src="/static/img/logo.svg" alt="" />
             <a>EnPlans</a>
         </div>
@@ -172,12 +172,12 @@
                 .then(response => response.json())
                 .then(data => {
                     if (data.success) {
-                        window.location.href = '{{ url_for("auth.change_email") }}';
+                        PageNav.go('{{ url_for("auth.change_email") }}');
                     }
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    window.location.href = '{{ url_for("auth.change_email") }}';
+                    PageNav.go('{{ url_for("auth.change_email") }}');
                 });
             });
         }

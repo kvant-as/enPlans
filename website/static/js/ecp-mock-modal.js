@@ -1,13 +1,9 @@
-/* Модалка-прототип "Проверка ЭЦП". Способ "Аппаратный ключ" остаётся
- * чисто визуальным макетом будущего функционала — реальной проверки нет.
- * Способ "Сертификат ЭЦП" теперь проверяется по-настоящему: если передан
- * certCheckUrl, файл уходит на сервер (website/ecp.py :: verify_certificate
- * через /plans/plan/verify-certificate/<token>), который сверяет срок
- * действия и логирует (DEBUG) всё, что удалось прочитать из сертификата.
- * Без certCheckUrl способ "Сертификат" откатывается на демо-режим (как
- * было раньше — любой файл считается действительным). Компонент
- * переиспользуемый: разметка — macros/components.html :: ecp_mock_modal(),
- * открывается через new EcpMockModal({modalId, certCheckUrl, onSuccess}).open().
+/* Окно "Проверка ЭЦП". Способ "Аппаратный ключ" остаётся чисто визуальным
+ * макетом (выключен). Способ "Сертификат ЭЦП" отправляет файл на
+ * certCheckUrl (website/ecp.py :: check_certificate): сервер сверяет срок,
+ * ФИО и УНП и запоминает отметку, без которой подписать нельзя.
+ * Разметка — macros/components.html :: ecp_mock_modal(), открывается через
+ * new EcpMockModal({modalId, certCheckUrl, onSuccess}).open().
  */
 class EcpMockModal {
     constructor(options = {}) {
@@ -26,7 +22,9 @@ class EcpMockModal {
         // инстанса и возвращает его.
         EcpMockModal._instances = EcpMockModal._instances || new Map();
         const existing = EcpMockModal._instances.get(modalId);
-        if (existing) {
+        // Окно могло уйти со страницы при AJAX-переходе (page-nav.js) —
+        // тогда создаём новый экземпляр для новой разметки.
+        if (existing && existing.modal && existing.modal.isConnected) {
             existing.onSuccess = typeof options.onSuccess === 'function' ? options.onSuccess : function () {};
             existing.certCheckUrl = options.certCheckUrl || null;
             if (options.closeOnOverlay !== undefined) existing.overlayCloseEnabled = options.closeOnOverlay !== false;
@@ -284,17 +282,6 @@ class EcpMockModal {
             statusEl.textContent = 'Проверка сертификата…';
             showCheckingAnimation();
 
-            if (!this.certCheckUrl) {
-                // Нет URL для реальной проверки (модалка открыта без
-                // certCheckUrl) — демонстрационный режим, любой файл
-                // считается действительным.
-                this._setTimeout(() => {
-                    statusEl.className = 'certificate-status certificate-status--ok';
-                    statusEl.textContent = 'Сертификат действителен';
-                    this._setTimeout(() => this._succeed(), 700);
-                }, 1800);
-                return;
-            }
 
             const file = fileInput.files[0];
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
@@ -322,6 +309,8 @@ class EcpMockModal {
                 if (response.ok && data.valid) {
                     statusEl.className = 'certificate-status certificate-status--ok';
                     statusEl.textContent = 'Сертификат действителен';
+                    const ownerEl = this.modal.querySelector('[data-ecp-owner]');
+                    if (ownerEl) ownerEl.textContent = `${data.owner}, действует до ${data.valid_to}`;
                     this._setTimeout(() => this._succeed(), 700);
                 } else {
                     showErrorFrame();

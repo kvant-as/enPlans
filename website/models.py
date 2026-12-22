@@ -93,6 +93,37 @@ class PlanApprovalPath(db.Model):
         return f'<PlanApprovalPath plan_id={self.plan_id} step_order={self.step_order} type={self.step_type}>'
 
 
+class EcpCheck(db.Model):
+    """Пройденная проверка сертификата ЭЦП (website/ecp.py): одноразовая
+    отметка, без которой нельзя подписать, и след о том, каким
+    сертификатом подписано. Сам файл сертификата не хранится."""
+    __tablename__ = 'ecp_checks'
+    __table_args__ = {'schema': 'enplans'}
+    id = db.Column(db.Integer, primary_key=True)
+    # Пусто, пока регистрация не завершена и аккаунта ещё нет.
+    user_id = db.Column(db.Integer, db.ForeignKey('core.user.id', ondelete='SET NULL'), nullable=True, index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('enplans.plans.id', ondelete='SET NULL'), nullable=True, index=True)
+    approval_path_id = db.Column(db.Integer, db.ForeignKey('enplans.plan_approval_paths.id', ondelete='SET NULL'), nullable=True)
+    organization_id = db.Column(db.Integer, db.ForeignKey('core.organization.id', ondelete='SET NULL'), nullable=True)
+    # ФИО, с которыми сверяли сертификат.
+    person = db.Column(db.String(500), nullable=False)
+
+    serial_number = db.Column(db.String(64), nullable=False)
+    fingerprint = db.Column(db.String(64), nullable=False)
+    owner_name = db.Column(db.String(500), nullable=False)
+    owner_unp = db.Column(db.String(9), nullable=True)
+    issuer = db.Column(db.String(1000), nullable=False)
+    valid_from = db.Column(db.DateTime, nullable=False)
+    valid_to = db.Column(db.DateTime, nullable=False)
+    # False — в сертификате этого поля не нашлось (несовпадение не сохраняется).
+    name_matched = db.Column(db.Boolean, nullable=False)
+    unp_matched = db.Column(db.Boolean, nullable=False)
+
+    created_at = db.Column(db.DateTime, nullable=False, default=current_utc_time)
+    used_at = db.Column(db.DateTime, nullable=True)
+    action = db.Column(db.String(20), nullable=True)  # registration / plan / decision
+
+
 class PlanColumnConfig(db.Model):
     __tablename__ = 'plan_column_configs'
     __table_args__ = {'schema': 'enplans'}
