@@ -129,6 +129,9 @@
               <a href="#org-egr" class="question-link-modern">
                 Обновление данных организации
               </a>
+              <a href="#notices" class="question-link-modern">
+                Уведомления на почту
+              </a>
             </div>
           </div>
 
@@ -403,13 +406,16 @@
             <div class="step-item">
               <div class="step-number">3</div>
               <div class="step-content">
-                <h4>Ввод персональных данных</h4>
+                <h4>Персональные данные и роль</h4>
                 <p>
                   Заполните личные данные того, кто регистрирует организацию: ФИО, номер телефона (можно добавить несколько) и должность, затем нажмите <strong>«Далее»</strong>.
                   На следующем этапе выберите свою роль: исполнитель, руководитель структурного подразделения, заместитель руководителя или руководитель организации.
                 </p>
                 <div class="faq-image-wrapper ogr">
-                  <img src="/static/img/faq/register-step3.png" alt="персональные данные" class="faq-image">
+                  <img src="/static/img/faq/register-step3.png" alt="Персональные данные" class="faq-image">
+                </div>
+                <div class="faq-image-wrapper ogr">
+                  <img src="/static/img/faq/register-role.png" alt="Выбор роли" class="faq-image">
                 </div>
               </div>
             </div>
@@ -432,7 +438,7 @@
                   </span>
                   <div class="role-flow-card role-flow-card--coord">
                     <span class="role-flow-icon">{{ review_icon() }}</span>
-                    <h5 class="role-flow-title">Согласовывающая организация</h5>
+                    <h5 class="role-flow-title">Согласующая организация</h5>
                     <p class="role-flow-text">Проверяет план и согласовывает его или возвращает с замечаниями</p>
                   </div>
                   <span class="role-flow-arrow" aria-hidden="true">
@@ -644,8 +650,10 @@
                       </p>
                     </div>
                   </div>
-
-             
+                  <p>От выбора зависят титульный лист и подписи при экспорте плана.</p>
+                  <div class="faq-image-wrapper ogr">
+                    <img src="/static/img/faq/plan-type.png" alt="Выбор типа плана" class="faq-image">
+                  </div>
                 </div>
               </div>
             </div>
@@ -715,6 +723,14 @@
                   </ul>
                   <div class="faq-image-wrapper">
                     <img src="/static/img/faq/plan-check.png" alt="Проверка плана" class="faq-image faq-image-md">
+                  </div>
+                  <div class="callout">
+                    <span class="icon-badge">{{ info_icon() }}</span>
+                    <div class="callout-body">
+                      <p class="callout-title">Для региональных управлений</p>
+                      <p>В Части 1 есть блок <strong>«Данные из статистики»</strong>. Он сравнивает показатели плана с отчетами 4-ТЭК и 12-ТЭК за прошлые годы.</p>
+                      <p><strong>«Индикаторы»</strong> отмечают в таблице совпадения и расхождения, <strong>«Информация»</strong> открывает окно со списком замечаний. Если статистики по организации нет, рядом с «Индикаторами» написано «нет данных».</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -816,6 +832,7 @@
               <div class="callout-body">
                 <p class="callout-title">Важно</p>
                 <p>Все решения и подписи сохраняются на вкладке <strong>«Подписи»</strong> плана: по каждой организации видно, кто рассмотрел план, кто подписал и с каким результатом.</p>
+                <p>На вкладке <strong>«Действия»</strong> можно распечатать подписи (<strong>«Печать подписей»</strong>) и всю переписку по плану (<strong>«Распечатать сообщения»</strong>).</p>
               </div>
             </div>
 
@@ -845,10 +862,32 @@
                 <strong>региональное управление</strong> (добавляется автоматически) →
                 выбранные <strong>согласующие организации</strong> →
                 <strong>Департамент по энергоэффективности</strong> (автоматически, если потребление ТЭР от 25 тыс. т у.т.) →
-                <strong>утверждающая организация</strong>. Внутри каждой организации план проверяют её сотрудники — на схеме показано, кто и что может сделать.
+                <strong>утверждающая организация</strong>. Внутри каждой организации план проверяют её сотрудники — на модели видно, кто и что может сделать. Нажимайте кнопки, чтобы провести план по маршруту, а чтобы повернуть модель, потяните ее в сторону.
               </p>
             </div>
 
+            <div class="route3d" id="route3d">
+              <div class="route3d-stage" aria-hidden="true"></div>
+              <div class="route3d-panel">
+                <div class="route3d-text" aria-live="polite">
+                  <div class="route3d-step" data-route-text="step"></div>
+                  <h3 data-route-text="title"></h3>
+                  <p data-route-text="note"></p>
+                  <ul data-route-text="roles"></ul>
+                </div>
+                <div class="route3d-actions">
+                  <button type="button" class="route3d-btn" data-route="next"></button>
+                  <button type="button" class="route3d-btn route3d-btn--reject" data-route="reject">Не согласовать</button>
+                </div>
+                <label class="route3d-dept">
+                  <input type="checkbox" data-route="dept" checked />
+                  <span>Потребление ТЭР от 25 тыс. т у.т.</span>
+                </label>
+              </div>
+            </div>
+
+            <details class="route-scheme">
+            <summary>Подробная схема со всеми ролями</summary>
             <figure class="faq-route-diagram">
               <svg viewBox="0 0 680 1290" role="img" aria-labelledby="rdTitle rdDesc">
                 <title id="rdTitle">Путь согласования плана</title>
@@ -999,6 +1038,7 @@
                 <text class="rd-legend" x="510" y="1254">Вернуть с пояснением</text>
               </svg>
             </figure>
+            </details>
 
             <div class="steps-container">
               <div class="step-item">
@@ -1097,8 +1137,8 @@
                 <div class="step-content">
                   <h4>Формирование и скачивание</h4>
                   <p>
-                    Нажмите кнопку <strong>«Экспортировать»</strong>. Система автоматически
-                    сформирует архив с выбранным форматом файла (или файлов) и предложит его скачать.
+                    Нажмите кнопку <strong>«Экспортировать»</strong>. Система сформирует файл,
+                    и скачивание начнется само. Один план скачивается обычным файлом в выбранном формате, несколько планов — одним архивом zip.
                   </p>
                   <div class="faq-image-wrapper">
                     <img src="/static/img/faq/export-step3.png" alt="Формирование и скачивание" class="faq-image">
@@ -1155,7 +1195,7 @@
           </div>
           <div class="answer-body-modern">
             <div class="answer-text">
-              <p>Набор вкладок на странице «Планы» зависит от роли организации.</p>
+              <p>Набор вкладок на странице «Планы» зависит от роли организации. Вкладка <strong>«Все»</strong> показывает все планы сразу.</p>
             </div>
             <h3>Планы своей организации</h3>
             <div class="status-grid">
@@ -1213,7 +1253,7 @@
                 <div class="status-card status-approved">
                   <div class="status-header">
                     <div class="status-icon">{{ icons.icon_check_circle() }}</div>
-                    <span class="status-badge">Утвержден</span>
+                    <span class="status-badge">Утвержденные</span>
                   </div>
                   <h4 class="status-title">Маршрут пройден</h4>
                   <p class="status-description">
@@ -1258,7 +1298,7 @@
               </div>
             </div>
             <div class="answer-text status-grid-note">
-              <p>Организация, которая сама разрабатывает планы и при этом согласует или утверждает чужие, видит обе группы вкладок.</p>
+              <p>Организация, которая сама разрабатывает планы и при этом согласует или утверждает чужие, видит обе группы вкладок. Планы с ошибками и утвержденные есть в обеих группах.</p>
             </div>
             <h3>Типы планов по объему потребления</h3>
 
@@ -1295,7 +1335,7 @@
                   <div class="feature-icon">{{ icons.icon_bell() }}</div>
                   <h4>Уведомления</h4>
                   <p>
-                    Оповещения, когда план ждет вашей подписи, возвращен, не согласован или утвержден
+                    Оповещения на сайте и письма на почту организации, когда план ждет подписи, возвращен, не согласован или утвержден. Письма настраиваются в профиле, см. <a href="#notices" class="faq-inline-link">«Уведомления на почту»</a>
                   </p>
                 </div>
                 <div class="feature-card">
@@ -1428,15 +1468,15 @@
 
             <h3>Пример расчета</h3>
             <div class="feature-card table-card">
-              <table class="example-table">
+              <table class="example-table example-table--dense">
                 <thead>
                   <tr>
                     <th>Показатель</th>
                     <th>Ед. изм.</th>
                     <th>Пред. год (ед.)</th>
-                    <th>Пред. год (т у.т.)</th>
+                    <th>Пред. год (т&nbsp;у.т.)</th>
                     <th>Прогноз (ед.)</th>
-                    <th>Прогноз (т у.т.)</th>
+                    <th>Прогноз (т&nbsp;у.т.)</th>
                     <th>Разница</th>
                     <th>Тип</th>
                   </tr>
@@ -1449,7 +1489,7 @@
                     <td>115,0</td>
                     <td>95</td>
                     <td>109,3</td>
-                    <td class="text-danger">↓ -5,7</td>
+                    <td class="text-success">↓ -5,7</td>
                     <td><span class="badge-local">Неместный</span></td>
                   </tr>
                   <tr>
@@ -1459,7 +1499,7 @@
                     <td>115,0</td>
                     <td>120</td>
                     <td>138,0</td>
-                    <td class="text-success">↑ +23,0</td>
+                    <td class="text-danger">↑ +23,0</td>
                     <td><span class="badge-local">Неместный</span></td>
                   </tr>
                   <tr>
@@ -1553,7 +1593,7 @@
                 <div class="step-content">
                   <h4>Выбор показателя из справочника</h4>
                   <p>
-                    В открывшемся окне найдите показатель по коду или наименованию, выберите его щелчком по строке и нажмите <strong>«Далее»</strong>. Показатели, которые уже есть в плане, в списке не отображаются.
+                    В открывшемся окне найдите показатель по коду или наименованию, выберите его щелчком по строке и нажмите <strong>«Далее»</strong>. Один и тот же вид топлива можно добавить несколько раз: чтобы различать такие строки, заполните поле <strong>«Наименование (если таких строк несколько)»</strong>.
                   </p>
                   <div class="faq-image-wrapper ogr">
                     <img src="/static/img/faq/select-indicator.png" alt="Выбор показателя" class="faq-image">
@@ -1571,7 +1611,7 @@
                     <div class="callout-body">
                       <p class="callout-title">Как это работает</p>
                       <ul class="detail-list">
-                        <li>Пользователь вводит значение в <strong>натуральных единицах</strong> и автоматически пересчитываются в тонны условного топлива</li>
+                        <li>Введите значение в <strong>натуральных единицах</strong> — система сама пересчитает его в тонны условного топлива</li>
                         <li>Коэффициент пересчета можно <strong>редактировать вручную</strong> для каждого года отдельно</li>
                         <li>Если единица измерения показателя — <strong>т у.т.</strong>, редактирование коэффициента <strong>заблокировано</strong></li>
                       </ul>
@@ -1599,13 +1639,13 @@
                     <span class="icon-badge">{{ info_icon() }}</span>
                     <div class="callout-body">
                       <p class="callout-title">Показатели «прочие отходы» и «прочие виды топлива»</p>
-                      <p>Для них заполнение отличается — необходимо дополнительно ввести <strong>наименование</strong> конкретного вида отхода или топлива и выбрать категорию из выпадающего списка:</p>
+                      <p>Для них заполнение отличается — необходимо дополнительно ввести <strong>наименование</strong> конкретного вида отхода или топлива и в блоке <strong>«Отношение»</strong> выбрать один из трех вариантов:</p>
                       <div class="chip-grid">
                         <span class="chip">Импортируемые виды топлива</span>
                         <span class="chip chip--success">Местные виды топлива и отходы</span>
                         <span class="chip chip--warning">Возобновляемые источники энергии</span>
                       </div>
-                      <p>От выбранной категории зависит, будет ли показатель включен в строки «из него местные виды топлива и отходы» и «из них возобновляемые».</p>
+                      <p>От выбранного варианта зависит, будет ли показатель включен в строки «из него местные виды топлива и отходы» и «из них возобновляемые».</p>
                     </div>
                   </div>
 
@@ -1647,6 +1687,17 @@
                   <div class="faq-image-wrapper ogr">
                     <img src="/static/img/faq/edit-indicator.png" alt="Редактирование показателя" class="faq-image">
                   </div>
+                </div>
+              </div>
+
+              <div class="step-item">
+                <div class="step-number">5</div>
+                <div class="step-content">
+                  <h4>Тип данных по годам</h4>
+                  <p>
+                    В шапке таблицы у каждого года указано, что это за данные: <strong>«отчет»</strong>, <strong>«оценка»</strong> или <strong>«прогноз»</strong>.
+                    Чтобы изменить тип, нажмите на значок <span class="inline-icon">{{ icons.icon_more_vertical() }}</span> рядом с годом и выберите нужный — он сохранится сразу.
+                  </p>
                 </div>
               </div>
             </div>
@@ -1711,9 +1762,9 @@
 
                   <div class="feature-card note-card" style="margin-top: 20px;">
                     <p><strong>«Условно-годовой экономический эффект, руб.»</strong> рассчитывается автоматически по формуле:</p>
-                    <div class="formula">Эффект (руб.) = Эффект (т у.т.) × Стоимость 1 т у.т. (USD) × Курс доллара (BYN)</div>
+                    <div class="formula">Эффект (руб.) = Эффект (т у.т.) × Стоимость 1 т у.т. ($) × Курс доллара ({{ component.byn_sign() }})</div>
                     <p class="feature-description">
-                      Курс доллара и стоимость 1 т у.т. указываются на титульном листе плана.
+                      Курс доллара и стоимость 1 т у.т. показаны над таблицей в частях 2 и 3. Чтобы изменить курс, нажмите на него: введите курс вручную или возьмите текущий, и план пересчитается.
                     </p>
                   </div>
 
@@ -1760,7 +1811,7 @@
                   <div class="callout">
                     <span class="icon-badge">{{ info_icon() }}</span>
                     <div class="callout-body">
-                      <p>Данные по мероприятия, имеющим <strong>«двойной эффект»</strong> (как экономия ТЭР, так и увеличение использования местных ТЭР) отражаются в части 3.</p>
+                      <p>Данные по мероприятиям, имеющим <strong>«двойной эффект»</strong> (как экономия ТЭР, так и увеличение использования местных ТЭР) отражаются в части 3.</p>
                     </div>
                   </div>
                   <div class="callout callout--warning">
@@ -1781,15 +1832,45 @@
               <div class="step-item">
                 <div class="step-number">5</div>
                 <div class="step-content">
-                  <h4>Добавление новых мероприятий</h4>
+                  <h4 id="fill-plan-teo">Файлы ТЭО</h4>
                   <p>
-                    Для добавления последующих мероприятий повторите действия, указанные в пунктах 1-4 для текущей части.
+                    К мероприятию можно прикрепить до <strong>5 файлов</strong> технико-экономического обоснования: DOC, DOCX или PDF, каждый до 20 МБ. Это можно сделать двумя способами:
                   </p>
+                  <ul class="detail-list">
+                    <li>в окне мероприятия, вместе с финансовыми показателями — при добавлении или редактировании</li>
+                    <li>прямо в таблице — нажмите на значок в графе <strong>20 «ТЭО»</strong>, если файлов у мероприятия еще нет</li>
+                  </ul>
+                  <p>
+                    После загрузки в графе 20 появляется скрепка <span class="inline-icon">{{ icons.icon_paperclip() }}</span>. Один файл открывается по ней сразу, а если файлов несколько — появится список, в котором нужно выбрать файл. Он откроется на сайте, там же его можно скачать.
+                  </p>
+                  <div class="faq-image-wrapper ogr">
+                    <img src="/static/img/faq/teo-choose.png" alt="Выбор файла ТЭО" class="faq-image">
+                  </div>
+                  <p>
+                    Чтобы добавить файлы к уже прикрепленным или удалить лишний, откройте мероприятие кнопкой <strong>«Редактировать»</strong>.
+                  </p>
+                  <div class="callout callout--warning">
+                    <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
+                    <div class="callout-body">
+                      <p class="callout-title">Обязательно для контроля</p>
+                      <p>По каждому коду направления, который есть в плане, файл ТЭО должен быть прикреплен хотя бы к одному мероприятию. Иначе план не пройдет контроль.</p>
+                    </div>
+                  </div>
                 </div>
               </div>
 
               <div class="step-item">
                 <div class="step-number">6</div>
+                <div class="step-content">
+                  <h4>Добавление новых мероприятий</h4>
+                  <p>
+                    Для добавления последующих мероприятий повторите действия, указанные в пунктах 1–5 для текущей части.
+                  </p>
+                </div>
+              </div>
+
+              <div class="step-item">
+                <div class="step-number">7</div>
                 <div class="step-content">
                   <h4>Итоговые строки</h4>
                   <p>
@@ -1807,7 +1888,7 @@
               </div>
 
               <div class="step-item">
-                <div class="step-number">7</div>
+                <div class="step-number">8</div>
                 <div class="step-content">
                   <h4>Поквартальная разбивка</h4>
                   <p>После добавления всех необходимых мероприятий по строкам <strong>«январь-март»</strong>, <strong>«январь-июнь»</strong> и <strong>«январь-сентябрь»</strong> необходимо ввести данные.
@@ -1855,6 +1936,7 @@
                   <h4>Выбор направления</h4>
                   <p>
                     В открывшемся окне найдите направление энергосбережения по коду или наименованию, выберите его щелчком по строке и нажмите <strong>«Далее»</strong>.
+                    В списке только направления, которые увеличивают использование местных ТЭР.
                   </p>
                   <div class="faq-image-wrapper ogr">
                     <img src="/static/img/faq/choose-local-event.png" alt="Выбор направления для местных ТЭР" class="faq-image">
@@ -1887,6 +1969,13 @@
                   <div class="faq-image-wrapper ogr">
                     <img src="/static/img/faq/fill-local-event.png" alt="Заполнение мероприятия по увеличению местных ТЭР" class="faq-image">
                   </div>
+                  <div class="callout">
+                    <span class="icon-badge">{{ info_icon() }}</span>
+                    <div class="callout-body">
+                      <p class="callout-title">Отличие от части 2</p>
+                      <p><strong>«Условно-годовое увеличение использования местных ТЭР, руб.»</strong> и <strong>«Срок окупаемости»</strong> в этой части вводятся вручную.</p>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1910,7 +1999,7 @@
                   <div class="callout callout--warning">
                     <span class="icon-badge icon-badge--warning">{{ icons.icon_alert() }}</span>
                     <div class="callout-body">
-                      <p>Данные в графе <strong>«Срок окупаемости»</strong> по мероприятия, имеющим <strong>«двойной эффект»</strong> 
+                      <p>Данные в графе <strong>«Срок окупаемости»</strong> по мероприятиям, имеющим <strong>«двойной эффект»</strong> 
                         (как экономия ТЭР, так и увеличение использования местных ТЭР), рассчитываются исходя из условно-годового 
                         экономического эффекта и условно-годового увеличения использования местных ТЭР, полученных от внедрения мероприятия.</p>
                     </div>
@@ -1920,6 +2009,7 @@
                   <div class="faq-image-wrapper ogr">
                     <img src="/static/img/faq/local-financing.png" alt="Финансовые показатели" class="faq-image">
                   </div>
+                  <p>Файлы ТЭО (до 5) прикрепляются так же, как в части 2, шаг 5 «Файлы ТЭО».</p>
                 </div>
               </div>
 
@@ -1928,7 +2018,7 @@
                 <div class="step-content">
                   <h4>Добавление новых мероприятий</h4>
                   <p>
-                    Для добавления последующих мероприятий повторите действия, указанные в пунктах 1-4 для текущей части.
+                    Для добавления последующих мероприятий повторите действия, указанные в пунктах 1–4 для текущей части.
                   </p>
                 </div>
               </div>
@@ -1950,24 +2040,24 @@
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div class="step-item">
-              <div class="step-number">7</div>
-              <div class="step-content">
-                <h4>Поквартальная разбивка</h4>
-                <p>После добавления всех необходимых мероприятий по строкам <strong>«январь-март»</strong>, <strong>«январь-июнь»</strong> и <strong>«январь-сентябрь»</strong> необходимо ввести данные.
-                  Для этого нажмите правой кнопкой мыши по нужной строке и выберите <strong>«Редактировать»</strong>. Периоды заполняются по нарастающей: «январь-июнь» становится доступен, когда заполнен «январь-март», а «январь-сентябрь» — когда заполнен «январь-июнь».
-                </p>
+              <div class="step-item">
+                <div class="step-number">7</div>
+                <div class="step-content">
+                  <h4>Поквартальная разбивка</h4>
+                  <p>После добавления всех необходимых мероприятий по строкам <strong>«январь-март»</strong>, <strong>«январь-июнь»</strong> и <strong>«январь-сентябрь»</strong> необходимо ввести данные.
+                    Для этого нажмите правой кнопкой мыши по нужной строке и выберите <strong>«Редактировать»</strong>. Периоды заполняются по нарастающей: «январь-июнь» становится доступен, когда заполнен «январь-март», а «январь-сентябрь» — когда заполнен «январь-июнь».
+                  </p>
                 
-                <div class="faq-image-wrapper ogr">
-                  <img src="/static/img/faq/kvartal-razbivka.png" alt="Поквартальная разбивка" class="faq-image">
-                </div>
+                  <div class="faq-image-wrapper ogr">
+                    <img src="/static/img/faq/kvartal-razbivka.png" alt="Поквартальная разбивка" class="faq-image">
+                  </div>
                 
-                <div class="callout">
-                  <span class="icon-badge">{{ info_icon() }}</span>
-                  <div class="callout-body">
-                    <p>Данные по строке <strong>«январь-декабрь»</strong> заполняются автоматически, в отличие от остальных квартальных периодов.</p>
+                  <div class="callout">
+                    <span class="icon-badge">{{ info_icon() }}</span>
+                    <div class="callout-body">
+                      <p>Данные по строке <strong>«январь-декабрь»</strong> заполняются автоматически, в отличие от остальных квартальных периодов.</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2030,7 +2120,7 @@
                 <div class="control-flow-step-icon">{{ icons.icon_edit() }}</div>
                 <div class="control-flow-step-text">
                   <strong>1. Заполните план</strong>
-                  <span>Титульный лист, показатели ТЭР (Часть 1), мероприятия по экономии (Часть 2) и по увеличению местных ТЭР (Часть 3)</span>
+                  <span>Задания, показатели ТЭР (Часть 1), мероприятия по экономии (Часть 2) и по увеличению местных ТЭР (Часть 3)</span>
                 </div>
               </div>
 
@@ -2042,7 +2132,7 @@
                 <div class="control-flow-step-icon">{{ icons.icon_check() }}</div>
                 <div class="control-flow-step-text">
                   <strong>2. Нажмите «Пройти контроль»</strong>
-                  <span>Кнопка находится на вкладке «Действия» плана</span>
+                  <span>Кнопка находится на вкладке «Действия» плана. В окне проверьте тип плана и нажмите «Да, пройти контроль»</span>
                 </div>
               </div>
               <div class="faq-image-wrapper ogr">
@@ -2057,7 +2147,7 @@
                 <div class="control-flow-step-icon">{{ icons.icon_chart_up() }}</div>
                 <div class="control-flow-step-text">
                   <strong>Система автоматически проверяет план</strong>
-                  <span>Все 4 раздела сразу — обязательные поля, Часть 1, Часть 2, Часть 3</span>
+                  <span>Выполнение заданий, экономию ТЭР в Части 1 и файлы ТЭО в Частях 2 и 3</span>
                 </div>
               </div>
 
@@ -2067,14 +2157,14 @@
 
               <div class="control-flow-branches">
                 <div class="control-flow-outcome control-flow-outcome--ok">
-                  <div class="control-flow-outcome-icon">✅</div>
+                  <div class="control-flow-outcome-icon">{{ icons.icon_check() }}</div>
                   <div class="control-flow-outcome-title">Всё верно</div>
                   <div class="control-flow-outcome-desc">
                     Статус плана меняется на <strong>«Контроль пройден»</strong>. План готов — можно нажимать «Отправить на подпись» и переходить к согласованию.
                   </div>
                 </div>
                 <div class="control-flow-outcome control-flow-outcome--error">
-                  <div class="control-flow-outcome-icon">❌</div>
+                  <div class="control-flow-outcome-icon">{{ icons.icon_alert() }}</div>
                   <div class="control-flow-outcome-title">Есть ошибки</div>
                   <div class="control-flow-outcome-desc">
                     Система покажет список ошибок обычным языком — что именно не так и в каком разделе. Отправка плана при этом недоступна.
@@ -2089,7 +2179,7 @@
 
             <div class="answer-text">
               <p>
-                Ниже — подробный список того, что именно проверяется в каждом разделе, если нужно разобраться точнее:
+                Ниже — подробный список проверок. Первые три группы проверяются на контроле, последняя — сразу при сохранении мероприятия:
               </p>
             </div>
 
@@ -2097,69 +2187,62 @@
               <div class="control-card blue">
                 <div class="control-card-header">
                   <span class="icon">{{ icons.icon_calendar() }}</span>
-                  <h4>Обязательные поля</h4>
+                  <h4>Выполнение заданий</h4>
                 </div>
                 <ul class="control-list">
-                  <li>Период (год)</li>
-                  <li>Вид документа</li>
-                  <li>Наименование организации</li>
-                  <li>Код ОКПО (12 знаков)</li>
-                  <li>Региональное управление</li>
-                  <li>Контактные данные исполнителя</li>
-                  <li>Курс доллара</li>
+                  <li>Целевой показатель энергосбережения ≤ заданию</li>
+                  <li>Годовая экономия ТЭР от энергосберегающих мероприятий ≥ заданию</li>
+                  <li>Доля местных ТЭР в КПТ ≥ заданию</li>
+                  <li>Доля ВИЭ в КПТ ≥ заданию</li>
                 </ul>
               </div>
 
               <div class="control-card green">
                 <div class="control-card-header">
                   <span class="icon">{{ icons.icon_chart_up() }}</span>
-                  <h4>Часть 1. Показатели ТЭР</h4>
+                  <h4>Часть 1. Экономия ТЭР</h4>
                 </div>
                 <ul class="control-list">
-                  <li>Экономия ТЭР ≥ заданию на титуле</li>
-                  <li>Доля местных ТЭР ≥ заданию на титуле</li>
-                  <li>Доля ВИЭ ≥ заданию на титуле</li>
-                  <li>Целевой показатель энергосбережения ≤ заданию на титульном листе</li>
+                  <li>Годовая экономия ТЭР всего ≥ экономии от мероприятий предыдущего года внедрения за январь-декабрь</li>
+                  <li>Экономия от мероприятий предыдущего года по периодам не уменьшается: январь-март ≤ январь-июнь ≤ январь-сентябрь ≤ январь-декабрь</li>
                 </ul>
               </div>
 
               <div class="control-card orange">
                 <div class="control-card-header">
-                  <span class="icon">{{ icons.icon_chart_up() }}</span>
-                  <h4>Часть 2. Мероприятия по экономии</h4>
+                  <span class="icon">{{ icons.icon_paperclip() }}</span>
+                  <h4>Части 2 и 3. Файлы ТЭО</h4>
                 </div>
                 <ul class="control-list">
-                  <li>Сквозная нумерация строк</li>
-                  <li>Код направления из справочника</li>
-                  <li>Эффект (руб.) = Эффект (т у.т.) × стоимость 1 т у.т. × курс</li>
-                  <li>Эффект в текущем году ≤ общему эффекту</li>
-                  <li>Срок окупаемости ≤ 10 лет</li>
-                  <li>Сумма источников = общему финансированию</li>
+                  <li>По каждому коду направления прикреплен хотя бы один файл ТЭО (графа 20)</li>
                 </ul>
               </div>
 
               <div class="control-card purple">
                 <div class="control-card-header">
-                  <span class="icon">{{ sparkle_icon() }}</span>
-                  <h4>Часть 3. Увеличение местных ТЭР</h4>
+                  <span class="icon">{{ icons.icon_edit() }}</span>
+                  <h4>При сохранении мероприятия</h4>
                 </div>
                 <ul class="control-list">
-                  <li>Коды направлений только 1610–1699</li>
-                  <li>Сквозная нумерация строк</li>
-                  <li>Эффект (руб.) = Эффект (т у.т.) × стоимость 1 т у.т. × курс</li>
-                  <li>Сумма источников = общему финансированию</li>
+                  <li>Указаны наименование, объем внедрения больше нуля и срок внедрения</li>
+                  <li>Числа не отрицательные</li>
+                  <li>При объеме внедрения 1 выбран только один квартал</li>
+                  <li>Эффект в текущем году ≤ общему эффекту</li>
                 </ul>
               </div>
-
             </div>
             <div class="callout">
               <span class="icon-badge">{{ info_icon() }}</span>
               <div class="callout-body">
-                <p class="callout-title">Контроль по нарастающим периодам</p>
-                <ul class="detail-list">
-                  <li>январь-декабрь ≥ январь-сентябрь ≥ январь-июнь ≥ январь-март</li>
-                  <li>Значения по периодам должны соответствовать итоговым строкам</li>
-                </ul>
+                <p class="callout-title">Поквартальная разбивка</p>
+                <p>Когда вы заполняете кварталы в частях 2 и 3, система сразу следит, чтобы значения шли по нарастающей: январь-март ≤ январь-июнь ≤ январь-сентябрь ≤ январь-декабрь.</p>
+              </div>
+            </div>
+            <div class="callout">
+              <span class="icon-badge">{{ info_icon() }}</span>
+              <div class="callout-body">
+                <p class="callout-title">Если задание не указано</p>
+                <p>Задание, которое при создании плана оставлено нулевым, на контроле не проверяется.</p>
               </div>
             </div>
             <h3 id="plan-control-submit">Отправка плана на согласование</h3>
@@ -2265,7 +2348,9 @@
               <span class="icon-badge">{{ info_icon() }}</span>
               <div class="callout-body">
                 <p class="callout-title">Примечание</p>
-                <p>Ход согласования виден на вкладке <strong>«Подписи»</strong>. Если какая-то организация не согласовала план, там же отображаются ее замечания и приложенный файл.</p>
+                <p>Ход согласования виден на вкладке <strong>«Подписи»</strong>. Если какая-то организация не согласовала план, там же отображаются ее замечания и приложенный файл — Word и PDF открываются прямо на сайте.</p>
+                <p>После возврата с ошибками сохраняется прежняя версия плана. Переключиться на нее можно в списке над таблицей: <strong>«Текущая версия»</strong> или <strong>«Версия от …»</strong>.</p>
+                <p>Путь согласования можно распечатать: вкладка <strong>«Действия»</strong>, кнопка <strong>«Печать подписей»</strong>. Она доступна после отправки плана.</p>
                 <div class="faq-image-wrapper">
                     <img src="/static/img/faq/signatures.png" alt="Подписи согласования" class="faq-image">
                   </div>
@@ -2390,8 +2475,8 @@
                     В открывшемся окне доступны два способа:
                   </p>
                   <ul class="detail-list">
-                    <li><strong>Аппаратный ключ ЭЦП</strong> — отмечен как «Скоро», пока недоступен для выбора</li>
-                    <li><strong>Сертификат ЭЦП</strong> — загрузка файла сертификата (.cer)</li>
+                    <li><strong>«Аппаратный ключ»</strong> — отмечен как «Скоро», пока недоступен для выбора</li>
+                    <li><strong>«Сертификат»</strong> — загрузка файла сертификата (.cer)</li>
                   </ul>
                   <div class="faq-image-wrapper ogr">
                     <img src="/static/img/faq/ecp-check-step1.png" alt="Выбор способа подписания" class="faq-image">
@@ -2423,7 +2508,7 @@
                 <div class="step-content">
                   <h4>Результат проверки</h4>
                   <p>
-                    При успешной проверке окно закрывается, и действие (регистрация, отправка плана или подпись решения) становится доступным. Проверка действует 10 минут и только на одну подпись. Если сертификат не прошёл проверку — например, истёк срок его действия или он оформлен на другого человека — отображается сообщение об ошибке с кнопкой <strong>«Попробовать ещё раз»</strong>, которая позволяет загрузить другой сертификат.
+                    При успешной проверке система показывает владельца сертификата и срок его действия, после чего действие (регистрация, отправка плана или подпись решения) становится доступным. Проверка действует 10 минут и только на одну подпись. Если сертификат не прошёл проверку — например, истёк срок его действия или он оформлен на другого человека — отображается сообщение об ошибке с кнопкой <strong>«Попробовать ещё раз»</strong>, которая позволяет загрузить другой сертификат.
                   </p>
                   <div class="faq-image-wrapper ogr">
                     <img src="/static/img/faq/ecp-check-step3.png" alt="Результат проверки ЭЦП" class="faq-image">
@@ -2655,7 +2740,7 @@
 
           <h3>Какие данные берутся из ЕГР</h3>
           <div class="feature-card table-card">
-            <table class="example-table egr-table">
+            <table class="example-table">
               <thead>
                 <tr>
                   <th>Поле</th>
@@ -2704,6 +2789,97 @@
 
           <div class="answer-navigation">
             <a href="#change-password" class="nav-btn prev">
+              {{ icons.icon_arrow_left() }}
+              <span>Предыдущий вопрос</span>
+            </a>
+            <a href="#notices" class="nav-btn next">
+              <span>Следующий вопрос</span>
+              {{ icons.icon_arrow_right() }}
+            </a>
+          </div>
+        </div>
+      </article>
+
+      <article class="answer-active-modern" id="notices">
+        <div class="answer-header-modern">
+          <h1 class="answer-title-modern">Как настроить уведомления на почту?</h1>
+        </div>
+        <div class="answer-body-modern">
+          <div class="answer-text">
+            <p>
+              Письма для всей организации приходят на одну почту — ту, что указана в профиле. Какие письма получать, решает <strong>ответственный за кабинет</strong>: вкладка видна только ему.
+            </p>
+          </div>
+
+          <div class="steps-container">
+            <div class="step-item">
+              <div class="step-number">1</div>
+              <div class="step-content">
+                <h4>Откройте настройки</h4>
+                <p>В личном кабинете перейдите на вкладку <strong>«Уведомления»</strong>.</p>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-number">2</div>
+              <div class="step-content">
+                <h4>Включите нужные письма</h4>
+                <p>Переключатель справа включает или выключает письмо. Выбор сохраняется сразу.</p>
+                <div class="faq-image-wrapper">
+                  <img src="/static/img/faq/notices.png" alt="Вкладка «Уведомления»" class="faq-image">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h3>Какие бывают письма</h3>
+          <div class="feature-card table-card">
+            <table class="example-table">
+              <thead>
+                <tr>
+                  <th>Письмо</th>
+                  <th>Когда приходит</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Новые планы на рассмотрение</td>
+                  <td>Только у согласующих и утверждающих организаций: план дошел до вас. Можно выбрать «Раз в день» — одно письмо в 9:00 по рабочим дням — или «О каждом сразу»</td>
+                </tr>
+                <tr>
+                  <td>Ждёт подписи</td>
+                  <td>План или решение по плану направили сотруднику на подпись</td>
+                </tr>
+                <tr>
+                  <td>Возврат на доработку</td>
+                  <td>В плане нашли ошибки, план или решение вернули</td>
+                </tr>
+                <tr>
+                  <td>Ход согласования</td>
+                  <td>План утвержден, этап подтвержден или отменен администратором</td>
+                </tr>
+                <tr>
+                  <td>Смена почты</td>
+                  <td>Письмо на прежний адрес о том, что почту изменили</td>
+                </tr>
+                <tr>
+                  <td>Удаление аккаунта</td>
+                  <td>Подтверждение, что аккаунт удален</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout">
+            <span class="icon-badge">{{ info_icon() }}</span>
+            <div class="callout-body">
+              <p class="callout-title">Обратите внимание</p>
+              <p>Код подтверждения и ссылка для восстановления пароля приходят всегда, выключить их нельзя.</p>
+              <p>Уведомления на сайте остаются, даже если письмо выключено.</p>
+            </div>
+          </div>
+
+          <div class="answer-navigation">
+            <a href="#org-egr" class="nav-btn prev">
               {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
@@ -2807,7 +2983,7 @@
           </div>
 
           <div class="answer-navigation">
-            <a href="#org-egr" class="nav-btn prev">
+            <a href="#notices" class="nav-btn prev">
               {{ icons.icon_arrow_left() }}
               <span>Предыдущий вопрос</span>
             </a>
@@ -2839,7 +3015,7 @@
             </p>
           </div>
           <div class="feature-card table-card">
-            <table class="example-table egr-table">
+            <table class="example-table">
               <thead>
                 <tr>
                   <th>Cookie</th>
@@ -2874,7 +3050,7 @@
             </p>
           </div>
           <div class="feature-card table-card">
-            <table class="example-table egr-table">
+            <table class="example-table">
               <thead>
                 <tr>
                   <th>Cookie</th>
@@ -2890,12 +3066,17 @@
                 </tr>
                 <tr>
                   <td>stat_indicators_enabled</td>
-                  <td>Запоминает, включена ли панель статистики показателей</td>
+                  <td>Запоминает, включены ли «Индикаторы» в блоке «Данные из статистики»</td>
                   <td>1 год</td>
                 </tr>
                 <tr>
                   <td>stat_logs_visible</td>
-                  <td>Запоминает, показан ли журнал на панели статистики</td>
+                  <td>Запоминает, открыто ли окно «Информация» в блоке «Данные из статистики»</td>
+                  <td>1 год</td>
+                </tr>
+                <tr>
+                  <td>stat_logs_large</td>
+                  <td>Запоминает, увеличено ли окно «Информация» в блоке «Данные из статистики»</td>
                   <td>1 год</td>
                 </tr>
               </tbody>
@@ -2955,4 +3136,5 @@
   </div>
 </div>
 <script src="{{ url_for('static', filename='js/faq.js') }}"></script>
+<script src="{{ url_for('static', filename='js/route3d.js') }}"></script>
 {% endblock %}

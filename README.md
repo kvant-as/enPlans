@@ -14,8 +14,9 @@ notifications, support chat, admin panel.
 
 - Python 3.12
 - PostgreSQL 17+
-- LibreOffice on a Linux server (`soffice` in `PATH`) for exporting plans to PDF;
-  on Windows, installed Excel is used
+- LibreOffice on a Linux server (`soffice` in `PATH`) for exporting plans to PDF
+  and previewing `.doc`/`.docx` attachments; on Windows, installed Excel and Word are used.
+  Install the fonts used in the documents (Times New Roman, Calibri), otherwise line breaks differ from Word
 - [common-models](../common-models) and [eres-admin](../eres-admin) next to the app:
 
 ```

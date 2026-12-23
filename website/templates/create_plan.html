@@ -95,6 +95,14 @@
 </div>
 {{ affects.bg_effect() }}
 
+<div class="export-progress-modal plan-creating" id="planCreating" role="status" hidden>
+  <div class="modal-content">
+    {{ component.recalc_scene() }}
+    <p class="export-title">{{ _('Создаём план') }}</p>
+    <p class="progress-text">{{ _('Узнаём курс доллара и готовим таблицы') }}</p>
+  </div>
+</div>
+
 <script src="{{ url_for('static', filename='js/year-picker.js') }}"></script>
 <script>
   function checkExistingPlan(year) {
@@ -134,8 +142,28 @@
         alert(
           '{{ _("У вас уже есть план на этот год! Пожалуйста, выберите другой год.") }}',
         );
+        return;
       }
+
+      // Сервер спрашивает курс доллара у банка, это бывает долго. Форму
+      // отправляем чуть позже, чтобы при быстром ответе окно не мелькало.
+      event.preventDefault();
+      const overlay = document.getElementById("planCreating");
+      if (!overlay.hidden) return;
+      document.getElementById("submit-btn").disabled = true;
+      document.body.appendChild(overlay);
+      overlay.hidden = false;
+      setTimeout(() => this.submit(), 1000);
     });
+
+  // «Назад» в браузере может вернуть страницу вместе с открытым окном.
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    const overlay = document.getElementById("planCreating");
+    if (!overlay || overlay.hidden) return;
+    overlay.hidden = true;
+    document.getElementById("submit-btn").disabled = false;
+  });
 
   document.querySelectorAll(".app-numeric-input").forEach((input) => {
     input.addEventListener("input", function (e) {

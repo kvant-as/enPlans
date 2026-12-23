@@ -37,6 +37,10 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span>{{ _('Сотрудники') }}</span>
       </button>
+      <button type="button" class="profile-tab" data-tab="notices" role="tab" aria-selected="false">
+        {{ icons.icon_mail() }}
+        <span>{{ _('Уведомления') }}</span>
+      </button>
       {% endif %}
       {% if current_user.is_admin %}
       <button type="button" class="profile-tab" data-tab="admins" role="tab" aria-selected="false">
@@ -412,12 +416,8 @@
       </div>
       <script>
         // Раскрытие карточки сотрудника — блок «Что может эта роль».
-        // Обработчики делегированы на document — при повторном заходе на
-        // профиль через AJAX-навигацию (page-nav.js) второй раз не вешаем,
-        // иначе клик раскроет и тут же свернёт карточку.
+        // Обработчики на document при уходе со страницы снимает page-nav.js.
         (function () {
-          if (window.__roleCardsBound) return;
-          window.__roleCardsBound = true;
           function toggle(card) {
             var open = !card.classList.contains('is-open');
             card.classList.toggle('is-open', open);
@@ -471,6 +471,7 @@
 
     {% if cabinet_data %}
     {% include 'profile_cabinet.html' %}
+    {% include 'profile_notices.html' %}
     {% endif %}
 
     {% if current_user.is_admin %}
@@ -517,7 +518,7 @@
       <div id="inviteAdminModal" class="modal">
         <div class="modal-content invite-modal">
           <div class="modal-header">
-            <a id="modal-title">{{ _('Пригласить администратора') }}</a>
+            <h1 id="modal-title">{{ _('Пригласить администратора') }}</h1>
             {{ icons.icon_close(cls='close') }}
           </div>
           <form action="{{ url_for('views.invite_admin') }}" method="POST" id="inviteAdminForm" novalidate>

@@ -976,7 +976,7 @@ class EventModalManager {
             }
         }
 
-        applyTeoEditState(data, data.id);
+        window.editTeoField?.set(data.teo_files || [], data.id);
 
         // setEventFields подставляет Volume программно — events input/change
         // на поле при этом не срабатывают, поэтому ограничение квартала
@@ -1505,130 +1505,108 @@ function initVolumeQuarterRestriction() {
     bind('change-Volume-edit-model', () => window.editQuarterSelector);
 }
 
-// Поле "[20] ТЭО" в модалках добавления/редактирования мероприятия —
-// карточка-дропзона (пусто) переключается на карточку выбранного/
-// прикреплённого файла. В редактировании карточка также показывает уже
-// сохранённый на сервере файл (ссылка открывает TeoViewer) с кнопками
-// "заменить" и "удалить".
+// Поле "[20] ТЭО" в модалках добавления/редактирования мероприятия: список
+// файлов и область загрузки под ним. saved — уже на сервере (клик открывает
+// TeoViewer, корзина удаляет сразу), picked — выбраны сейчас и уйдут вместе
+// с формой.
+class TeoField {
+    constructor(prefix) {
+        this.root = document.getElementById(`${prefix}-teo-field`);
+        this.input = this.root.querySelector('.teo-file-input');
+        this.maxFiles = Number(this.root.dataset.maxFiles);
+        this.maxMb = Number(this.root.dataset.maxMb);
+        this.set([], null);
+
+        this.input.addEventListener('change', () => this.pick([...this.input.files]));
+        this.input.form.addEventListener('reset', () => this.set([], null));
+    }
+
+    set(saved, eventId) {
+        this.saved = saved;
+        this.eventId = eventId;
+        this.picked = [];
+        this.update();
+    }
+
+    pick(files) {
+        const errors = [];
+        files.forEach((file) => {
+            const isSame = (f) => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified;
+            if (this.picked.some(isSame)) return;
+            if (!/\.(docx?|pdf)$/i.test(file.name)) {
+                errors.push(`«${file.name}»: подходят только DOC, DOCX и PDF`);
+            } else if (file.size > this.maxMb * 1024 * 1024) {
+                errors.push(`«${file.name}»: больше ${this.maxMb} МБ`);
+            } else if (this.saved.length + this.picked.length >= this.maxFiles) {
+                errors.push(`«${file.name}» не добавлен: можно не больше ${this.maxFiles} файлов`);
+            } else {
+                this.picked.push(file);
+            }
+        });
+        this.update();
+        errors.forEach((text) => window.planEvents?.notify(text, false));
+    }
+
+    // Диалог выбора заменяет прошлый набор файлов, поэтому в input каждый раз
+    // кладём полный список выбранных.
+    update() {
+        const transfer = new DataTransfer();
+        this.picked.forEach((file) => transfer.items.add(file));
+        this.input.files = transfer.files;
+
+        const list = this.root.querySelector('.teo-file-list');
+        list.replaceChildren(
+            ...this.saved.map((file) => this.card(file.name, 'Прикреплён', () => this.removeSaved(file), () => {
+                window.TeoViewer?.open(this.teoUrl(file), file.name);
+            })),
+            ...this.picked.map((file) => this.card(file.name, 'Загрузится при сохранении', () => {
+                this.picked = this.picked.filter((f) => f !== file);
+                this.update();
+            })),
+        );
+        this.root.querySelector('.teo-dropzone').hidden = this.saved.length + this.picked.length >= this.maxFiles;
+    }
+
+    card(name, status, onRemove, onOpen) {
+        const card = this.root.querySelector('template').content.firstElementChild.cloneNode(true);
+        let nameEl = card.querySelector('.teo-file-card-name');
+        if (onOpen) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = nameEl.className;
+            button.addEventListener('click', onOpen);
+            nameEl.replaceWith(button);
+            nameEl = button;
+        }
+        nameEl.textContent = name;
+        nameEl.title = name;
+        card.querySelector('.teo-file-card-status').textContent = status;
+        const remove = card.querySelector('.teo-file-card-action-danger');
+        remove.title = 'Удалить файл';
+        remove.setAttribute('aria-label', `Удалить файл ${name}`);
+        remove.addEventListener('click', onRemove);
+        return card;
+    }
+
+    teoUrl(file) {
+        return `/plans/plan/event/${this.eventId}/teo/${file.id}`;
+    }
+
+    async removeSaved(file) {
+        if (!confirm(`Удалить файл «${file.name}»?`)) return;
+        const eventId = this.eventId;
+        const data = await postAjax(this.teoUrl(file), new FormData(), { method: 'DELETE' });
+        window.planEvents?.notify(data.message, data.success);
+        if (!data.success) return;
+        if (this.eventId === eventId) {
+            this.saved = this.saved.filter((f) => f !== file);
+            this.update();
+        }
+        window.planEvents?.refreshTable();
+    }
+}
+
 function initTeoFields() {
-    const addInput = document.getElementById('add-teo-file-input');
-    if (addInput) {
-        addInput.addEventListener('change', () => {
-            const file = addInput.files[0];
-            if (file) {
-                showTeoSelectedFile('add', file.name);
-            } else {
-                showTeoEmpty('add');
-            }
-        });
-
-        const addForm = document.getElementById('addEventForm');
-        if (addForm) {
-            addForm.addEventListener('reset', () => showTeoEmpty('add'));
-        }
-    }
-
-    const addClearBtn = document.getElementById('add-teo-clear-btn');
-    if (addClearBtn) {
-        addClearBtn.addEventListener('click', () => {
-            if (addInput) addInput.value = '';
-            showTeoEmpty('add');
-        });
-    }
-
-    const editInput = document.getElementById('edit-teo-file-input');
-    if (editInput) {
-        editInput.addEventListener('change', () => {
-            const file = editInput.files[0];
-            if (file) showTeoSelectedFile('edit', file.name);
-        });
-    }
-
-    const removeBtn = document.getElementById('edit-teo-remove-btn');
-    if (removeBtn) {
-        removeBtn.addEventListener('click', async () => {
-            const eventId = removeBtn.dataset.eventId;
-            if (!eventId) return;
-            if (!confirm('Удалить прикреплённый файл ТЭО?')) return;
-
-            const data = await postAjax(`/plans/plan/event/${eventId}/teo`, new FormData(), { method: 'DELETE' });
-            if (data.success) {
-                applyTeoEditState({ has_teo: false }, null);
-                if (window.planEvents) window.planEvents.refreshTable();
-            } else {
-                alert(data.message);
-            }
-        });
-    }
-}
-
-// Показывает карточку "пусто" (дропзона) для поля ТЭО модалки prefix
-// ('add' | 'edit').
-function showTeoEmpty(prefix) {
-    const dropzone = document.getElementById(`${prefix}-teo-dropzone`);
-    const card = document.getElementById(`${prefix}-teo-file-card`);
-    if (dropzone) dropzone.style.display = 'flex';
-    if (card) card.style.display = 'none';
-}
-
-// Показывает карточку с именем файла, который пользователь только что
-// выбрал в системном диалоге (ещё не отправлен на сервер — это произойдёт
-// при сабмите формы).
-function showTeoSelectedFile(prefix, filename) {
-    const dropzone = document.getElementById(`${prefix}-teo-dropzone`);
-    const card = document.getElementById(`${prefix}-teo-file-card`);
-    const nameEl = document.getElementById(`${prefix}-teo-filename`) || card?.querySelector('.teo-file-card-name');
-    const statusEl = card?.querySelector('.teo-file-card-status');
-
-    if (dropzone) dropzone.style.display = 'none';
-    if (card) card.style.display = 'flex';
-    if (nameEl) {
-        nameEl.textContent = filename;
-        if (nameEl.tagName === 'A') {
-            nameEl.removeAttribute('href');
-            nameEl.onclick = (e) => e.preventDefault();
-            nameEl.style.cursor = 'default';
-        }
-    }
-    if (statusEl) statusEl.textContent = 'Будет загружен при сохранении';
-}
-
-// Применяет состояние ТЭО (прикреплён/нет) к блоку поля [20] в модалке
-// редактирования — вызывается при открытии модалки (см. setEventFields)
-// и после удаления файла через кнопку-корзину.
-function applyTeoEditState(data, eventId) {
-    const fileInput = document.getElementById('edit-teo-file-input');
-    if (fileInput) fileInput.value = '';
-
-    if (data && data.has_teo && eventId) {
-        const card = document.getElementById('edit-teo-file-card');
-        const dropzone = document.getElementById('edit-teo-dropzone');
-        const link = document.getElementById('edit-teo-current-link');
-        const statusEl = card?.querySelector('.teo-file-card-status');
-        const removeBtn = document.getElementById('edit-teo-remove-btn');
-
-        if (dropzone) dropzone.style.display = 'none';
-        if (card) card.style.display = 'flex';
-        if (statusEl) statusEl.textContent = 'Прикреплён';
-        if (link) {
-            link.textContent = data.teo_original_name || 'ТЭО';
-            link.href = '#';
-            link.style.cursor = 'pointer';
-            link.onclick = (e) => {
-                e.preventDefault();
-                window.TeoViewer?.open(eventId, data.teo_original_name);
-            };
-        }
-        if (removeBtn) {
-            removeBtn.style.display = 'inline-flex';
-            removeBtn.dataset.eventId = eventId;
-        }
-    } else {
-        showTeoEmpty('edit');
-        const removeBtn = document.getElementById('edit-teo-remove-btn');
-        if (removeBtn) {
-            removeBtn.style.display = 'none';
-            removeBtn.dataset.eventId = '';
-        }
-    }
+    if (document.getElementById('add-teo-field')) window.addTeoField = new TeoField('add');
+    if (document.getElementById('edit-teo-field')) window.editTeoField = new TeoField('edit');
 }

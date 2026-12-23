@@ -1,4 +1,5 @@
-/* Новогодний режим: падающие снежинки поверх страницы.
+/* Новогодний режим: падающие снежинки на фоне страницы. Снег идёт ПОД
+ * содержимым: таблицы, карточки и окна его закрывают, работе он не мешает.
  * Выключен по умолчанию; выбор пользователя хранится в localStorage
  * ('enplans-newyear' = 'on' | 'off'), переключатель — #newYearToggle
  * в меню (nav-menu-list). Canvas лежит вне #page-content, поэтому
@@ -84,6 +85,9 @@
 
   function frame(t) {
     raf = requestAnimationFrame(frame);
+    // Не чаще ~30 кадров в секунду: снег лежит под «стеклом» шапки и меню,
+    // и каждый его кадр браузер размывает заново.
+    if (last && t - last < 30) return;
     var dt = last ? Math.min((t - last) / 1000, 0.05) : 0;
     last = t;
     var c = colors();
@@ -121,7 +125,7 @@
       // Стили inline — скрипт подключается и в админке (eres-admin),
       // где base.css сайта нет.
       canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;' +
-        'pointer-events:none;z-index:1500;';
+        'pointer-events:none;z-index:-1;';
       document.body.appendChild(canvas);
       ctx = canvas.getContext('2d');
       window.addEventListener('resize', resize);

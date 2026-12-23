@@ -5,7 +5,7 @@ from venv import logger
 from flask_login import current_user
 
 from .. import db
-from ..models import Direction, Organization, Plan, PlanColumnConfig, PlanExecutor, PlanTicket, Indicator, Event, IndicatorUsage, Notification, PlanApprovalPath, User
+from ..models import Direction, Organization, Plan, PlanColumnConfig, PlanExecutor, PlanTicket, Indicator, Event, EventFile, IndicatorUsage, Notification, PlanApprovalPath, User
 
 from common_models import current_utc_time
 
@@ -346,6 +346,32 @@ def _own_awaiting_approval(plan, org_id):
     return bool(current and current.step_type == 'approver' and current.organization_id == org_id)
 
 
+def _attach_stat_marks(plans):
+    """Точки на карточке плана: какая статистика загружена по организации.
+
+    plan.stat_marks — [(тип, загружена ли, подпись)], всегда 12-ТЭК и
+    4-ТЭК; одним запросом на всю страницу списка.
+    """
+    from website.models import StatPlan
+    from website.utils.stat_parse import TYPE_LABELS, period_label
+
+    reports = StatPlan.query.filter(
+        StatPlan.organization_id.in_({p.org_id for p in plans if p.org_id})
+    ).order_by(StatPlan.year.desc()).all() if plans else []
+    periods = {}
+    for r in reports:
+        full_year = (r.months or 12) == 12
+        periods.setdefault((r.organization_id, r.type), []).append(
+            f'{r.year} г.' if full_year else f'{period_label(r.months)} {r.year} г.')
+    for plan in plans:
+        plan.stat_marks = [
+            (code, True, f"Статистика {label}: {', '.join(periods[plan.org_id, code])}")
+            if (plan.org_id, code) in periods
+            else (code, False, f"Статистика {label} не загружена")
+            for code, label in TYPE_LABELS.items()
+        ]
+
+
 def get_filtered_plans(user, status_filter="all", year_filter="all", search_name="", search_ynp="", region_id=None, search_approver_org="", page=1, per_page=5):
     try:
         # current_app.logger.debug(f'get_filtered_plans called with region_id={region_id}')
@@ -570,6 +596,7 @@ def get_filtered_plans(user, status_filter="all", year_filter="all", search_name
                 and plan.org_id != user.organization_id
                 and _is_queued_for_org(plan, auditor_org_ids)
             )
+        _attach_stat_marks(plans)
 
         count_query = base_query
         if year_filter != 'all':
@@ -1057,10 +1084,8 @@ def validate_period_values(plan_id, current_period_code, current_value, exclude_
     # из периодов.
     #
     # Сверх этого — цепочка март <= июнь <= сентябрь: но сосед проверяется
-    # только если он уже РЕАЛЬНО заполнен (None, а не 0, если ещё не
-    # тронут) — иначе возвращается бага "нельзя заполнить март, пока не
-    # заполнен июнь" (июнь молча считался бы за 0, и любое март > 0 всегда
-    # "превышало" бы этот фиктивный 0).
+    # только если он заполнен (не пустой и не 0) — иначе «нельзя заполнить
+    # март, пока не заполнен июнь», а июнь без марта заполнить нельзя.
     raw_period_values = {}
     for pe in period_events:
         if pe.direction and pe.direction.code:
@@ -1082,7 +1107,7 @@ def validate_period_values(plan_id, current_period_code, current_value, exclude_
     next_code = {'0001': '0002', '0002': '0003'}.get(current_period_code)
     if next_code:
         next_value = _as_float(next_code)
-        if next_value is not None and current_value_num > next_value:
+        if next_value and current_value_num > next_value:
             return 'Значение "{}" ({:.2f} т у.т.) не может быть больше "{}" ({:.2f} т у.т.)'.format(
                 period_names[current_period_code], current_value_num,
                 period_names[next_code], next_value
@@ -1915,7 +1940,7 @@ def create_plan_snapshot(plan):
         ))
 
     for ev in plan.events:
-        copied_teo_filename = copy_teo_file(ev.teo_filename) if ev.teo_filename else None
+        copied_files = [(copy_teo_file(f.filename), f) for f in ev.teo_files]
         db.session.add(Event(
             id_direction=ev.id_direction,
             id_plan=snapshot.id,
@@ -1940,9 +1965,10 @@ def create_plan_snapshot(plan):
             is_corrected=ev.is_corrected,
             is_econom=ev.is_econom,
             is_increase=ev.is_increase,
-            teo_filename=copied_teo_filename,
-            teo_original_name=ev.teo_original_name if copied_teo_filename else None,
-            teo_uploaded_at=ev.teo_uploaded_at if copied_teo_filename else None,
+            teo_files=[
+                EventFile(filename=name, original_name=f.original_name, uploaded_at=f.uploaded_at)
+                for name, f in copied_files if name
+            ],
             order=ev.order,
         ))
 

@@ -238,6 +238,31 @@
   {% endif %}
 </div>
 
+{# Поле «[20] ТЭО»: список файлов и область загрузки (event-calc.js, TeoField). #}
+{% macro teo_field(prefix) %}
+<div class="teo-field" id="{{ prefix }}-teo-field" data-max-files="{{ teo_max_files }}" data-max-mb="{{ config.TEO_MAX_FILE_SIZE // 1048576 }}">
+    <input type="file" name="teo_file" id="{{ prefix }}-teo-file-input" class="teo-file-input" accept=".doc,.docx,.pdf" multiple>
+    <div class="teo-file-list"></div>
+    <label for="{{ prefix }}-teo-file-input" class="teo-dropzone">
+        <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
+        <span class="teo-dropzone-text">
+            <span class="teo-dropzone-title">{{ _('Прикрепить файлы ТЭО') }}</span>
+            <span class="teo-dropzone-hint">DOC, DOCX, PDF. {{ _('До') }} {{ teo_max_files }} {{ _('файлов по') }} {{ config.TEO_MAX_FILE_SIZE // 1048576 }} {{ _('МБ') }}</span>
+        </span>
+    </label>
+    <template>
+        <div class="teo-file-card">
+            <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
+            <div class="teo-file-card-info">
+                <span class="teo-file-card-name"></span>
+                <span class="teo-file-card-status"></span>
+            </div>
+            <button type="button" class="teo-file-card-action teo-file-card-action-danger">{{ icons.icon_trash() }}</button>
+        </div>
+    </template>
+</div>
+{% endmacro %}
+
 <div id="AddEventModal" class="modal">
     <div class="modal-content event-modal-content">
         <div class="modal-header">
@@ -389,15 +414,15 @@
                     <div class="currency-info">
                         <div class="currency-info-content">
                             <div class="currency-item">
-                                <span class="currency-label">1 USD:</span>
+                                <span class="currency-label">1 $:</span>
                                 <span class="currency-value" id="usd-rate-display">--</span>
-                                <span class="currency-unit">BYN</span>
+                                <span class="currency-unit">{{ component.byn_sign() }}</span>
                             </div>
                             <div class="currency-divider"></div>
                             <div class="currency-item">
                                 <span class="currency-label">1 т у.т.:</span>
                                 <span class="currency-value" id="cost-per-toe-display">--</span>
-                                <span class="currency-unit">USD</span>
+                                <span class="currency-unit">$</span>
                             </div>
                             <div class="currency-divider"></div>
                             <div class="auto-hint">
@@ -505,28 +530,7 @@
                     <div class="row-app-group">
                         <div class="app-group">
                             <label>[20] {{ _('ТЭО') }}</label>
-                            <div class="teo-field">
-                                <input type="file" name="teo_file" id="add-teo-file-input" class="teo-file-input" accept=".doc,.docx,.pdf">
-
-                                <label for="add-teo-file-input" class="teo-dropzone" id="add-teo-dropzone">
-                                    <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
-                                    <span class="teo-dropzone-text">
-                                        <span class="teo-dropzone-title">{{ _('Прикрепить файл ТЭО') }}</span>
-                                        <span class="teo-dropzone-hint">DOC · DOCX · PDF</span>
-                                    </span>
-                                </label>
-
-                                <div class="teo-file-card" id="add-teo-file-card" style="display: none;">
-                                    <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
-                                    <div class="teo-file-card-info">
-                                        <span class="teo-file-card-name" id="add-teo-filename"></span>
-                                        <span class="teo-file-card-status">{{ _('Выбран, будет загружен') }}</span>
-                                    </div>
-                                    <button type="button" class="teo-file-card-action teo-file-card-action-danger" id="add-teo-clear-btn" title="{{ _('Убрать выбранный файл') }}">
-                                        {{ icons.icon_trash() }}
-                                    </button>
-                                </div>
-                            </div>
+                            {{ teo_field('add') }}
                         </div>
                     </div>
                     <div class="row-app-group">
@@ -675,15 +679,15 @@
                         <div class="currency-info">
                             <div class="currency-info-content">
                                 <div class="currency-item">
-                                    <span class="currency-label">1 USD:</span>
+                                    <span class="currency-label">1 $:</span>
                                     <span class="currency-value" id="edit-usd-rate-display">--</span>
-                                    <span class="currency-unit">BYN</span>
+                                    <span class="currency-unit">{{ component.byn_sign() }}</span>
                                 </div>
                                 <div class="currency-divider"></div>
                                 <div class="currency-item">
                                     <span class="currency-label">1 т у.т.:</span>
                                     <span class="currency-value" id="edit-cost-per-toe-display">--</span>
-                                    <span class="currency-unit">USD</span>
+                                    <span class="currency-unit">$</span>
                                 </div>
                                 <div class="currency-divider"></div>
                                 <div class="auto-hint">
@@ -787,33 +791,7 @@
                         <div class="row-app-group">
                             <div class="app-group">
                                 <label>[20] {{ _('ТЭО') }}</label>
-                                <div class="teo-field" id="edit-teo-upload-group">
-                                    <input type="file" name="teo_file" id="edit-teo-file-input" class="teo-file-input" accept=".doc,.docx,.pdf">
-
-                                    <label for="edit-teo-file-input" class="teo-dropzone" id="edit-teo-dropzone">
-                                        <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
-                                        <span class="teo-dropzone-text">
-                                            <span class="teo-dropzone-title">{{ _('Прикрепить файл ТЭО') }}</span>
-                                            <span class="teo-dropzone-hint">DOC · DOCX · PDF</span>
-                                        </span>
-                                    </label>
-
-                                    <div class="teo-file-card" id="edit-teo-file-card" style="display: none;">
-                                        <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
-                                        <div class="teo-file-card-info">
-                                            <a href="#" class="teo-file-card-name" id="edit-teo-current-link" target="_blank"></a>
-                                            <span class="teo-file-card-status">{{ _('Прикреплён') }}</span>
-                                        </div>
-                                        <div class="teo-file-card-actions">
-                                            <label for="edit-teo-file-input" class="teo-file-card-action" title="{{ _('Заменить файл') }}">
-                                                {{ icons.icon_paperclip() }}
-                                            </label>
-                                            <button type="button" class="teo-file-card-action teo-file-card-action-danger" id="edit-teo-remove-btn" title="{{ _('Удалить файл ТЭО') }}">
-                                                {{ icons.icon_trash() }}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
+                                {{ teo_field('edit') }}
                             </div>
                         </div>
                         <div class="row-app-group">
@@ -871,6 +849,55 @@
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<div id="usdRateModal" class="modal">
+    <div class="modal-content" style="width: 460px; max-width: 92vw;">
+        <div class="modal-header">
+            <h1>{{ _('Курс доллара США') }}</h1>
+            {{ icons.icon_close(cls='close') }}
+        </div>
+        <form id="usdRateForm" action="{{ url_for('plan_bp.change_usd_rate', token=plan.token) }}" method="POST" novalidate>
+            <div class="usd-rate-modes" role="group" aria-label="{{ _('Как задать курс') }}">
+                <button type="button" id="usdRateManual" aria-pressed="true">{{ _('Ввести вручную') }}</button>
+                <button type="button" id="usdRateAuto" aria-pressed="false">{{ _('Взять текущий') }}</button>
+            </div>
+            <div class="usd-rate-panes">
+                <div class="usd-rate-manual">
+                    <label for="usd-rate-input">{{ _('Белорусских рублей за 1 $') }}</label>
+                    <div class="input-with-icon">
+                        {{ component.byn_sign() }}
+                        <input type="text" id="usd-rate-input" name="usd_rate" class="app-input" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="0,0000" aria-describedby="usd-rate-error" />
+                    </div>
+                    <div class="error-message-modern" id="usd-rate-error" role="alert"></div>
+                </div>
+                <div class="usd-rate-auto" id="usdRateAutoPane" aria-live="polite">
+                    <div class="usd-coin-scene" aria-hidden="true">
+                        <div class="usd-coin">
+                            {% for z in range(-3, 4) %}<i style="--z: {{ z }}px"></i>{% endfor %}
+                            <b>$</b>
+                            <b class="is-back">{{ component.byn_sign() }}</b>
+                        </div>
+                    </div>
+                    <p class="usd-rate-auto-value"><span id="usd-rate-auto-value"></span> {{ component.byn_sign() }}</p>
+                    <p class="usd-rate-auto-note" id="usd-rate-auto-note"></p>
+                    <button type="button" class="usd-rate-retry" id="usdRateRetry">{{ _('Повторить') }}</button>
+                </div>
+            </div>
+            <p class="usd-rate-hint">{{ _('По новому курсу пересчитаются мероприятия частей 2 и 3. Суммы, введённые вручную, не изменятся.') }}</p>
+            <div class="button-auth-area">
+                <button type="submit" class="main-btn main-btn-primary apple-button">
+                    <span class="btn-text">{{ _('Пересчитать план') }}</span>
+                </button>
+            </div>
+        </form>
+        {#  Таблица, в которой по очереди переворачиваются ячейки, — пока
+            сервер пересчитывает мероприятия. #}
+        <div class="usd-recalc" id="usdRecalc" role="status">
+            {{ component.recalc_scene() }}
+            <p class="usd-recalc-title" id="usd-recalc-title">{{ _('Пересчитываем план') }}</p>
         </div>
     </div>
 </div>

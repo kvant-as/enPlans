@@ -83,6 +83,8 @@ def create_app():
         SESSION_LOGOUT_ENDPOINT='auth.logout',
         SESSION_TIMEOUT_PRIVILEGED=timedelta(hours=9),
         SESSION_TIMEOUT_DEFAULT=timedelta(minutes=60),
+        # По умолчанию 45 с — на столько таймер в шапке обгонял бы сервер.
+        SESSION_ACTIVITY_WRITE_INTERVAL=5,
         # роли, дающие длинное окно; is_admin/is_auditor/is_approver/is_reader
         SESSION_PRIVILEGED_ATTRS=('is_admin', 'is_auditor', 'is_approver', 'is_reader'),
         # main.py запускает приложение с debug=True (как и erespondentN) — без
@@ -172,7 +174,6 @@ def create_app():
     from .routes.plan_bp import plan_bp
     from .routes.api_bp import api_bp
     from .routes.audit_bp import audit_bp
-    from .routes.stat_bp import bp as stat_bp
     from .routes.db_bp import db_bp
 
     app.register_blueprint(views, url_prefix='/')
@@ -180,7 +181,6 @@ def create_app():
     app.register_blueprint(plan_bp, url_prefix='/plans/plan')
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(audit_bp, url_prefix='/')
-    app.register_blueprint(stat_bp, url_prefix='/stat-reports')
     app.register_blueprint(db_bp, url_prefix='/database')
     # Виртуальный помощник — общий компонент common_models.assistant
     # (API /api/chat, обращения в админке /admin/support-chats)
@@ -299,6 +299,9 @@ def create_app():
     def page_not_found(e):
         return render_template('404.html', hide_header=True), 404
     
+    from website.utils.notices import start_digest_worker
+    start_digest_worker(app)
+
     @app.before_request
     def check_admin_access():
         if request.path.startswith('/admin/'):
@@ -386,9 +389,9 @@ def create_app():
         схлопывает \\n в пробел, и вся новость превращалась в один сплошной
         абзац без разбивки.
 
-        CSS для статьи (news.css :: .text_spectrum p / p:first-child)
+        CSS для статьи (base.css :: .news-article-text p)
         рассчитан именно на отдельные <p> — без них пропадают отступы
-        между абзацами и увеличенный первый абзац-лид. Поэтому пустая
+        между абзацами. Поэтому пустая
         строка (два подряд \\n) трактуется как разделитель абзацев, а
         одиночный \\n внутри абзаца — просто как <br>. Текст экранируется,
         HTML-тегами он быть не должен.

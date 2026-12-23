@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from flask import (
-    Blueprint, abort, current_app, g, jsonify, render_template, render_template_string, request, flash, redirect, url_for, send_from_directory
+    Blueprint, abort, current_app, g, jsonify, render_template, render_template_string, request, flash, redirect, url_for
 )
 
 from flask_login import (
@@ -13,15 +13,15 @@ from website.utils.plans import check_and_create_period_directions, generate_uni
 from website.routes.auth import user_with_all_params
 from website.routes.views import owner_only, reader_forbidden, historical_forbidden, org_head_forbidden
 from website.sessions import session_required
-from website.user import send_email
+from website.utils.notices import notify
 
-from website.utils.event import check_eff_rub, check_event_form, create_event_record, parse_number_with_comma, process_event_data, update_double_effect_payback
-from website.utils.teo import save_teo_file, delete_teo_file
+from website.utils.event import check_eff_rub, check_event_form, create_event_record, parse_number_with_comma, parse_usd_rate, process_event_data, recalculate_plan_rub, update_double_effect_payback
+from website.utils.teo import MAX_TEO_FILES, add_teo_files
 
 from ..ecp import CHECK_REQUIRED, CertificateError, check_certificate, check_response, take_sign_check
 
 from .. import db
-from ..models import Direction, Indicator, IndicatorUsage, Notification, Plan, PlanApprovalPath, PlanColumnConfig, PlanExecutor, PlanTicket, Event, Organization, User
+from ..models import Direction, Indicator, IndicatorUsage, Plan, PlanApprovalPath, PlanColumnConfig, PlanExecutor, PlanTicket, Event, EventFile, Organization, User
 
 import logging
 from sqlalchemy.exc import SQLAlchemyError
@@ -455,11 +455,7 @@ def submit_for_signature(token):
     ))
     db.session.commit()
 
-    db.session.add(Notification(
-        user_id=signer.id,
-        message=f'План на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(signer.id, f'План на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     flash('План направлен руководителю на подпись', 'success')
@@ -625,11 +621,7 @@ def forward_internal_signature(token):
     current_plan.pending_signer_user_id = target.id
     db.session.commit()
 
-    db.session.add(Notification(
-        user_id=target.id,
-        message=f'План на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(target.id, f'План на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -760,11 +752,7 @@ def internal_return(token):
     db.session.commit()
 
     if submitted_by_id:
-        db.session.add(Notification(
-            user_id=submitted_by_id,
-            message=f'План на {current_plan.year} год возвращён на доработку: {note[:100]}',
-            created_at=current_utc_time(),
-        ))
+        notify(submitted_by_id, f'План на {current_plan.year} год возвращён на доработку: {note[:100]}', 'plan_rework', current_plan)
         db.session.commit()
 
     flash('План возвращён на доработку', 'success')
@@ -945,11 +933,7 @@ def step_submit_for_signature(token):
         flash('Решение подготовлено: подпишите его ЭЦП или отправьте руководителю организации', 'success')
         return redirect(url_for('plan_bp.plan_actions', token=token))
 
-    db.session.add(Notification(
-        user_id=signer.id,
-        message=f'Решение по плану на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(signer.id, f'Решение по плану на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     flash('Решение направлено руководителю на подпись', 'success')
@@ -1143,11 +1127,7 @@ def step_internal_return(token):
     db.session.commit()
 
     if submitted_by_id:
-        db.session.add(Notification(
-            user_id=submitted_by_id,
-            message=f'Решение по плану на {current_plan.year} год возвращено на повторное рассмотрение',
-            created_at=current_utc_time(),
-        ))
+        notify(submitted_by_id, f'Решение по плану на {current_plan.year} год возвращено на повторное рассмотрение', 'plan_rework', current_plan)
         db.session.commit()
 
     flash('Решение возвращено на повторное рассмотрение', 'success')
@@ -1198,11 +1178,7 @@ def step_forward_signature(token):
 
     db.session.commit()
 
-    db.session.add(Notification(
-        user_id=signer.id,
-        message=f'Решение по плану на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(signer.id, f'Решение по плану на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     flash('Решение направлено руководителю организации на подпись', 'success')
@@ -1757,7 +1733,8 @@ def plan_event(event_type, token):
                         directions=directions,
                         # SendModal=current_plan.is_control,
                         context_menu=True,
-                        has_events=has_events
+                        has_events=has_events,
+                        teo_max_files=MAX_TEO_FILES
                     )
     
 def update_period_eff_values(plan_id, event_type):
@@ -1844,9 +1821,7 @@ def create_event(token):
         db.session.add(new_event)
         db.session.flush()
 
-        teo_file = request.files.get('teo_file')
-        if teo_file and teo_file.filename:
-            save_teo_file(new_event, teo_file)
+        add_teo_files(new_event, request.files.getlist('teo_file'))
 
         db.session.commit()
 
@@ -1867,6 +1842,41 @@ def create_event(token):
         db.session.rollback()
         current_app.logger.error(f'Error creating event for plan_id={current_plan.id}: {str(e)}', exc_info=True)
         return _event_action_response(_server_error('Мероприятие не добавлено'), 'error', event_type, token)
+
+@plan_bp.route('/usd-rate/<token>', methods=['POST'])
+@user_with_all_params()
+@login_required
+@owner_only
+@session_required
+@historical_forbidden
+@org_head_forbidden
+@reader_forbidden
+def change_usd_rate(token):
+    """Новый курс доллара для плана с пересчётом мероприятий."""
+    from website.utils.plans import plan_edit_denial
+    current_plan = g.current_plan
+    denial = plan_edit_denial(current_user, current_plan)
+    if denial:
+        return jsonify({'success': False, 'message': denial}), 403
+
+    try:
+        usd_rate = parse_usd_rate(request.form.get('usd_rate'))
+        recalculated, kept = recalculate_plan_rub(current_plan, usd_rate)
+        # Коммитит курс, мероприятия и время изменения плана вместе.
+        update_ChangeTimePlan(current_plan.id)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f'Error changing USD rate for plan_id={current_plan.id}: {e}', exc_info=True)
+        return jsonify({'success': False, 'message': _server_error('Курс не изменён')}), 500
+
+    message = f'Курс изменён, пересчитано мероприятий: {recalculated}.'
+    if kept:
+        message += f' С эффектом в рублях, введённым вручную, оставлено без изменений: {kept}.'
+    return jsonify({'success': True, 'message': message, 'usd_rate': float(usd_rate)})
+
 
 @plan_bp.route('/edit-event/<int:id>', methods=['POST'])
 @user_with_all_params()
@@ -1890,6 +1900,7 @@ def edit_event(id):
         if current_plan.is_historical:
             return _event_action_response('Это архивная версия плана — только для просмотра', 'error')
 
+        from website.utils.currency_rates import get_plan_toe_cost
         from website.utils.plans import plan_edit_denial
         denial = plan_edit_denial(current_user, current_plan)
         if denial:
@@ -1963,7 +1974,7 @@ def edit_event(id):
                 ObchVolumeFin = 0
                 
                 USD_RATE = float(current_plan.usd_rate) if current_plan.usd_rate else 2.75
-                COST_PER_TOE_USD = float(current_plan.cost_per_toe_usd) if current_plan.cost_per_toe_usd else 260.0
+                COST_PER_TOE_USD = float(get_plan_toe_cost(current_plan))
                 EffRub = int(float(EffTut) * COST_PER_TOE_USD * USD_RATE)
                 Payback = to_decimal_1(0)
                 
@@ -1991,7 +2002,7 @@ def edit_event(id):
                     EffRub = int(to_decimal_2(request.form.get('EffRub')))
                 else:
                     USD_RATE = float(current_plan.usd_rate) if current_plan.usd_rate else 2.75
-                    COST_PER_TOE_USD = float(current_plan.cost_per_toe_usd) if current_plan.cost_per_toe_usd else 260.0
+                    COST_PER_TOE_USD = float(get_plan_toe_cost(current_plan))
                     EffRub = int(float(EffTut) * COST_PER_TOE_USD * USD_RATE)
 
                 if is_manual_eff_rub or current_event.is_increase:
@@ -2032,9 +2043,7 @@ def edit_event(id):
             current_event.is_local = is_local
             current_event.is_corrected = is_corrected
 
-            teo_file = request.files.get('teo_file')
-            if teo_file and teo_file.filename:
-                save_teo_file(current_event, teo_file)
+            add_teo_files(current_event, request.files.getlist('teo_file'))
 
             current_app.logger.info(f'Updated all fields for event {id}, is_local={is_local}, is_corrected={is_corrected}')
 
@@ -2117,27 +2126,19 @@ def delete_eventes(id):
     other_data_indicatorUpdate(current_plan.id)
     return _event_action_response('Мероприятие успешно удалено', 'success', event_type, current_plan.token)
 
-@plan_bp.route('/event/<int:id>/teo', methods=['GET'])
+@plan_bp.route('/event/<int:id>/teo/<int:file_id>', methods=['GET'])
 @user_with_all_params()
 @login_required
 @session_required
-def get_event_teo(id):
+def get_event_teo(id, file_id):
     """Отдаёт файл ТЭО мероприятия. ?download=1 — принудительное скачивание
-    (Content-Disposition: attachment), иначе — показ прямо в браузере (для
-    .pdf) там, где это возможно."""
-    current_event = Event.query.get_or_404(id)
-    if not current_event.teo_filename:
-        abort(404)
+    (Content-Disposition: attachment), ?preview=1 — PDF-копия файла Word для
+    просмотра, иначе — показ прямо в браузере там, где это возможно."""
+    teo_file = EventFile.query.filter_by(id=file_id, event_id=id).first_or_404()
 
-    folder = current_app.config['TEO_UPLOAD_FOLDER']
-    as_attachment = request.args.get('download') == '1'
-
-    return send_from_directory(
-        folder,
-        current_event.teo_filename,
-        as_attachment=as_attachment,
-        download_name=current_event.teo_original_name or current_event.teo_filename
-    )
+    from website.utils.office_pdf import send_attachment
+    return send_attachment(
+        current_app.config['TEO_UPLOAD_FOLDER'], teo_file.filename, teo_file.original_name)
 
 @plan_bp.route('/event/<int:id>/teo', methods=['POST'])
 @user_with_all_params()
@@ -2145,7 +2146,7 @@ def get_event_teo(id):
 @session_required
 @reader_forbidden
 def upload_event_teo(id):
-    """Прикрепление/замена файла ТЭО прямо из графы 20 таблицы мероприятий,
+    """Прикрепление файлов ТЭО прямо из графы 20 таблицы мероприятий,
     без открытия модалки редактирования."""
     current_event = Event.query.get_or_404(id)
 
@@ -2157,17 +2158,16 @@ def upload_event_teo(id):
     if denial:
         return jsonify({'success': False, 'message': denial}), 403
 
-    teo_file = request.files.get('teo_file')
-    if not teo_file or not teo_file.filename:
+    teo_files = [f for f in request.files.getlist('teo_file') if f.filename]
+    if not teo_files:
         return jsonify({'success': False, 'message': 'Файл не выбран'}), 400
 
     try:
-        save_teo_file(current_event, teo_file)
+        add_teo_files(current_event, teo_files)
         db.session.commit()
         return jsonify({
             'success': True,
-            'message': 'Файл ТЭО прикреплён',
-            'teo_original_name': current_event.teo_original_name
+            'message': 'Файл ТЭО прикреплён' if len(teo_files) == 1 else f'Прикреплено файлов ТЭО: {len(teo_files)}',
         })
     except ValueError as e:
         db.session.rollback()
@@ -2177,13 +2177,14 @@ def upload_event_teo(id):
         current_app.logger.error(f'Error uploading TEO file for event {id}: {str(e)}', exc_info=True)
         return jsonify({'success': False, 'message': 'Ошибка при загрузке файла ТЭО'}), 400
 
-@plan_bp.route('/event/<int:id>/teo', methods=['DELETE'])
+@plan_bp.route('/event/<int:id>/teo/<int:file_id>', methods=['DELETE'])
 @user_with_all_params()
 @login_required
 @session_required
 @reader_forbidden
-def delete_event_teo(id):
-    current_event = Event.query.get_or_404(id)
+def delete_event_teo(id, file_id):
+    teo_file = EventFile.query.filter_by(id=file_id, event_id=id).first_or_404()
+    current_event = teo_file.event
 
     if current_event.plan.is_historical:
         return jsonify({'success': False, 'message': 'Это архивная версия плана — только для просмотра'}), 403
@@ -2194,7 +2195,7 @@ def delete_event_teo(id):
         return jsonify({'success': False, 'message': denial}), 403
 
     try:
-        delete_teo_file(current_event)
+        db.session.delete(teo_file)
         db.session.commit()
         return jsonify({'success': True, 'message': 'Файл ТЭО удалён'})
     except Exception as e:

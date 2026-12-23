@@ -1,0 +1,57 @@
+{#  Вкладка «Уведомления»: какие письма получает организация. Видна
+    ответственному за кабинет, сохраняется сразу (cabinet.js,
+    cabinet_bp.set_email_notice). Список писем — utils/notices.py. #}
+{% import 'macros/icons.html' as icons %}
+<div class="profile-tab-panel" data-tab-panel="notices">
+  <div class="employees-header">
+    <div class="employees-header-text">
+      <h1 class="name">{{ _('Уведомления на почту') }}</h1>
+    </div>
+  </div>
+  <p class="cabinet-intro">
+    {% if notices_email %}{{ _('Письма для всей организации приходят на') }} <b>{{ notices_email }}</b>.{% else %}{{ _('У организации не указана почта, письма отправлять некуда.') }}{% endif %}
+    {{ _('Уведомления на сайте остаются, даже если письмо выключено.') }}
+  </p>
+
+  <div class="notice-list" id="emailNotices">
+    {% for group in email_notices %}
+    <section class="notice-group">
+      <h2>{{ _(group.title) }}</h2>
+      {% for n in group['items'] %}
+      <div class="notice-row" data-notice="{{ n.code }}" data-default="{{ n.default }}">
+        <div class="notice-text">
+          <label class="notice-title" for="notice-{{ n.code }}">{{ _(n.title) }}</label>
+          <span class="notice-hint">{{ _(n.hint) }}</span>
+          {% if n.has_daily %}
+          <div class="notice-mode" {% if n.mode == 'off' %}hidden{% endif %}>
+            <div class="cabinet-segment" role="radiogroup" aria-label="{{ _('Как присылать') }}">
+              <label><input type="radio" name="mode-{{ n.code }}" value="daily" {% if n.mode != 'on' %}checked{% endif %} /><span>{{ _('Раз в день') }}</span></label>
+              <label><input type="radio" name="mode-{{ n.code }}" value="on" {% if n.mode == 'on' %}checked{% endif %} /><span>{{ _('О каждом сразу') }}</span></label>
+            </div>
+            <span class="notice-hint" data-mode-hint="daily" {% if n.mode == 'on' %}hidden{% endif %}>{{ _('Одно письмо в 9:00 по рабочим дням: сколько планов поступило и от кого. Если новых нет, письма не будет.') }}</span>
+            <span class="notice-hint" data-mode-hint="on" {% if n.mode != 'on' %}hidden{% endif %}>{{ _('Отдельное письмо на каждый план. Если планов много, писем будет столько же.') }}</span>
+          </div>
+          {% endif %}
+        </div>
+        <input type="checkbox" role="switch" class="notice-switch" id="notice-{{ n.code }}" {% if n.mode != 'off' %}checked{% endif %} />
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+    <section class="notice-group">
+      <h2>{{ _('Включены всегда') }}</h2>
+      {% for title, hint in [
+        (_('Код подтверждения'), _('При регистрации и смене почты')),
+        (_('Восстановление пароля'), _('Ссылка для нового пароля')),
+      ] %}
+      <div class="notice-row">
+        <div class="notice-text">
+          <span class="notice-title">{{ title }}</span>
+          <span class="notice-hint">{{ hint }}</span>
+        </div>
+        <span class="notice-locked" title="{{ _('Выключить нельзя') }}">{{ icons.icon_lock() }}</span>
+      </div>
+      {% endfor %}
+    </section>
+  </div>
+</div>

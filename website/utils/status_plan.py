@@ -1,9 +1,10 @@
 from flask import current_app
 from flask_login import current_user
-from ..models import PlanTicket, Notification, PlanApprovalPath, User
+from ..models import PlanTicket, PlanApprovalPath, User
 
 from common_models.timeutils import current_utc_time
 from website import db
+from .notices import forget_incoming, notify, notify_incoming
 from .plans import to_decimal_1, to_decimal_2
 
 
@@ -115,6 +116,7 @@ def handle_draft_status(plan):
             plan.pending_signer_user_id = plan.internal_signed_by_user_id
             plan.is_signed = False
             plan.is_control = True
+            forget_incoming(plan)
 
         plan.change_time = current_utc_time()
 
@@ -366,6 +368,7 @@ def handle_sent_status(plan, coordinator_ids=None, approver_id=None):
         plan.pending_signer_user_id = None
         plan.submitted_by_user_id = None
 
+        notify_incoming(plan)
         db.session.commit()
 
         return {'message': 'План успешно отправлен на согласование'}
@@ -441,12 +444,7 @@ def handle_sent_without_check_status(plan, current_user, reason=None):
 
             _unlink_stale_remark_tickets(current_path)
 
-            notification = Notification(
-                user_id=plan.user_id,
-                message=f"План {plan.year} возвращен на этап согласования",
-                created_at=current_utc_time()
-            )
-            db.session.add(notification)
+            notify(plan.user_id, f"План {plan.year} возвращен на этап согласования", 'plan_progress', plan)
         else:
             plan.is_sent = True
             plan.is_draft = False
@@ -459,12 +457,7 @@ def handle_sent_without_check_status(plan, current_user, reason=None):
                 {'is_viewed': False, 'viewed_at': None}
             )
 
-            notification = Notification(
-                user_id=plan.user_id,
-                message=f"План {plan.year} возвращен в статус рассмотрения.",
-                created_at=current_utc_time()
-            )
-            db.session.add(notification)
+            notify(plan.user_id, f"План {plan.year} возвращен в статус рассмотрения.", 'plan_progress', plan)
         
         db.session.commit()
         
@@ -543,12 +536,7 @@ def handle_error_status(plan, current_user):
         # в «Подписях» была видна вся история попыток.
         create_plan_snapshot(plan)
 
-        notification = Notification(
-            user_id=plan.user_id,
-            message=f"В плане на {plan.year} год нашли ошибки.",
-            created_at=current_utc_time()
-        )
-        db.session.add(notification)
+        notify(plan.user_id, f"В плане на {plan.year} год нашли ошибки.", 'plan_rework', plan)
         db.session.commit()
         
         return {'message': 'Статус ошибки установлен'}
@@ -608,16 +596,12 @@ def handle_approved_status(plan, current_user):
             plan.is_sent = False
             plan.is_error = False
 
-            notification = Notification(
-                user_id=plan.user_id,
-                message=f"План на {plan.year} был утвержден",
-                created_at=current_utc_time()
-            )
-            db.session.add(notification)
+            notify(plan.user_id, f"План на {plan.year} был утвержден", 'plan_progress', plan)
 
             message = "План полностью согласован и утвержден"
         else:
             message = "Этап успешно согласован"
+            notify_incoming(plan)
         
         db.session.commit()
 
@@ -686,13 +670,9 @@ def handle_admin_confirm_step(plan, path_id, admin_user):
         else:
             notif_message = f"Этап согласования плана на {plan.year} год подтвержден администратором"
             result_message = 'Этап подтвержден администратором'
+            notify_incoming(plan)
 
-        notification = Notification(
-            user_id=plan.user_id,
-            message=notif_message,
-            created_at=now
-        )
-        db.session.add(notification)
+        notify(plan.user_id, notif_message, 'plan_progress', plan)
 
         db.session.commit()
 
@@ -747,12 +727,7 @@ def handle_admin_cancel_step(plan, path_id, admin_user):
 
         plan.audit_time = now
 
-        notification = Notification(
-            user_id=plan.user_id,
-            message=f"Подтверждение этапа согласования плана на {plan.year} год было отменено администратором",
-            created_at=now
-        )
-        db.session.add(notification)
+        notify(plan.user_id, f"Подтверждение этапа согласования плана на {plan.year} год было отменено администратором", 'plan_progress', plan)
 
         db.session.commit()
 

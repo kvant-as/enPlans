@@ -6,6 +6,7 @@ from sqlalchemy import event as sa_event
 
 from website.models import PlanTicket
 from common_models.timeutils import current_utc_time
+from website.utils.office_pdf import preview_filename
 
 ALLOWED_TICKET_ATTACHMENT_EXTENSIONS = {'.pdf', '.doc', '.docx', '.xls', '.xlsx', '.jpg', '.jpeg', '.png'}
 
@@ -65,12 +66,14 @@ def delete_ticket_attachment(ticket):
 
 
 def _remove_file(folder, filename):
-    path = os.path.join(folder, filename)
-    try:
-        if os.path.isfile(path):
-            os.remove(path)
-    except OSError as e:
-        current_app.logger.warning(f'Не удалось удалить файл вложения сообщения {path}: {e}')
+    # Вместе с файлом удаляем и его PDF-копию для просмотра.
+    for name in (filename, preview_filename(filename)):
+        path = os.path.join(folder, name)
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+        except OSError as e:
+            current_app.logger.warning(f'Не удалось удалить файл вложения сообщения {path}: {e}')
 
 
 _ticket_attachment_cleanup_registered = False

@@ -1,14 +1,12 @@
 import io
 import os
-import shutil
-import subprocess
-import tempfile
+import re
 import textwrap
 import zipfile
 from itertools import zip_longest
-from pathlib import Path
 from flask import current_app
 from .models import Direction, Indicator, Plan, Event, IndicatorUsage, Organization
+from .utils.office_pdf import run_soffice
 from .utils.plans import get_display_tut, is_tut_unit, is_whole_unit, round_half_up, tut_decimals
 from sqlalchemy.orm import sessionmaker, joinedload
 
@@ -148,13 +146,37 @@ def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
                 import pythoncom
                 pythoncom.CoUninitialize()
 
+PERIOD_CODES = {"0001", "0002", "0003", "0004"}
+
+
+def sorted_usages(plan):
+    """Показатели в порядке бланка."""
+    return sorted(plan.indicators_usage, key=lambda u: (
+        (0, u.indicator.Group) if u.indicator.Group is not None else (1, float('-inf')),
+        (0, u.indicator.RowN) if u.indicator.RowN is not None else (1, float('-inf')),
+        u.id
+    ))
+
+
+def natural_values(usage):
+    """Значения в единице показателя: ([год-2, год-1, год], знаков после запятой).
+
+    В базе хранятся т у.т., натуральная величина — обратный пересчёт по
+    коэффициенту своего года."""
+    places = 0 if is_whole_unit(usage.indicator.unit.name) else 1
+    return [
+        round_half_up((stored or 0) / (usage.get_coeff_for_year(year) or 1), places)
+        for stored, year in ((usage.QYearBeforePrev, 'before'), (usage.QYearPrev, 'prev'),
+                             (usage.QYearCurrent, 'current'))
+    ], places
+
+
 def export_xml_single(plan: Plan):
     import xml.etree.ElementTree as ET
 
-    export_type = type_of_export(plan)
-
     def text_of(value):
-        return '' if value is None else str(value)
+        # Управляющие символы (из вставленного текста) в XML недопустимы.
+        return '' if value is None else re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', str(value))
 
     root = ET.Element('Plan', id=str(plan.id), year=str(plan.year))
 
@@ -167,6 +189,8 @@ def export_xml_single(plan: Plan):
 
     status_el = ET.SubElement(root, 'Status')
     ET.SubElement(status_el, 'IsDraft').text = text_of(plan.is_draft)
+    ET.SubElement(status_el, 'IsControl').text = text_of(plan.is_control)
+    ET.SubElement(status_el, 'IsSigning').text = text_of(plan.pending_signer_user_id is not None)
     ET.SubElement(status_el, 'IsSent').text = text_of(plan.is_sent)
     ET.SubElement(status_el, 'IsApproved').text = text_of(plan.is_approved)
     ET.SubElement(status_el, 'IsError').text = text_of(plan.is_error)
@@ -177,28 +201,56 @@ def export_xml_single(plan: Plan):
     ET.SubElement(totals_el, 'SavingFuel').text = text_of(plan.saving_fuel)
     ET.SubElement(totals_el, 'ShareEnergy').text = text_of(plan.share_energy)
 
+    rates_el = ET.SubElement(root, 'Rates')
+    ET.SubElement(rates_el, 'UsdRate').text = text_of(plan.usd_rate)
+    ET.SubElement(rates_el, 'CostPerToeUsd').text = text_of(plan.cost_per_toe_usd)
+
+    # Числа те же, что в Excel: QYear* — в единице из атрибута unit,
+    # QYear*Tut — в т у.т. (только если единица показателя другая).
+    display_tut = get_display_tut(plan.indicators_usage)
+    fields = ('QYearBeforePrev', 'QYearPrev', 'QYearCurrent')
     indicators_el = ET.SubElement(root, 'Indicators')
-    for usage in plan.indicators_usage:
+    for usage in sorted_usages(plan):
         indicator = usage.indicator
+        unit_name = indicator.unit.name
         indicator_el = ET.SubElement(
-            indicators_el, 'Indicator',
-            code=text_of(indicator.code if indicator else None),
-            unit=text_of(indicator.unit.name if indicator and indicator.unit else None)
-        )
-        ET.SubElement(indicator_el, 'Name').text = text_of(indicator.name if indicator else None)
-        ET.SubElement(indicator_el, 'QYearBeforePrev').text = text_of(usage.QYearBeforePrev)
-        ET.SubElement(indicator_el, 'QYearPrev').text = text_of(usage.QYearPrev)
-        ET.SubElement(indicator_el, 'QYearCurrent').text = text_of(usage.QYearCurrent)
+            indicators_el, 'Indicator', code=text_of(indicator.code), unit=text_of(unit_name))
+        ET.SubElement(indicator_el, 'Name').text = text_of(indicator.name)
+
+        tut = display_tut[usage.id]
+        if indicator.Group in (5, 6):
+            # Экономия ТЭР считается только на год плана (в бланке — «x»).
+            rows = [('', (None, None, tut[2]))]
+        elif unit_name == '%' or is_tut_unit(unit_name):
+            rows = [('', tut)]
+        else:
+            rows = [('', natural_values(usage)[0]), ('Tut', tut)]
+        for suffix, values in rows:
+            for field, value in zip(fields, values):
+                ET.SubElement(indicator_el, field + suffix).text = text_of(value)
         if usage.note:
             ET.SubElement(indicator_el, 'Note').text = text_of(usage.note)
 
+    def event_type(event):
+        return 'increase' if event.is_increase else ('econom' if event.is_econom else '')
+
+    def is_period(event):
+        return bool(event.direction and event.direction.code in PERIOD_CODES)
+
+    plan_events = sorted(plan.events, key=lambda e: e.id)
+
     events_el = ET.SubElement(root, 'Events')
-    for event in plan.events:
+    for event in plan_events:
+        if is_period(event):
+            continue
         direction = event.direction
+        part = {'econom': '2', 'increase': '3'}.get(event_type(event))
         event_el = ET.SubElement(
             events_el, 'Event',
             code=text_of(event.display_code or (direction.code if direction else None)),
-            type='increase' if event.is_increase else ('econom' if event.is_econom else '')
+            type=event_type(event),
+            section=f"{part}.{2 if event.is_corrected else 1}" if part else '',
+            unit=text_of(direction.unit.name if direction and direction.unit else None)
         )
         ET.SubElement(event_el, 'Name').text = text_of(event.name)
         ET.SubElement(event_el, 'Direction').text = text_of(direction.name if direction else None)
@@ -217,6 +269,16 @@ def export_xml_single(plan: Plan):
         ET.SubElement(event_el, 'MoneyOwn').text = text_of(event.MoneyOwn)
         ET.SubElement(event_el, 'MoneyLoan').text = text_of(event.MoneyLoan)
         ET.SubElement(event_el, 'MoneyOther').text = text_of(event.MoneyOther)
+
+    # Эффект нарастающим итогом по кварталам — отдельно от мероприятий,
+    # чтобы при сложении он не посчитался повторно.
+    periods_el = ET.SubElement(root, 'EventPeriods')
+    for event in sorted((e for e in plan_events if is_period(e) and not e.is_corrected),
+                        key=lambda e: (event_type(e), e.direction.code)):
+        period_el = ET.SubElement(
+            periods_el, 'Period', code=text_of(event.direction.code), type=event_type(event))
+        ET.SubElement(period_el, 'Name').text = text_of(event.name)
+        ET.SubElement(period_el, 'EffCurrYear').text = text_of(event.EffCurrYear)
 
     ET.indent(root, space='  ')
     file_stream = io.BytesIO()
@@ -238,19 +300,11 @@ def xlsx_to_pdf(xlsx_path, pdf_path, excel_app=None):
             workbook.Close(SaveChanges=False)
         return
 
-    soffice = shutil.which('soffice') or shutil.which('libreoffice')
-    if not soffice:
+    result = run_soffice(xlsx_path, os.path.dirname(pdf_path))
+    if result is None:
         raise RuntimeError('Экспорт в PDF временно недоступен: на сервере не установлен LibreOffice. '
                            'Выберите формат Excel или обратитесь в техподдержку.')
 
-    # Отдельный профиль на каждый запуск: с общим профилем второй
-    # одновременный экспорт завершается без файла.
-    with tempfile.TemporaryDirectory(prefix='enplans_lo_', ignore_cleanup_errors=True) as profile:
-        result = subprocess.run(
-            [soffice, f'-env:UserInstallation={Path(profile).as_uri()}', '--headless', '--norestore',
-             '--convert-to', 'pdf', '--outdir', os.path.dirname(pdf_path), xlsx_path],
-            capture_output=True, text=True, errors='replace', timeout=180,
-        )
     if not os.path.exists(pdf_path):
         current_app.logger.error(f'LibreOffice не создал PDF (код {result.returncode}): {result.stderr}')
         raise RuntimeError('Не удалось сформировать PDF. Повторите попытку или выберите формат Excel.')
@@ -1516,13 +1570,7 @@ def export_xlsx_single(plan: Plan):
         row_index = 3
         keep_together = []
 
-        for usage in sorted(plan.indicators_usage,
-            key=lambda u: (
-                (0, u.indicator.Group) if u.indicator.Group is not None else (1, float('-inf')),
-                (0, u.indicator.RowN) if u.indicator.RowN is not None else (1, float('-inf')),
-                u.id
-            )
-        ):
+        for usage in sorted_usages(plan):
             group = usage.indicator.Group
             is_header = group is not None and group != previous_group
             previous_group = group
@@ -1540,14 +1588,7 @@ def export_xlsx_single(plan: Plan):
             elif unit_name == '%' or is_tut_unit(unit_name):
                 lines = [(unit_name, [*tut, tut[2] - tut[1]], tut_decimals(group))]
             else:
-                # В базе хранятся т у.т., натуральная величина — обратный
-                # пересчёт по коэффициенту своего года.
-                places = 0 if is_whole_unit(unit_name) else 1
-                natural = [
-                    round_half_up((stored or 0) / (usage.get_coeff_for_year(year) or 1), places)
-                    for stored, year in ((usage.QYearBeforePrev, 'before'), (usage.QYearPrev, 'prev'),
-                                         (usage.QYearCurrent, 'current'))
-                ]
+                natural, places = natural_values(usage)
                 lines = [
                     (unit_name, [*natural, natural[2] - natural[1]], places),
                     ('т у. т.', [*tut, tut[2] - tut[1]], tut_decimals(group)),
@@ -1765,8 +1806,6 @@ def export_xlsx_single(plan: Plan):
             cell.alignment = center
             cell.font = regular_font_10
             
-        PERIOD_CODES = {"0001", "0002", "0003", "0004"}
-        
         # Те же строки и в том же порядке, что на странице плана
         # (api_bp.get_events_data).
         plan_events = sorted(

@@ -2,7 +2,7 @@ import logging
 from venv import logger
 from flask import current_app, g, request, jsonify, Blueprint, render_template_string
 from flask_login import current_user, login_required
-from sqlalchemy.orm import contains_eager, joinedload
+from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from website.routes.auth import user_with_all_params, login_or_registration_required
 from website.routes.views import owner_only
@@ -512,7 +512,7 @@ def get_events_data(token):
 
     original_events = (Event.query
         .join(Direction, Event.id_direction == Direction.id)
-        .options(direction_eager)
+        .options(direction_eager, selectinload(Event.teo_files))
         .filter(Event.id_plan == current_plan.id)
         .filter(type_filter)
         .filter(Event.is_corrected == False)
@@ -522,7 +522,7 @@ def get_events_data(token):
 
     events_with_changes = (Event.query
         .join(Direction, Event.id_direction == Direction.id)
-        .options(direction_eager)
+        .options(direction_eager, selectinload(Event.teo_files))
         .filter(Event.id_plan == current_plan.id)
         .filter(type_filter)
         .filter(Event.is_corrected == True)
@@ -591,8 +591,7 @@ def get_events_data(token):
             'MoneyLoan': float(event.MoneyLoan) if event.MoneyLoan else None,
             'MoneyOther': float(event.MoneyOther) if event.MoneyOther else None,
             'is_corrected': event.is_corrected,
-            'has_teo': bool(event.teo_filename),
-            'teo_original_name': event.teo_original_name
+            'teo_files': [f.as_dict() for f in event.teo_files]
         }
     
     return jsonify({
@@ -636,48 +635,16 @@ def egr_lookup():
     return jsonify({'success': True, 'data': data})
 
 
-@api_bp.route('/refresh-plan-rates/<token>', methods=['POST'])
+@api_bp.route('/usd-rate', methods=['GET'])
 @login_required
-def refresh_plan_rates(token):
-    from website.models import Plan
-    from website.utils.currency_rates import fetch_usd_rate_from_belarusbank
-    
-    plan = Plan.query.filter_by(token=token).first()
-    if not plan:
-        return jsonify({'success': False, 'error': 'Plan not found'}), 404
-
-    # Меняет данные плана — те же права и блокировки, что у любой правки
-    # содержимого (раньше проверки не было вовсе: любой вошедший мог
-    # переписать курс чужого, в т.ч. отправленного/утверждённого плана).
-    from flask_login import current_user
-    from website.utils.plans import plan_edit_denial
-    denial = plan_edit_denial(current_user, plan)
-    if denial:
-        return jsonify({'success': False, 'error': denial}), 403
-
-    usd_rate, error = fetch_usd_rate_from_belarusbank()
-    
+def current_usd_rate():
+    """Текущий курс доллара для окна «Курс доллара» — план не меняет."""
+    from website.utils.currency_rates import fetch_usd_rate_with_source
+    usd_rate, source = fetch_usd_rate_with_source()
     if usd_rate is None:
-        return jsonify({'success': False, 'error': error}), 500
-    
-    plan.usd_rate = usd_rate
-    
-    if plan.cost_per_toe_usd is None or plan.cost_per_toe_usd <= 0:
-        plan.cost_per_toe_usd = 260.0
-    
-    try:
-        from website import db
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'usd_rate': float(plan.usd_rate),
-            'cost_per_toe_usd': float(plan.cost_per_toe_usd)
-        })
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'error': str(e)}), 500
-    
+        return jsonify({'success': False, 'message': 'Не удалось получить курс. Введите его вручную.'}), 502
+    return jsonify({'success': True, 'usd_rate': float(usd_rate), 'source': source})
+
 @api_bp.route('/notifications', methods=['GET'])
 @user_with_all_params()
 @login_required
@@ -733,8 +700,15 @@ def mark_notification_read(notification_id):
     return jsonify({'success': False, 'error': 'Уведомление не найдено'}), 404
 
 @api_bp.route('/stat-data/<int:organization_id>')
+@login_required
 def get_stat_data(organization_id):
+    # Те же, кому виден блок «Данные из статистики» (macros/components.html).
+    org = current_user.organization
+    if not (current_user.is_admin or (org and org.is_region_management)):
+        return jsonify({'success': False, 'message': 'Недостаточно прав'}), 403
+
     try:
+        from website.utils.stat_parse import period_label
         stat_reports = StatPlan.query.filter_by(
             organization_id=organization_id
         ).all()
@@ -792,18 +766,21 @@ def get_stat_data(organization_id):
             '1780': {'report': '4-tek', 'row': '1780', 'col': '3', 'subtract': ['1780_5', '1780_6']},
         }
 
-        indicator_names = {
-            ind.code: ind.name
+        indicators = {
+            ind.code: ind
             for ind in Indicator.query.filter(Indicator.code.in_(mapping.keys())).all()
         }
         for code, mapping_item in mapping.items():
-            mapping_item['name'] = indicator_names.get(code, f'Показатель {code}')
+            indicator = indicators.get(code)
+            mapping_item['name'] = indicator.name if indicator else f'Показатель {code}'
+            mapping_item['unit'] = indicator.unit.name if indicator and indicator.unit else ''
 
         result = {
             'success': True,
             'organization_id': organization_id,
             'years': [],
             'data': {},
+            'periods': {},
             'mapping': mapping
         }
 
@@ -817,6 +794,9 @@ def get_stat_data(organization_id):
                 result['data'][year] = {}
             
             report_type = report.type
+            # Неполный год с годовым планом не сравнивается (PlanStatControl.js).
+            if (report.months or 12) < 12:
+                result['periods'].setdefault(year, {})[report_type] = period_label(report.months)
             
             if report_type not in result['data'][year]:
                 result['data'][year][report_type] = []

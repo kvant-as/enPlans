@@ -389,3 +389,20 @@ def delete_department(department_id):
     db.session.delete(department)
     db.session.commit()
     return jsonify({'success': True})
+
+
+@cabinet_bp.route('/email-notices', methods=['POST'])
+@cabinet_owner_required
+def set_email_notice():
+    """Вкладка «Уведомления»: какие письма получает организация."""
+    from common_models.email_notices import drop_digest_items, set_mode
+    from website.utils.notices import NOTICES
+    data = _payload()
+    code, mode = data.get('code'), data.get('mode')
+    if code not in NOTICES or mode not in NOTICES[code][3]:
+        return _fail('Неизвестная настройка')
+    set_mode(current_user.organization_id, code, mode, current_user.id)
+    if mode == 'off':
+        drop_digest_items(code, organization_id=current_user.organization_id)
+    db.session.commit()
+    return jsonify({'success': True})

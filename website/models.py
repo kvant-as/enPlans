@@ -5,7 +5,7 @@
 import secrets
 import string
 
-from sqlalchemy import Numeric, UniqueConstraint
+from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint
 from sqlalchemy.orm import backref
 
 from common_models import (
@@ -152,6 +152,21 @@ class PlanExecutor(db.Model):
     user = db.relationship('User')
 
 
+class ToeCost(db.Model):
+    """Стоимость 1 т у.т. на год плана. При создании плана значение
+    копируется в Plan.cost_per_toe_usd, поэтому правка здесь не меняет
+    уже созданные планы."""
+    __tablename__ = 'toe_costs'
+    __table_args__ = (
+        UniqueConstraint('year', name='uq_toe_costs_year'),
+        CheckConstraint('cost_usd > 0', name='ck_toe_costs_cost_usd_positive'),
+        {'schema': 'enplans'},
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    year = db.Column(db.Integer, nullable=False)
+    cost_usd = db.Column(Numeric(precision=10, scale=2), nullable=False)
+
+
 class Plan(db.Model):
     __tablename__ = 'plans'
     __table_args__ = {'schema': 'enplans'}
@@ -293,13 +308,11 @@ class Event(db.Model):
     is_econom = db.Column(db.Boolean)
     is_increase = db.Column(db.Boolean)
 
-    teo_filename = db.Column(db.String(255))
-    teo_original_name = db.Column(db.String(400))
-    teo_uploaded_at = db.Column(db.DateTime)
-
     order = db.Column(db.Integer, default=None)
     plan = db.relationship("Plan", back_populates="events")
     direction = db.relationship('Direction', backref='events', foreign_keys=[id_direction])
+    teo_files = db.relationship('EventFile', back_populates='event', cascade='all, delete-orphan',
+                                order_by='EventFile.id')
 
     def as_dict(self):
         is_double_effect = self.direction.is_econom and self.direction.is_increase if self.direction else False
@@ -329,9 +342,26 @@ class Event(db.Model):
             'is_double_effect': is_double_effect,
             'direction_code': self.direction.code if self.direction else None,
             'direction_name': self.direction.name if self.direction else None,
-            'has_teo': bool(self.teo_filename),
-            'teo_original_name': self.teo_original_name
+            'teo_files': [f.as_dict() for f in self.teo_files]
         }
+
+
+class EventFile(db.Model):
+    """Файл ТЭО мероприятия (графа 20), до MAX_TEO_FILES на мероприятие.
+    Сам файл — в TEO_UPLOAD_FOLDER под именем filename (utils/teo.py)."""
+    __tablename__ = 'event_files'
+    __table_args__ = {'schema': 'enplans'}
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey('enplans.events.id'), nullable=False, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    original_name = db.Column(db.String(400))
+    uploaded_at = db.Column(db.DateTime)
+
+    event = db.relationship('Event', back_populates='teo_files')
+
+    def as_dict(self):
+        return {'id': self.id, 'name': self.original_name or 'ТЭО'}
+
 
 class Indicator(db.Model):
     __tablename__ = 'indicators'
@@ -412,6 +442,8 @@ class StatPlan(db.Model):
     organization_id = db.Column(db.Integer, db.ForeignKey("core.organization.id"), nullable=False)
     type = db.Column(db.String(10), nullable=False)
     year = db.Column(db.Integer, nullable=False)
+    # За сколько месяцев с начала года отчёт; пусто — за весь год (старые загрузки).
+    months = db.Column(db.Integer, nullable=True)
     uploaded_by_id = db.Column(db.Integer, db.ForeignKey("core.user.id"), nullable=True)
     uploaded_at = db.Column(db.DateTime)
     organization = db.relationship("Organization", backref="stat_plans")
@@ -471,7 +503,7 @@ class StatPlanValue(db.Model):
 __all__ = [
     'User', 'Organization', 'Region', 'Ministry',
     'Notification', 'PlanApprovalPath', 'PlanColumnConfig', 'PlanExecutor', 'Plan',
-    'PlanTicket', 'DirUnit', 'Direction', 'News', 'Event', 'Indicator',
+    'PlanTicket', 'DirUnit', 'Direction', 'News', 'Event', 'EventFile', 'Indicator',
     'IndicatorUsage', 'StatPlan', 'StatPlanValue', 'ChatMessage', 'Chat',
     'Role', 'generate_static_token',
 ]

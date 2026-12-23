@@ -1,0 +1,27 @@
+LibreOffice на Linux-сервере (Ubuntu / Debian)
+
+Нужен для просмотра файлов doc/docx и экспорта планов в PDF.
+На Windows не нужен: там работают установленные Word и Excel.
+
+1. Установить программу:
+
+   sudo apt update
+   sudo apt install -y libreoffice-writer-nogui libreoffice-calc-nogui
+
+   Если пакеты не найдены:
+   sudo apt install -y libreoffice-writer libreoffice-calc
+
+2. Установить шрифты (Times New Roman, Arial и замена Calibri):
+
+   sudo apt install -y ttf-mscorefonts-installer fonts-crosextra-carlito
+   sudo fc-cache -f
+
+   При установке нужно принять лицензию Microsoft.
+   Если пакет не найден, включите раздел multiverse (Ubuntu)
+   или contrib (Debian) и повторите.
+
+3. Проверить (должна появиться версия):
+
+   soffice --version
+
+4. Перезапустить сайт. Настраивать ничего не нужно.

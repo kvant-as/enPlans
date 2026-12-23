@@ -1,6 +1,6 @@
 import logging
 from datetime import timedelta
-from flask import Blueprint, current_app, flash, redirect, request, g, jsonify, render_template_string, abort, send_from_directory
+from flask import Blueprint, current_app, flash, redirect, request, g, jsonify, render_template_string, abort
 from flask_login import login_required, current_user
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
@@ -422,15 +422,10 @@ def get_ticket_attachment(token, ticket_id):
     if not ticket or not ticket.attachment_filename:
         abort(404)
 
-    folder = current_app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER']
-    as_attachment = request.args.get('download') == '1'
-
-    return send_from_directory(
-        folder,
-        ticket.attachment_filename,
-        as_attachment=as_attachment,
-        download_name=ticket.attachment_original_name or ticket.attachment_filename
-    )
+    from website.utils.office_pdf import send_attachment
+    return send_attachment(
+        current_app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER'], ticket.attachment_filename,
+        ticket.attachment_original_name)
 
 @audit_bp.route('/create-ticket/<token>', methods=['POST'])
 @user_with_all_params()

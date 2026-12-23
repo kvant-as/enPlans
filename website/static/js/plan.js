@@ -22,6 +22,7 @@ class PlanEvents {
         this.initCollapseSections();
         this.initColumnResize();
         this.initAjaxForms();
+        this.initUsdRateModal();
         this.initTeoCellClicks();
     }
 
@@ -46,7 +47,7 @@ class PlanEvents {
 
             if (btn) {
                 e.preventDefault();
-                window.TeoViewer?.open(btn.dataset.teoId, btn.dataset.teoName);
+                this.openTeoFiles(btn);
             }
             // для uploadLabel preventDefault не вызывается — нужно, чтобы
             // клик по <label> штатно открыл системный диалог выбора файла
@@ -58,17 +59,88 @@ class PlanEvents {
 
             const label = input.closest('.teo-cell-upload');
             const eventId = label?.dataset.teoUploadId;
-            const file = input.files[0];
-            if (!eventId || !file) return;
+            if (!eventId || !input.files.length) return;
 
-            await this.uploadTeoFile(eventId, file);
+            await this.uploadTeoFiles(eventId, [...input.files]);
+            input.value = '';
         });
     }
 
-    async uploadTeoFile(eventId, file) {
+    // Один файл открывается сразу, из нескольких — выбор в меню под скрепкой.
+    openTeoFiles(btn) {
+        const wasOpen = this.teoMenuButton === btn;
+        this.closeTeoMenu?.();
+        if (wasOpen) return;
+
+        const eventId = btn.dataset.teoId;
+        const files = [...this.originalEvents, ...this.eventsWithChanges]
+            .find((row) => String(row.id) === eventId)?.teo_files || [];
+        const open = (file) => window.TeoViewer?.open(`/plans/plan/event/${eventId}/teo/${file.id}`, file.name);
+        if (files.length < 2) {
+            if (files.length) open(files[0]);
+            return;
+        }
+
+        const menu = document.createElement('div');
+        menu.className = 'teo-file-menu';
+        menu.setAttribute('role', 'group');
+        menu.setAttribute('aria-label', 'Файлы ТЭО');
+        files.forEach((file) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.title = file.name;
+            const ext = document.createElement('span');
+            ext.className = 'teo-file-menu-ext';
+            ext.textContent = file.name.split('.').pop().toUpperCase();
+            const name = document.createElement('span');
+            name.className = 'teo-file-menu-name';
+            name.textContent = file.name;
+            item.append(ext, name);
+            item.addEventListener('click', () => {
+                this.closeTeoMenu();
+                open(file);
+            });
+            menu.append(item);
+        });
+        document.body.append(menu);
+
+        const anchor = btn.getBoundingClientRect();
+        const { offsetWidth: width, offsetHeight: height } = menu;
+        const below = anchor.bottom + 6;
+        menu.style.left = `${Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))}px`;
+        menu.style.top = `${below + height > window.innerHeight - 8 ? Math.max(8, anchor.top - height - 6) : below}px`;
+
+        const controller = new AbortController();
+        const { signal } = controller;
+        this.teoMenuButton = btn;
+        btn.setAttribute('aria-expanded', 'true');
+        this.closeTeoMenu = () => {
+            controller.abort();
+            menu.remove();
+            btn.setAttribute('aria-expanded', 'false');
+            this.teoMenuButton = null;
+            this.closeTeoMenu = null;
+        };
+        document.addEventListener('click', (e) => {
+            if (!menu.contains(e.target) && !btn.contains(e.target)) this.closeTeoMenu();
+        }, { signal, capture: true });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            this.closeTeoMenu();
+            btn.focus();
+        }, { signal });
+        // Меню стоит на месте, а таблица из-под него уехала бы.
+        document.addEventListener('scroll', (e) => {
+            if (!menu.contains(e.target)) this.closeTeoMenu();
+        }, { signal, capture: true });
+        window.addEventListener('resize', () => this.closeTeoMenu(), { signal });
+        menu.firstElementChild.focus({ preventScroll: true });
+    }
+
+    async uploadTeoFiles(eventId, files) {
         await this.withScrollPreserved(async () => {
             const formData = new FormData();
-            formData.append('teo_file', file);
+            files.forEach((file) => formData.append('teo_file', file));
             const data = await postAjax(`/plans/plan/event/${eventId}/teo`, formData);
             this.notify(data.message, data.success);
             if (data.success) await this.refreshTable();
@@ -186,9 +258,11 @@ class PlanEvents {
     }
 
     renderTeoCell(row) {
-        if (row.has_teo) {
-            const name = this.escapeHtml(row.teo_original_name || 'ТЭО');
-            return `<button type="button" class="teo-cell-icon" data-teo-id="${row.id}" data-teo-name="${name}" title="${name}">`
+        const files = row.teo_files || [];
+        if (files.length) {
+            const title = this.escapeHtml(files.length === 1 ? files[0].name : `Файлы ТЭО: ${files.length}`);
+            const popup = files.length > 1 ? ' aria-haspopup="true" aria-expanded="false"' : '';
+            return `<button type="button" class="teo-cell-icon" data-teo-id="${row.id}" title="${title}" aria-label="${title}"${popup}>`
                 + this.teoPaperclipSvg()
                 + `</button>`;
         }
@@ -196,8 +270,8 @@ class PlanEvents {
         // Файл не прикреплён — ячейка внешне пустая, но кликабельная зона
         // (скрытый input[type=file]) позволяет прикрепить ТЭО прямо из
         // таблицы, без открытия модалки редактирования.
-        return `<label class="teo-cell-upload" data-teo-upload-id="${row.id}" title="Прикрепить ТЭО">`
-            + `<input type="file" class="teo-cell-upload-input" accept=".doc,.docx,.pdf">`
+        return `<label class="teo-cell-upload" data-teo-upload-id="${row.id}" title="Прикрепить файлы ТЭО">`
+            + `<input type="file" class="teo-cell-upload-input" accept=".doc,.docx,.pdf" multiple>`
             + this.teoPaperclipSvg()
             + `</label>`;
     }
@@ -406,6 +480,138 @@ class PlanEvents {
                 this.submitEventForm(editForm, 'EditEventModal');
             });
         }
+    }
+
+    // Окно «Курс доллара»: курс вводят сами или берут текущий, после
+    // сохранения сервер пересчитывает мероприятия плана.
+    initUsdRateModal() {
+        const button = document.getElementById('usdRateButton');
+        const modal = document.getElementById('usdRateModal');
+        if (!button || !modal) return;
+
+        const form = document.getElementById('usdRateForm');
+        const input = document.getElementById('usd-rate-input');
+        const manualButton = document.getElementById('usdRateManual');
+        const autoButton = document.getElementById('usdRateAuto');
+        const autoPane = document.getElementById('usdRateAutoPane');
+        const autoValue = document.getElementById('usd-rate-auto-value');
+        const autoNote = document.getElementById('usd-rate-auto-note');
+        const recalc = document.getElementById('usdRecalc');
+        const recalcTitle = document.getElementById('usd-recalc-title');
+        const submitButton = form.querySelector('button[type="submit"]');
+        const errorBox = document.getElementById('usd-rate-error');
+        const shown = document.getElementById('plan-usd-rate');
+        const format = (rate) => Number(rate).toFixed(4).replace('.', ',');
+        const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const showError = (text) => {
+            errorBox.textContent = text || '';
+            errorBox.style.display = text ? 'block' : 'none';
+        };
+
+        let autoRate = null;
+        let isAuto = false;
+        let isLoading = false;
+        let isSaving = false;
+        const updateSubmit = () => {
+            submitButton.disabled = isSaving || (isAuto && autoRate === null);
+        };
+
+        const loadRate = async () => {
+            if (isLoading) return;
+            isLoading = true;
+            autoRate = null;
+            autoPane.dataset.state = 'loading';
+            autoNote.textContent = 'Узнаём курс в банке';
+            updateSubmit();
+            let data = null;
+            try {
+                // Пауза — чтобы при быстром ответе монета не мелькала.
+                [data] = await Promise.all([
+                    fetch('/api/usd-rate').then((response) => response.json()),
+                    pause(900),
+                ]);
+            } catch (e) {
+                data = null;
+            }
+            isLoading = false;
+            if (data?.success) {
+                autoRate = format(data.usd_rate);
+                autoValue.textContent = autoRate;
+                autoNote.textContent = `за 1 $ по курсу ${data.source}`;
+                autoPane.dataset.state = 'ready';
+            } else {
+                autoNote.textContent = 'Не удалось получить курс. Повторите или введите его вручную.';
+                autoPane.dataset.state = 'failed';
+            }
+            updateSubmit();
+        };
+
+        const setMode = (auto) => {
+            isAuto = auto;
+            form.classList.toggle('is-auto', auto);
+            manualButton.setAttribute('aria-pressed', String(!auto));
+            autoButton.setAttribute('aria-pressed', String(auto));
+            showError('');
+            updateSubmit();
+            if (auto && autoRate === null) loadRate();
+            if (!auto) input.focus();
+        };
+
+        handleModal(modal, button, modal.querySelector('.close'));
+        button.addEventListener('click', () => {
+            if (isSaving) return;
+            autoRate = null;
+            input.value = /\d/.test(shown.textContent) ? shown.textContent.trim() : '';
+            setMode(false);
+        });
+        manualButton.addEventListener('click', () => setMode(false));
+        autoButton.addEventListener('click', () => setMode(true));
+        document.getElementById('usdRateRetry').addEventListener('click', loadRate);
+        input.addEventListener('input', () => showError(''));
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (submitButton.disabled) return;
+            showError('');
+            isSaving = true;
+            updateSubmit();
+            recalcTitle.textContent = 'Пересчитываем план';
+            recalc.classList.add('is-active');
+            try {
+                const formData = new FormData(form);
+                if (isAuto) formData.set('usd_rate', autoRate);
+                // Ошибку показываем сразу, успех — когда анимация успела
+                // сыграть и таблица уже обновлена.
+                const minimum = pause(1400);
+                const data = await postAjax(form.action, formData);
+                if (!data.success) {
+                    if (isAuto) {
+                        autoNote.textContent = data.message;
+                        autoPane.dataset.state = 'failed';
+                    } else {
+                        showError(data.message);
+                    }
+                    return;
+                }
+                shown.textContent = format(data.usd_rate);
+                // Окна мероприятий считают по курсу, загруженному раньше.
+                window.eventModalManager?.fetchPlanRates();
+                if (document.getElementById('eventTable')) {
+                    await this.withScrollPreserved(() => this.refreshTable());
+                }
+                await minimum;
+                recalcTitle.textContent = 'План пересчитан';
+                recalc.classList.add('is-done');
+                await pause(900);
+                modal.classList.remove('active');
+                this.notify(data.message, true);
+                await pause(300);
+            } finally {
+                recalc.classList.remove('is-active', 'is-done');
+                isSaving = false;
+                updateSubmit();
+            }
+        });
     }
 
     async submitEventForm(form, modalId) {
@@ -942,11 +1148,12 @@ class TableContextMenu {
         this.scrollRowIntoView(next);
     }
 
-    // Шапка таблицы закреплена и закрывает верхние строки, поэтому обычного
+    // Шапка и заголовок раздела закреплены и закрывают строки, поэтому обычного
     // scrollIntoView мало.
     scrollRowIntoView(row) {
         const rect = row.getBoundingClientRect();
-        const top = this.table.tHead.getBoundingClientRect().bottom;
+        const section = row.parentElement.previousElementSibling?.querySelector('.group-header');
+        const top = this.table.tHead.getBoundingClientRect().bottom + (section?.offsetHeight || 0);
         const bottom = window.innerHeight - 20;
         if (rect.top < top) window.scrollBy({ top: rect.top - top, behavior: 'instant' });
         else if (rect.bottom > bottom) window.scrollBy({ top: rect.bottom - bottom, behavior: 'instant' });
@@ -1107,14 +1314,35 @@ const TableCollapseManager = (function() {
                     arrow.style.transform = 'rotate(-90deg)';
                     arrow.style.transition = 'transform 0.3s ease';
                 }
+                keepHeaderVisible(header);
             }
         }
+    }
+
+    // Раздел свернули из середины: таблица стала короче, и его заголовок
+    // оказался бы выше шапки. Возвращаем его на место под шапкой.
+    function keepHeaderVisible(header) {
+        const section = header.parentElement;
+        const box = header.closest('.table-container');
+        if (!box) return;
+
+        section.style.position = 'static';
+        section.style.transform = '';
+        const top = section.getBoundingClientRect().top;
+        section.style.position = '';
+
+        const style = box.style;
+        const limit = parseFloat(style.getPropertyValue('--head-top')) + parseFloat(style.getPropertyValue('--head-height'));
+        if (top < limit) window.scrollBy({ top: top - limit, behavior: 'instant' });
+        syncTableHead();
     }
     
     function initHeaders() {
         groupHeaders = document.querySelectorAll('.group-header');
         
         groupHeaders.forEach(header => {
+            if (header.dataset.collapseBound) return;
+            header.dataset.collapseBound = 'true';
             header.style.cursor = 'pointer';
             
             const isCollapsed = header.getAttribute('data-collapsed') === 'true';
@@ -1145,11 +1373,9 @@ const TableCollapseManager = (function() {
     }
     
     return {
+        // Вызывается и после AJAX-перехода (page-nav.js): таблица уже другая,
+        // обработанные заголовки пропускает initHeaders.
         init: function(options = {}) {
-            if (isInitialized) {
-                return;
-            }
-            
             const config = {
                 autoInit: options.autoInit !== false,
                 initiallyCollapsed: options.initiallyCollapsed || [],
@@ -1206,6 +1432,7 @@ const TableCollapseManager = (function() {
         destroy: function() {
             groupHeaders.forEach(header => {
                 const newHeader = header.cloneNode(true);
+                delete newHeader.dataset.collapseBound;
                 header.parentNode.replaceChild(newHeader, header);
             });
             
@@ -3005,25 +3232,33 @@ function syncTableHead() {
     if (!head) return;
 
     // На телефоне разделы плана — внизу экрана, их не считаем.
-    const menuBottom = Math.max(0, ...Array.from(
-        document.querySelectorAll('.fixed-header, .plan-header-bar-wrap, .header-cont.planed'),
+    // 8 — отступ от меню, такой же, как между самими панелями меню.
+    const menuBottom = 8 + Math.max(0, ...Array.from(
+        document.querySelectorAll('.fixed-header, .plan-header-bar-wrap, .plan-version-switcher, .header-cont.planed'),
         (el) => el.getBoundingClientRect())
         .filter((rect) => rect.top < window.innerHeight / 2)
         .map((rect) => rect.bottom));
 
     // На низком экране вся шапка не оставит места строкам — закрепляем
-    // только её нижнюю строку с номерами столбцов.
+    // только её нижнюю строку с номерами столбцов (+1 — линия над ней).
     const height = head.offsetHeight;
-    const cut = window.innerHeight - menuBottom - height < 200 ? height - head.rows[head.rows.length - 1].offsetHeight : 0;
+    const cut = window.innerHeight - menuBottom - height < 200 ? height - head.rows[head.rows.length - 1].offsetHeight - 1 : 0;
     const top = menuBottom - cut;
-    const passed = top - box.getBoundingClientRect().top - box.clientTop;
+    const boxTop = box.getBoundingClientRect().top;
+    const passed = top - boxTop;
     const wide = table.offsetWidth > box.clientWidth + 1;
 
     box.classList.toggle('is-wide', wide);
-    box.classList.toggle('is-stuck', passed > 0);
+    box.classList.toggle('is-stuck', boxTop < menuBottom);
     box.style.setProperty('--head-top', `${top}px`);
+    box.style.setProperty('--head-height', `${height}px`);
     head.style.transform = wide && passed > 0
         ? `translateY(${Math.min(passed, table.offsetHeight - height)}px)` : '';
+    table.querySelectorAll('tbody:has(> .group-header)').forEach((section) => {
+        const shift = Math.min(passed + height - section.offsetTop,
+            table.offsetHeight - section.offsetTop - section.offsetHeight);
+        section.style.transform = wide && shift > 0 ? `translateY(${shift}px)` : '';
+    });
     // Меню полупрозрачное: часть шапки, ушедшую под него, закрываем фоном.
     box.style.setProperty('--head-cut', `${Math.max(0, menuBottom - head.getBoundingClientRect().top)}px`);
 

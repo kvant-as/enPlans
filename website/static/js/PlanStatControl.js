@@ -1,4 +1,7 @@
 class PlanStatControl {
+    static reportLabels = { '12-tek': '12-ТЭК', '4-tek': '4-ТЭК' };
+    static logTabs = { mismatch: 'Не совпадает', missing: 'Нет в плане', other: 'Прочее' };
+
     constructor(tableId, isRegionManagement, isAdmin) {
         this.table = document.getElementById(tableId);
         if (!this.table) {
@@ -24,8 +27,11 @@ class PlanStatControl {
         this.tutYearColumns = {};
         this.logContainer = null;
         this.logs = [];
+        this.logTab = null;
+        this.comparedCount = 0;
         this.indicatorsEnabled = this.getCookie('stat_indicators_enabled') !== 'false';
         this.logsVisible = this.getCookie('stat_logs_visible') === 'true';
+        this.logsLarge = this.getCookie('stat_logs_large') === 'true';
         this.isInitialized = false;
         this.hasStatData = false;
         this.load();
@@ -49,46 +55,50 @@ class PlanStatControl {
         document.cookie = name + '=' + value + '; expires=' + date.toUTCString() + '; path=/';
     }
 
-    addLog(message, type) {
-        type = type || 'info';
-        const timestamp = new Date().toLocaleTimeString();
-        this.logs.push({ timestamp, message, type });
-        this.renderLogs();
+    // group — вкладка окна «Информация» (logTabs). note — строка или части,
+    // где каждая вторая (число) выделяется жирным.
+    addLog(group, name, note = '', value = '') {
+        this.logs.push({ group, name, note, value });
+    }
+
+    emptyLogText(group) {
+        if (group === 'missing') return 'Все показатели из статистики есть в плане';
+        if (group === 'other') return 'Других замечаний нет';
+        return this.comparedCount ? 'Все значения совпадают' : 'Показатели не сравнивались, причина на вкладке «Прочее»';
     }
 
     renderLogs() {
         if (!this.logContainer) return;
-        const textarea = this.logContainer.querySelector('#logs-textarea');
-        if (!textarea) return;
-        textarea.value = '';
-        if (this.logs.length === 0) {
-            textarea.value = 'Нет замечаний. Все значения совпадают.';
-            return;
-        }
-        this.logs.forEach(log => {
-            const color = log.type === 'error' ? '🔴' : log.type === 'warn' ? '🟡' : '🟢';
-            textarea.value += `[${log.timestamp}] ${color} ${log.message}\n`;
-        });
-        textarea.scrollTop = textarea.scrollHeight;
-    }
+        const count = (group) => this.logs.filter(log => log.group === group).length;
+        const groups = Object.keys(PlanStatControl.logTabs);
+        // Пока вкладку не выбрали, открыта первая, где есть замечания.
+        const active = this.logTab || groups.find(count) || groups[0];
+        const node = (tag, className, text) => {
+            const el = document.createElement(tag);
+            el.className = className;
+            el.textContent = text;
+            return el;
+        };
 
-    clearLogs() {
-        this.logs = [];
-        this.renderLogs();
-        if (this.logContainer) {
-            this.hideLogContainer();
-            this.logsVisible = false;
-            this.setCookie('stat_logs_visible', 'false');
-            const logToggleBtn = document.getElementById('statLogToggleBtn');
-            if (logToggleBtn) {
-                logToggleBtn.classList.remove('active');
-                const status = document.getElementById('statLogStatus');
-                if (status) {
-                    status.textContent = 'Выкл';
-                    status.className = 'toggle-status status-off';
-                }
+        this.logContainer.querySelectorAll('.stat-log-tab').forEach(tab => {
+            tab.setAttribute('aria-pressed', String(tab.dataset.group === active));
+            tab.querySelector('span').textContent = count(tab.dataset.group);
+        });
+
+        const list = this.logContainer.querySelector('.stat-log-list');
+        list.replaceChildren(...this.logs.filter(log => log.group === active).map(log => {
+            const row = node('li', 'stat-log-row', '');
+            const text = node('div', '', log.name);
+            if (log.note) {
+                const note = node('div', 'stat-log-note', '');
+                note.append(...[].concat(log.note).map((part, i) => (i % 2 ? node('b', '', part) : part)));
+                text.append(note);
             }
-        }
+            row.append(text);
+            if (log.value) row.append(node('div', `stat-log-value${active === 'mismatch' ? ' is-diff' : ''}`, log.value));
+            return row;
+        }));
+        if (!list.children.length) list.append(node('li', 'stat-log-empty', this.emptyLogText(active)));
     }
 
     showLogContainer() {
@@ -99,15 +109,7 @@ class PlanStatControl {
         this.logContainer.classList.add('visible');
         this.logsVisible = true;
         this.setCookie('stat_logs_visible', 'true');
-        const logToggleBtn = document.getElementById('statLogToggleBtn');
-        if (logToggleBtn) {
-            logToggleBtn.classList.add('active');
-            const status = document.getElementById('statLogStatus');
-            if (status) {
-                status.textContent = 'Вкл';
-                status.className = 'toggle-status status-on';
-            }
-        }
+        this.setLogSwitch(true);
     }
 
     hideLogContainer() {
@@ -115,29 +117,25 @@ class PlanStatControl {
         this.logContainer.classList.remove('visible');
         this.logContainer.classList.add('hidden');
         setTimeout(() => {
+            // Успели включить снова, пока окно исчезало.
+            if (this.logsVisible) return;
             this.logContainer.style.display = 'none';
             this.logContainer.classList.remove('hidden');
         }, 300);
         this.logsVisible = false;
         this.setCookie('stat_logs_visible', 'false');
-        const logToggleBtn = document.getElementById('statLogToggleBtn');
-        if (logToggleBtn) {
-            logToggleBtn.classList.remove('active');
-            const status = document.getElementById('statLogStatus');
-            if (status) {
-                status.textContent = 'Выкл';
-                status.className = 'toggle-status status-off';
-            }
-        }
+        this.setLogSwitch(false);
     }
 
-    toggleLogContainer() {
-        if (!this.logContainer) return;
-        if (this.logContainer.style.display === 'block' && !this.logContainer.classList.contains('hidden')) {
-            this.hideLogContainer();
-        } else {
-            this.showLogContainer();
-        }
+    setLogSwitch(on) {
+        const logSwitch = document.getElementById('statLogToggleBtn');
+        if (logSwitch) logSwitch.checked = on;
+    }
+
+    // Содержимое страницы: при переходе без перезагрузки (page-nav.js) окна
+    // исчезают вместе с ней, а не копятся в body.
+    pageRoot() {
+        return this.table.closest('#page-content') || document.body;
     }
 
     createLogContainer() {
@@ -150,93 +148,79 @@ class PlanStatControl {
         this.logContainer.innerHTML = `
             <div class="stat-log-header">
                 <span class="stat-log-title">Информация</span>
-                <button class="stat-log-clear-btn" title="Очистить логи">
+                <button type="button" class="stat-log-size-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path class="stat-log-size-grow" d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>
+                        <path class="stat-log-size-shrink" d="M19 11h-6V5M13 11l7-7M5 13h6v6M11 13l-7 7"/>
+                    </svg>
+                </button>
+                <button type="button" class="stat-log-clear-btn" title="Закрыть" aria-label="Закрыть">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M18 6L6 18"/>
                         <path d="M6 6L18 18"/>
                     </svg>
                 </button>
             </div>
-            <textarea id="logs-textarea" class="stat-log-textarea" readonly></textarea>
+            <div class="stat-log-tabs">
+                ${Object.entries(PlanStatControl.logTabs).map(([group, label]) => `
+                    <button type="button" class="stat-log-tab" data-group="${group}">${label} <span></span></button>
+                `).join('')}
+            </div>
+            <ul class="stat-log-list" tabindex="0"></ul>
         `;
         
-        document.body.appendChild(this.logContainer);
+        this.pageRoot().appendChild(this.logContainer);
         
         const clearBtn = this.logContainer.querySelector('.stat-log-clear-btn');
         clearBtn.addEventListener('click', () => {
-            this.clearLogs();
+            this.hideLogContainer();
+        });
+        this.logContainer.querySelector('.stat-log-size-btn').addEventListener('click', () => {
+            this.setLogSize(!this.logsLarge);
+            this.setCookie('stat_logs_large', String(this.logsLarge));
+        });
+        this.setLogSize(this.logsLarge);
+        this.logContainer.querySelectorAll('.stat-log-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                this.logTab = tab.dataset.group;
+                this.renderLogs();
+                this.logContainer.querySelector('.stat-log-list').scrollTop = 0;
+            });
         });
     }
 
+    setLogSize(large) {
+        this.logsLarge = large;
+        this.logContainer.classList.toggle('is-large', large);
+        const button = this.logContainer.querySelector('.stat-log-size-btn');
+        button.title = large ? 'Уменьшить окно' : 'Увеличить окно';
+        button.setAttribute('aria-label', button.title);
+    }
+
     initUI() {
-        const logToggleBtn = document.getElementById('statLogToggleBtn');
-        const logStatus = document.getElementById('statLogStatus');
-        if (logToggleBtn) {
-            if (this.logsVisible) {
-                logToggleBtn.classList.add('active');
-                if (logStatus) {
-                    logStatus.textContent = 'Вкл';
-                    logStatus.className = 'toggle-status status-on';
-                }
-            } else {
-                logToggleBtn.classList.remove('active');
-                if (logStatus) {
-                    logStatus.textContent = 'Выкл';
-                    logStatus.className = 'toggle-status status-off';
-                }
-            }
-            logToggleBtn.addEventListener('click', () => {
-                this.toggleLogContainer();
+        const logSwitch = document.getElementById('statLogToggleBtn');
+        if (logSwitch) {
+            // Окно было открыто в прошлый раз — открываем снова.
+            if (this.logsVisible) this.showLogContainer();
+            logSwitch.disabled = false;
+            logSwitch.addEventListener('change', () => {
+                if (logSwitch.checked) this.showLogContainer();
+                else this.hideLogContainer();
             });
         }
 
-        const indicatorToggleBtn = document.getElementById('statIndicatorToggleBtn');
-        const indicatorStatus = document.getElementById('statIndicatorStatus');
-        if (indicatorToggleBtn) {
-            if (!this.hasStatData) {
-                indicatorToggleBtn.classList.add('non');
-                indicatorToggleBtn.style.opacity = '0.5';
-                indicatorToggleBtn.style.cursor = 'not-allowed';
-                if (indicatorStatus) {
-                    indicatorStatus.textContent = 'Нет данных';
-                    indicatorStatus.className = 'toggle-status status-off';
-                }
-                return;
-            }
-            
-            if (this.indicatorsEnabled) {
-                indicatorToggleBtn.classList.add('active');
-                if (indicatorStatus) {
-                    indicatorStatus.textContent = 'Вкл';
-                    indicatorStatus.className = 'toggle-status status-on';
-                }
-            } else {
-                indicatorToggleBtn.classList.remove('active');
-                if (indicatorStatus) {
-                    indicatorStatus.textContent = 'Выкл';
-                    indicatorStatus.className = 'toggle-status status-off';
-                }
-            }
-            indicatorToggleBtn.addEventListener('click', () => {
-                if (!this.hasStatData) return;
-                this.indicatorsEnabled = !this.indicatorsEnabled;
-                this.setCookie('stat_indicators_enabled', String(this.indicatorsEnabled));
-                this.toggleIndicators(this.indicatorsEnabled);
-                if (this.indicatorsEnabled) {
-                    indicatorToggleBtn.classList.add('active');
-                    if (indicatorStatus) {
-                        indicatorStatus.textContent = 'Вкл';
-                        indicatorStatus.className = 'toggle-status status-on';
-                    }
-                } else {
-                    indicatorToggleBtn.classList.remove('active');
-                    if (indicatorStatus) {
-                        indicatorStatus.textContent = 'Выкл';
-                        indicatorStatus.className = 'toggle-status status-off';
-                    }
-                }
-            });
-        }
+        const indicatorSwitch = document.getElementById('statIndicatorToggleBtn');
+        if (!indicatorSwitch) return;
+        const emptyHint = document.getElementById('statIndicatorEmpty');
+        if (emptyHint) emptyHint.hidden = this.hasStatData;
+        if (!this.hasStatData) return;
+        indicatorSwitch.checked = this.indicatorsEnabled;
+        indicatorSwitch.disabled = false;
+        indicatorSwitch.addEventListener('change', () => {
+            this.indicatorsEnabled = indicatorSwitch.checked;
+            this.setCookie('stat_indicators_enabled', String(this.indicatorsEnabled));
+            this.toggleIndicators(this.indicatorsEnabled);
+        });
     }
 
     toggleIndicators(enabled) {
@@ -272,7 +256,7 @@ class PlanStatControl {
             if (!data.success) {
                 console.error('stat error', data.message);
                 this.hasStatData = false;
-                this.addLog(`Статистические данные не найдены для организации ${this.organizationId}`, 'error');
+                this.addLog('other', 'Статистика по этой организации не загружена');
                 this.initUI();
                 this.renderLogs();
                 return;
@@ -281,11 +265,8 @@ class PlanStatControl {
             this.hasStatData = true;
             this.mapping = data.mapping;
             this.statData = data.data;
+            this.statPeriods = data.periods || {};
             this.statYears = data.years.map(Number).filter(y => y < this.planYear);
-            
-            if (this.statYears.length === 0) {
-                this.addLog(`Нет данных статистики за годы, предшествующие ${this.planYear}`, 'warn');
-            }
             
             this.buildYearColumns();
             this.initUI();
@@ -295,7 +276,7 @@ class PlanStatControl {
         } catch (e) {
             console.error('[STAT CONTROL] load error', e);
             this.hasStatData = false;
-            this.addLog(`Ошибка загрузки статистических данных: ${e.message}`, 'error');
+            this.addLog('other', 'Не удалось загрузить статистику', 'Обновите страницу');
             await this.waitForTableReady();
             this.createLogContainer();
             this.initUI();
@@ -306,6 +287,7 @@ class PlanStatControl {
     waitForTableReady() {
         return new Promise((resolve) => {
             const checkTable = () => {
+                if (!this.table.isConnected) return;
                 const rows = this.tbody?.querySelectorAll('tr') || [];
                 const hasRealRows = rows.length > 0 && !rows[0].textContent.includes('loading-spinner');
                 const hasDataCode = rows.length > 0 && rows[0].dataset.code !== undefined;
@@ -357,33 +339,28 @@ class PlanStatControl {
     }
 
     check() {
-        if (Object.keys(this.natYearColumns).length === 0) {
-            console.warn('[STAT CONTROL] no year columns found');
-            this.addLog('Столбцы для проверки не найдены', 'warn');
-            return;
+        // Проверка идёт заново и после правки показателя — без повторов.
+        this.logs = [];
+        this.comparedCount = 0;
+        const years = this.statYears.filter(year => this.natYearColumns[year] !== undefined);
+        if (years.length === 0) {
+            this.addLog('other', `В статистике нет данных за ${this.planYear - 2} и ${this.planYear - 1} годы`);
         }
-
-        const statCodes = Object.keys(this.mapping);
-        const planCodes = [];
-        const rows = this.tbody?.querySelectorAll('tr') || [];
-        rows.forEach(row => {
-            const code = row.dataset.code;
-            if (code) planCodes.push(code);
-        });
-
-        statCodes.forEach(code => {
-            if (!planCodes.includes(code)) {
-                const indicatorName = this.mapping[code]?.name || code;
-                this.addLog(`Показатель «${indicatorName}» есть в статистике, но отсутствует в плане`, 'warn');
-            }
-        });
+        this.logSkippedReports(years);
 
         Object.entries(this.mapping).forEach(([planCode, mappingItem]) => {
-            const indicatorName = mappingItem.name || planCode;
+            const fullName = (mappingItem.name || planCode).replace(/,?\s*в том числе:?\s*$/i, '');
+            const indicatorName = fullName.charAt(0).toUpperCase() + fullName.slice(1);
             const planRows = this.findPlanRows(planCode);
             const planTr = planRows[0];
             if (!planTr) {
-                this.addLog(`Показатель «${indicatorName}» не найден в таблице`, 'error');
+                // Без числа в статистике показателю и незачем быть в плане.
+                years.filter(year => this.isComparable(year, mappingItem.report)).forEach(year => {
+                    const value = this.getStatValue(year, mappingItem);
+                    if (!value) return;
+                    this.addLog('missing', indicatorName, this.sourceText(mappingItem.report, year),
+                        `${value.toLocaleString('ru-RU', { maximumFractionDigits: 3 })} ${mappingItem.unit || ''}`.trim());
+                });
                 return;
             }
 
@@ -398,12 +375,10 @@ class PlanStatControl {
             const isTutUnit = isTutOrPercentUnit(unitName);
             const columns = isTutUnit ? this.tutYearColumns : this.natYearColumns;
 
-            this.statYears.forEach(year => {
+            years.forEach(year => {
+                if (!this.isComparable(year, mappingItem.report)) return;
                 const column = columns[year];
-                if (column === undefined) {
-                    this.addLog(`Столбец для года ${year} не найден`, 'warn');
-                    return;
-                }
+                this.comparedCount += 1;
 
                 // Один вид топлива может стоять в плане несколькими
                 // строками — со статистикой сравнивается их сумма.
@@ -415,18 +390,42 @@ class PlanStatControl {
                 const statValue = this.getStatValue(year, mappingItem);
 
                 planRows.forEach((row, index) => {
-                    this.paint(row, column, planCell, statValue, year, indicatorName, mappingItem.report, index === 0);
+                    this.paint(row, column, planCell, statValue, year, indicatorName, mappingItem.report, planRows.length, index === 0);
                 });
             });
         });
 
-        if (this.logs.length === 0) {
-            this.addLog('Все значения совпадают', 'info');
-        } else {
-            this.addLog(`Проверка завершена. Найдено ${this.logs.length} замечаний`, 'info');
-        }
-
         this.renderLogs();
+    }
+
+    // Сравнивать можно только загруженный отчёт за полный год: иначе все
+    // показатели выглядели бы расхождением.
+    isComparable(year, report) {
+        return Boolean(this.statData[year]?.[report]) && !this.statPeriods[year]?.[report];
+    }
+
+    logSkippedReports(years) {
+        years.forEach(year => {
+            Object.entries(PlanStatControl.reportLabels).forEach(([report, label]) => {
+                if (this.isComparable(year, report)) return;
+                const period = this.statPeriods[year]?.[report];
+                if (period) this.addLog('other', `${label} за ${year} год не сравнивается`, `Загружен только за ${period}`);
+                else this.addLog('other', `${label} за ${year} год не загружен`);
+            });
+        });
+    }
+
+    sourceText(report, year) {
+        return `${PlanStatControl.reportLabels[report] || report}, ${year}\u00a0г.`;
+    }
+
+    formatNumber(value, decimals) {
+        return value.toLocaleString('ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    formatDiff(plan, stat, decimals) {
+        const diff = plan - stat;
+        return (diff > 0 ? '+' : '−') + this.formatNumber(Math.abs(diff), decimals);
     }
 
     getUnitName(row) {
@@ -494,7 +493,7 @@ class PlanStatControl {
         return Number(String(value).replace(/\s/g, '').replace(',', '.'));
     }
 
-    paint(row, column, planCell, stat, year, indicatorName, report, log = true) {
+    paint(row, column, planCell, stat, year, indicatorName, report, rowCount, log = true) {
         const cells = row.querySelectorAll('td');
         const cell = cells[column];
         if (!cell) return;
@@ -521,12 +520,16 @@ class PlanStatControl {
         } else {
             cell.classList.add('stat-cell', 'mismatch');
             cell.classList.remove('match');
-            indicator.title = `Не совпадает: план ${plan} != статистика ${stat}`;
 
-            if (log) this.addLog(`Не совпадает: «${indicatorName}», год ${year}, план ${plan}, статистика ${stat}`, 'error');
+            if (log) {
+                const { decimals } = planCell;
+                this.addLog('mismatch', indicatorName,
+                    ['План ', this.formatNumber(plan, decimals), ', статистика ', this.formatNumber(statRounded, decimals), `. ${this.sourceText(report, year)}`],
+                    this.formatDiff(plan, statRounded, decimals));
+            }
 
             const showTooltip = (e) => {
-                this.showTooltip(stat, year, indicatorName, report, e, plan);
+                this.showTooltip({ stat: statRounded, plan, decimals: planCell.decimals, year, report, rowCount }, e);
             };
             
             const updatePosition = (e) => {
@@ -552,68 +555,54 @@ class PlanStatControl {
     }
 
     createTooltip() {
-        if (this.tooltipElement) {
-            this.tooltipElement.remove();
-            this.tooltipElement = null;
-        }
-        
+        if (this.tooltipElement) return;
         this.tooltipElement = document.createElement('div');
         this.tooltipElement.className = 'stat-tooltip';
         this.tooltipElement.innerHTML = `
-            <div class="tooltip-indicator-name" id="stat-name-display"></div>
-            <div class="tooltip-title">Статистика</div>
-            <div class="tooltip-value" id="stat-value-display"></div>
-            <div class="tooltip-divider"></div>
-            <div class="tooltip-details">
-                <span id="stat-year-display"></span>
-                <span>·</span>
-                <span id="stat-report-display"></span>
+            <div class="stat-tooltip-main">
+                <span>По статистике <b data-stat="value"></b></span>
+                <span class="stat-tooltip-diff" data-stat="diff"></span>
             </div>
+            <div class="stat-tooltip-note" data-stat="total"></div>
+            <div class="stat-tooltip-note" data-stat="source"></div>
         `;
-        
-        document.body.appendChild(this.tooltipElement);
+        this.pageRoot().appendChild(this.tooltipElement);
     }
 
-    showTooltip(statValue, year, indicatorName, report, event, planValue) {
+    // Название показателя и число плана не повторяем: они видны в таблице.
+    // Исключение — топливо, записанное несколькими строками: сверяется сумма.
+    showTooltip({ stat, plan, decimals, year, report, rowCount }, event) {
         this.createTooltip();
+        const set = (name, text) => { this.tooltipElement.querySelector(`[data-stat="${name}"]`).textContent = text; };
 
-        const nameDisplay = this.tooltipElement.querySelector('#stat-name-display');
-        const valueDisplay = this.tooltipElement.querySelector('#stat-value-display');
-        const yearDisplay = this.tooltipElement.querySelector('#stat-year-display');
-        const reportDisplay = this.tooltipElement.querySelector('#stat-report-display');
-
-        nameDisplay.textContent = indicatorName;
-        valueDisplay.textContent = statValue;
-        yearDisplay.textContent = year;
-        reportDisplay.textContent = report;
+        const diff = plan - stat;
+        let diffText = this.formatDiff(plan, stat, decimals);
+        if (stat) {
+            const percent = Math.abs(diff / stat) * 100;
+            diffText += percent < 0.05
+                ? ' (менее 0,1 %)'
+                : ` (${diff > 0 ? '+' : '−'}${percent.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} %)`;
+        }
+        set('value', this.formatNumber(stat, decimals));
+        set('diff', diffText);
+        set('total', rowCount > 1 ? `В плане всего: ${this.formatNumber(plan, decimals)}` : '');
+        set('source', this.sourceText(report, year));
 
         this.tooltipElement.style.display = 'block';
         this.updateTooltipPosition(event);
     }
 
+    // Справа от ячейки, по её середине: соседние строки столбца остаются
+    // видны. Не помещается — слева.
     updateTooltipPosition(event) {
         if (!this.tooltipElement) return;
-        
-        const x = event.clientX + 15;
-        const y = event.clientY + 15;
-        
-        const tooltipRect = this.tooltipElement.getBoundingClientRect();
-        const windowWidth = window.innerWidth;
-        const windowHeight = window.innerHeight;
-        
-        let left = x;
-        let top = y;
-        
-        if (x + tooltipRect.width > windowWidth) {
-            left = event.clientX - tooltipRect.width - 15;
-        }
-        
-        if (y + tooltipRect.height > windowHeight) {
-            top = event.clientY - tooltipRect.height - 15;
-        }
-        
-        this.tooltipElement.style.left = left + 'px';
-        this.tooltipElement.style.top = top + 'px';
+        const cell = event.currentTarget.getBoundingClientRect();
+        const { width, height } = this.tooltipElement.getBoundingClientRect();
+        const gap = 6;
+        const left = cell.right + gap + width > window.innerWidth ? cell.left - gap - width : cell.right + gap;
+        const top = cell.top + (cell.height - height) / 2;
+        this.tooltipElement.style.left = `${Math.max(gap, left)}px`;
+        this.tooltipElement.style.top = `${Math.max(gap, Math.min(top, window.innerHeight - height - gap))}px`;
     }
 
     hideTooltip() {

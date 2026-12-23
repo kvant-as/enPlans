@@ -63,19 +63,24 @@ def fetch_usd_rate_from_cbr():
         response.raise_for_status()
         
         data = response.json()
-        usd_rate = Decimal(str(data['Valute']['USD']['Value']))
+        # Курсы ЦБ РФ — в российских рублях, поэтому белорусский курс
+        # доллара считаем через BYN.
+        usd, byn = data['Valute']['USD'], data['Valute']['BYN']
+        usd_rate = (Decimal(str(usd['Value'])) / usd['Nominal']) / (Decimal(str(byn['Value'])) / byn['Nominal'])
         usd_rate = usd_rate.quantize(Decimal('0.0001'))
         
         return usd_rate, None
     except Exception as e:
         return None, f'CBR error: {str(e)}'
 
-def fetch_usd_rate_from_any_source():
+def fetch_usd_rate_with_source():
+    """Текущий курс и чей он (в родительном падеже: «по курсу …») или
+    (None, None), если не ответил ни один источник."""
     sources = [
-        ('BelarusBank', fetch_usd_rate_from_belarusbank),
-        ('NBRB', fetch_usd_rate_from_nbrb),
-        ('NationalBank', fetch_usd_rate_from_national_bank),
-        ('CBR', fetch_usd_rate_from_cbr),
+        ('Беларусбанка', fetch_usd_rate_from_belarusbank),
+        ('Нацбанка', fetch_usd_rate_from_nbrb),
+        ('Нацбанка', fetch_usd_rate_from_national_bank),
+        ('ЦБ РФ', fetch_usd_rate_from_cbr),
     ]
     
     for source_name, source_func in sources:
@@ -83,48 +88,34 @@ def fetch_usd_rate_from_any_source():
         
         if usd_rate is not None:
             current_app.logger.info(f'Successfully fetched USD rate from {source_name}: {usd_rate}')
-            return usd_rate, None
+            return usd_rate, source_name
         else:
             current_app.logger.warning(f'Failed to fetch from {source_name}: {error}')
             continue
     
-    return None, 'All USD rate sources failed'
+    return None, None
 
-def update_plan_rates(plan):
-    updated = False
-    error_message = None
-    usd_rate_result = None
-    cost_result = None
-    
-    if plan.usd_rate is None or plan.usd_rate <= 0:
-        usd_rate, error = fetch_usd_rate_from_any_source()
-        
-        if usd_rate is None:
-            error_message = f'Failed to fetch USD rate: {error}'
-            current_app.logger.error(f'Cannot update USD rate for plan_id={plan.id}: {error_message}')
-            return None, None, error_message
-        else:
-            plan.usd_rate = usd_rate
-            updated = True
-            current_app.logger.info(f'USD rate set for plan_id={plan.id}: {usd_rate}')
-    
-    if updated:
-        try:
-            from website import db
-            db.session.commit()
-            current_app.logger.info(f'Rates saved for plan_id={plan.id}')
-        except Exception as e:
-            current_app.logger.error(f'Error saving rates to plan_id={plan.id}: {str(e)}')
-            db.session.rollback()
-            return None, None, str(e)
-    
-    usd_rate_result = float(plan.usd_rate) if plan.usd_rate else None
-    cost_result = float(plan.cost_per_toe_usd) if plan.cost_per_toe_usd else None
-    
-    if usd_rate_result is None:
-        return None, None, 'USD rate not available and could not be fetched'
-    
-    return usd_rate_result, cost_result, None
+def fetch_usd_rate_from_any_source():
+    usd_rate, _ = fetch_usd_rate_with_source()
+    if usd_rate is None:
+        return None, 'All USD rate sources failed'
+    return usd_rate, None
+
+def get_toe_cost(year):
+    """Стоимость 1 т у.т. (долл. США) на год из таблицы toe_costs или None."""
+    from website.models import ToeCost
+    row = ToeCost.query.filter_by(year=year).first()
+    return row.cost_usd if row else None
+
+def get_plan_toe_cost(plan):
+    """Стоимость 1 т у.т. для расчётов: записанная в плане, а если её там
+    нет — по году плана. Бросает ValueError, если год не заполнен."""
+    if plan.cost_per_toe_usd and plan.cost_per_toe_usd > 0:
+        return plan.cost_per_toe_usd
+    cost = get_toe_cost(plan.year)
+    if cost is None:
+        raise ValueError(f'На {plan.year} год не задана стоимость 1 т у.т.')
+    return cost
 
 def get_usd_rate_with_fallback(plan):
     if plan.usd_rate and float(plan.usd_rate) > 0:

@@ -31,7 +31,7 @@
     <script defer src="https://cdn.jsdelivr.net/gh/millkivey/apple-buttons@1.0.0/apple-buttons.min.js"></script>
   </head>
   <body>
-    {% import 'macros/svg_icons.html' as icons %}
+    {% import 'macros/icons.html' as icons %}
     {% import 'macros/affects.html' as affects %}
     {% import 'macros/components.html' as component %}
 
@@ -53,6 +53,12 @@
             
             <div class="header-bside">
                 {% if current_user.is_authenticated %}
+                    {# Время до автоматического выхода — session-guard.js #}
+                    <div class="svg-btn tooltip-btn session-clock" data-glass="button" id="sessionClock" role="timer">
+                        {{ icons.icon_clock() }}
+                        <span id="sessionClockValue">--:--</span>
+                        <span class="tooltip-text">{{ _('До выхода из системы') }}</span>
+                    </div>
                     <div class="notif-wrapper">
                         <button type="button" data-glass="button" class="svg-btn tooltip-btn" id="notifBtn">
                             {{ icons.icon_bell() }} 
@@ -213,7 +219,7 @@
         </nav>
     </header>
 
-    <div id="confirmModal" class="modal">
+    <div id="confirmModal" class="modal modal-confirm">
       <div class="modal-content" style = "max-width: 450px;">
             <div class="modal-header">
                 
@@ -239,34 +245,32 @@
 
     {% if plan and plan.is_draft and (plan.plan_type is none or plan.plan_type == '') and current_user.is_authenticated and current_user.organization %}
     <div id="planTypeModal" class="modal active-delay">
-      <div class="modal-content" style="width: fit-content">
+      <div class="modal-content usage-modal">
         <div class="modal-header">
-          <h1>{{ _('Какое у вас потребление?') }}</h1>
+          <h1 id="usage-title">{{ _('Какое у вас потребление?') }}</h1>
         </div>
-        <form action="{{ url_for('views.edit_plan_type', token=plan.token) }}" method="POST" class="radio-org-form">
+        {# Выбор делается один раз, поэтому заранее ничего не отмечено и кнопка ждёт выбора. #}
+        <form action="{{ url_for('views.edit_plan_type', token=plan.token) }}" method="POST" autocomplete="off"
+              onchange="this.querySelector('button[type=submit]').disabled = false">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-          <div class="radio-org-container two-col">
-            <label>
-              <input type="radio" name="entity_type" value="organization_org_small" class="radio-org-input" checked />
-              <div class="radio-org-card" data-type="organization">
-                {{ icons.icon_pie() }}
-                <div class="radio-org-subtitle">Организация с потреблением</div>
-                <div class="radio-org-title">До 25 тыс. т у. т. включительно</div>
-              </div>
+          <div class="usage-options" role="radiogroup" aria-labelledby="usage-title">
+            <label class="usage-option">
+              <input type="radio" name="entity_type" value="organization_org_small" required />
+              <span class="usage-mark">{{ icons.icon_check() }}</span>
+              {{ component.usage_columns('small', [(0, 0, 10), (1, 0, 16), (0, 1, 8), (1, 1, 12)]) }}
+              <b>{{ _('До 25 тыс. т у.т.') }}</b>
+              <small>{{ _('включительно') }}</small>
             </label>
-
-            <label>
-              <input type="radio" name="entity_type" value="organization_org_large" class="radio-org-input" />
-              <div class="radio-org-card" data-type="organization">
-                {{ icons.icon_building() }}
-                <div class="radio-org-subtitle">Организация с потреблением</div>
-                <div class="radio-org-title">Более 25 тыс. т у. т.</div>
-              </div>
+            <label class="usage-option">
+              <input type="radio" name="entity_type" value="organization_org_large" required />
+              <span class="usage-mark">{{ icons.icon_check() }}</span>
+              {{ component.usage_columns('large', [(0, 0, 64), (1, 0, 46), (0, 1, 52), (1, 1, 30)]) }}
+              <b>{{ _('Более 25 тыс. т у.т.') }}</b>
             </label>
           </div>
+          <p class="usage-hint">{{ _('От выбора зависят титульный лист и подписи при экспорте плана.') }}</p>
           <div class="button-auth-area">
-            <button type="submit" class="no-submit-button blue">
-              {{ icons.icon_check() }}
+            <button type="submit" class="main-btn main-btn-primary apple-button" disabled>
               <span class="btn-text">{{ _('Подтвердить') }}</span>
             </button>
           </div>
@@ -446,10 +450,12 @@
     {#  #page-content — то, что подменяет AJAX-навигация (static/js/page-nav.js)
         при переходах между страницами сайта. display: contents —
         обёртка не участвует в раскладке, вёрстка страниц не меняется. #}
+    <script src="{{ url_for('static', filename='js/page-scope.js') }}"></script>
     <div id="page-content" class="page-content">
       {% block content %}
       {% endblock %}
     </div>
+    <script>PageScope.endFirst();</script>
 
     {#  Flash-сообщения — JSON-ом, чтобы их могла показать и AJAX-навигация
         (сообщения с сервера при этом приходят вместе с HTML страницы). #}
@@ -500,9 +506,9 @@
                 </p>
             </div>
             <div class="cookie-banner-buttons">
-                <button type="button" class="cookie-btn" data-cookie-action="reject">Отклонить</button>
-                <button type="button" class="cookie-btn" data-cookie-action="accept">Принять все</button>
-                <button type="button" class="cookie-btn cookie-btn-ghost" data-cookie-action="settings">Настроить</button>
+                <button type="button" class="main-btn main-btn-primary apple-button cookie-btn" data-cookie-action="reject">Отклонить</button>
+                <button type="button" class="main-btn main-btn-primary apple-button cookie-btn" data-cookie-action="accept">Принять все</button>
+                <button type="button" class="main-btn apple-button cookie-btn cookie-btn-ghost" data-cookie-action="settings">Настроить</button>
             </div>
         </div>
     </section>
@@ -568,6 +574,7 @@
                                     <tr><td><code>enplans-info-modal</code></td><td>Приветственное окно уже показано</td><td>1 год</td></tr>
                                     <tr><td><code>stat_indicators_enabled</code></td><td>Показ индикаторов контроля плана</td><td>1 год</td></tr>
                                     <tr><td><code>stat_logs_visible</code></td><td>Показ журнала проверки плана</td><td>1 год</td></tr>
+                                    <tr><td><code>stat_logs_large</code></td><td>Размер окна журнала проверки плана</td><td>1 год</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -576,9 +583,9 @@
             </div>
 
             <div class="cookie-settings-foot">
-                <button type="button" class="cookie-btn" data-cookie-action="reject">Отклонить все</button>
-                <button type="button" class="cookie-btn" data-cookie-action="accept">Принять все</button>
-                <button type="button" class="cookie-btn cookie-btn-primary" data-cookie-action="save">Сохранить выбор</button>
+                <button type="button" class="main-btn apple-button cookie-btn cookie-btn-outline" data-cookie-action="reject">Отклонить все</button>
+                <button type="button" class="main-btn apple-button cookie-btn cookie-btn-outline" data-cookie-action="accept">Принять все</button>
+                <button type="button" class="main-btn main-btn-primary apple-button cookie-btn" data-cookie-action="save">Сохранить выбор</button>
             </div>
         </div>
     </dialog>
@@ -609,7 +616,7 @@
                     <div class="contact-info">
                         <div class="contact-item">
                             {{ icons.icon_mail() }}
-                            <a href="mailto:energoeffect@gosstandart.gov.by">energoeffect@gosstandart.gov.by</a>
+                            <a href="mailto:energoeffect@gosstandart.gov.by">energoeffect@<wbr>gosstandart.gov.by</a>
                         </div>
                         <div class="contact-item">
                             {{ icons.icon_map_pin() }}

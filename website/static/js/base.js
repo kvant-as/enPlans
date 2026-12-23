@@ -2816,7 +2816,7 @@ if (sidebarClose) {
 }
 
 if (sidebarUser) {
-    sidebarUser.querySelectorAll(".nav-menu-item:not(#logoutButton)").forEach((item) => {
+    sidebarUser.querySelectorAll(".nav-menu-item").forEach((item) => {
         item.addEventListener("click", closeSidebar);
     });
 }
@@ -3018,7 +3018,7 @@ document.addEventListener('DOMContentLoaded', initApprovalAdminForms);
 
 // Файл, прикреплённый к сообщению (замечанию) в чате согласования плана —
 // клик по скрепке открывает тот же drawer-просмотрщик, что и у ТЭО (см.
-// static/js/teo-viewer.js), только с явным URL вместо id мероприятия.
+// static/js/teo-viewer.js).
 document.addEventListener('click', (e) => {
     const chip = e.target.closest('.ticket-attachment-chip');
     if (!chip) return;
@@ -3027,7 +3027,7 @@ document.addEventListener('click', (e) => {
     const name = chip.dataset.ticketAttachmentName || '';
     if (!url || !window.TeoViewer) return;
 
-    window.TeoViewer.open(url, name, url);
+    window.TeoViewer.open(url, name);
 });
 // Кнопка отправки auth-форм неактивна, пока обязательные поля не заполнены.
 // <form data-require-valid>; поле пароля-подтверждения сверяется через data-cm-pwmatch.

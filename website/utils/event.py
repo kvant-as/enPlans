@@ -2,7 +2,7 @@ import logging
 import re
 from decimal import Decimal
 from flask import current_app
-from .currency_rates import get_usd_rate_with_fallback, update_plan_rates
+from .currency_rates import get_plan_toe_cost, get_usd_rate_with_fallback
 from .plans import to_decimal_2, to_decimal_1, generate_unique_display_code
 from website.models import Event
 from common_models import db
@@ -87,6 +87,65 @@ def check_eff_rub(value):
                          'проверьте графу [6], т у.т.')
 
 
+def parse_usd_rate(raw):
+    """Курс доллара из формы. Бросает ValueError с понятным текстом."""
+    raw = (raw or '').strip().replace(',', '.')
+    if not re.fullmatch(r'\d{1,3}(\.\d{1,4})?', raw) or Decimal(raw) <= 0:
+        raise ValueError('Введите курс доллара: число больше нуля, не больше четырёх знаков после запятой')
+    return Decimal(raw)
+
+
+def recalculate_plan_rub(plan, usd_rate):
+    """Ставит плану новый курс и пересчитывает по нему мероприятия: эффект в
+    рублях (графа 7) и, в Части 2, срок окупаемости (графа 10).
+
+    Введённое вручную не трогает: код 1013 в Части 2, а в Части 3 — суммы,
+    которые не совпадают с расчётом по прежнему курсу, и срок окупаемости
+    (кроме «двойного эффекта» — его система считает сама).
+    Возвращает (пересчитано, оставлено как есть). Не коммитит."""
+    cost = float(get_plan_toe_cost(plan))
+    old_rate = float(plan.usd_rate) if plan.usd_rate else None
+    new_rate = float(usd_rate)
+    recalculated = kept = 0
+    double_directions = set()
+
+    for event in plan.events:
+        code = event.direction.code if event.direction else None
+        if code in ('0001', '0002', '0003', '0004') or event.EffTut is None:
+            continue
+        eff_tut = float(event.EffTut)
+
+        if event.is_increase:
+            # ±1 — форма округляет, а сервер отбрасывает копейки.
+            is_manual = old_rate is None or abs((event.EffRub or 0) - eff_tut * cost * old_rate) > 1
+        else:
+            is_manual = code == '1013'
+        if is_manual:
+            kept += 1
+            continue
+
+        eff_rub = int(eff_tut * cost * new_rate)
+        if eff_rub > INTEGER_MAX:
+            raise ValueError(f'Курс не изменён: по мероприятию «{event.name}» эффект в рублях получается слишком большим')
+        event.EffRub = eff_rub
+        recalculated += 1
+
+        # У «двойного эффекта» финансирование и окупаемость — в Части 3.
+        is_double = event.direction and event.direction.is_econom and event.direction.is_increase
+        if is_double:
+            double_directions.add(event.id_direction)
+        if not event.is_increase and not is_double:
+            payback = float(event.ObchVolumeFin or 0) / eff_rub if eff_rub > 0 else 0
+            event.Payback = to_decimal_1(0.1 if 0 < payback < 0.1 else payback)
+
+    plan.usd_rate = usd_rate
+    plan.cost_per_toe_usd = to_decimal_2(cost)
+    db.session.flush()
+    for direction_id in double_directions:
+        update_double_effect_payback(plan.id, direction_id, commit=False)
+    return recalculated, kept
+
+
 def process_event_data(current_plan, direction, event_type, form_data):
     check_event_form(form_data)
 
@@ -99,14 +158,7 @@ def process_event_data(current_plan, direction, event_type, form_data):
     # Свежий курс приходит как Decimal — с float он не перемножается.
     USD_RATE = float(usd_rate)
     
-    if current_plan.cost_per_toe_usd and float(current_plan.cost_per_toe_usd) > 0:
-        COST_PER_TOE_USD = float(current_plan.cost_per_toe_usd)
-    else:
-        _, _, cost_error = update_plan_rates(current_plan)
-        if cost_error:
-            current_app.logger.error(f'Error getting cost per toe: {cost_error}')
-            raise ValueError(f'Невозможно получить стоимость т у.т.: {cost_error}')
-        COST_PER_TOE_USD = float(current_plan.cost_per_toe_usd) if current_plan.cost_per_toe_usd else 260.0
+    COST_PER_TOE_USD = float(get_plan_toe_cost(current_plan))
     
     current_app.logger.info(f'Processing event data: plan_id={current_plan.id}, USD_RATE={USD_RATE}, COST_PER_TOE_USD={COST_PER_TOE_USD}')
     
@@ -296,7 +348,7 @@ def create_event_record(current_plan, direction, event_data):
     current_app.logger.info(f'Event object created: is_local={event.is_local}, is_corrected={event.is_corrected}')
     return event
 
-def update_double_effect_payback(plan_id, direction_id):
+def update_double_effect_payback(plan_id, direction_id, commit=True):
     from sqlalchemy import and_
     
     current_app.logger.info(f'Updating double effect payback: plan_id={plan_id}, direction_id={direction_id}')
@@ -346,7 +398,8 @@ def update_double_effect_payback(plan_id, direction_id):
         
         payback = to_decimal_1(payback_value)
         increase_event.Payback = payback
-        db.session.commit()
+        if commit:
+            db.session.commit()
         current_app.logger.info(f'Double effect payback calculated and saved: {payback}')
     else:
         current_app.logger.warning(f'Total EffRub is zero, cannot calculate payback')

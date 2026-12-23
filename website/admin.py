@@ -12,7 +12,7 @@ from common_models import (
 )
 from .models import (
     Plan, PlanApprovalPath, PlanColumnConfig, PlanTicket,
-    Direction, Event, Indicator, IndicatorUsage, StatPlan, StatPlanValue,
+    Direction, Event, EventFile, Indicator, IndicatorUsage, StatPlan, StatPlanValue, ToeCost,
 )
 
 site = AdminSite(
@@ -249,8 +249,8 @@ site.register(
         F("share_fuel", "Доля топлива", type="float"),
         F("saving_fuel", "Экономия топлива", type="float"),
         F("share_energy", "Доля энергии", type="float"),
-        F("usd_rate", "Курс USD", type="float"),
-        F("cost_per_toe_usd", "Стоимость т.у.т., USD", type="float"),
+        F("usd_rate", "Курс $", type="float"),
+        F("cost_per_toe_usd", "Стоимость т.у.т., $", type="float"),
         F("afch", "АФЧ", type="bool"),
         F("is_draft", "В редакции", type="bool"),
         F("is_control", "Контроль", type="bool"),
@@ -351,6 +351,29 @@ site.register(
     ],
 )
 
+
+def _toe_cost_on_save(obj, creating):
+    if obj.cost_usd <= 0:
+        raise ValueError('Стоимость должна быть больше нуля')
+    with db.session.no_autoflush:
+        taken = ToeCost.query.filter(ToeCost.year == obj.year, ToeCost.id != obj.id).first() \
+            if obj.id else ToeCost.query.filter_by(year=obj.year).first()
+    if taken:
+        raise ValueError(f'Стоимость на {obj.year} год уже задана')
+
+
+site.register(
+    ToeCost, name="Стоимость 1 т у.т.", group="Справочники", key="toe-cost",
+    list_display=["year", "cost_usd"], order_by="-year",
+    on_save=_toe_cost_on_save,
+    fields=[
+        F("year", "Год", type="int", required=True,
+          help="План на год можно создать, только если для этого года задана стоимость."),
+        F("cost_usd", "Стоимость, $", type="float", required=True,
+          help="Применяется к новым планам. В уже созданных планах остаётся прежнее значение."),
+    ],
+)
+
 # --------------------------------------------------------------------------- #
 #  Данные
 # --------------------------------------------------------------------------- #
@@ -403,13 +426,14 @@ site.register(
 
 site.register(
     StatPlan, name="Статистические планы", group="Статистика",
-    list_display=["id", "organization", "type", "year", "uploaded_by", "uploaded_at"],
+    list_display=["id", "organization", "type", "year", "months", "uploaded_by", "uploaded_at"],
     order_by="-id",
     fields=[
         F("organization_id", "Организация", type="fk", target=Organization,
           target_label="full_name", required=True),
         F("type", "Тип", type="select", choices=[("12-tek", "12-тек"), ("4-tek", "4-тек")], blank=False),
         F("year", "Год", type="int", required=True),
+        F("months", "Месяцев с начала года (пусто — весь год)", type="int"),
         F("uploaded_by_id", "Загрузил", type="fk", target=User, target_label="email"),
         F("uploaded_at", "Загружено", type="datetime"),
     ],
@@ -496,11 +520,11 @@ def _describe_uploads(folder, names):
     top = folder.split("/", 1)[0] if folder else ""
     out = {}
     if top == "teo" and folder == "teo":
-        for ev in Event.query.filter(Event.teo_filename.in_(names)).all():
-            out[ev.teo_filename] = {
-                "label": ev.teo_original_name,
-                "title": f"ТЭО мероприятия №{ev.id}, план №{ev.id_plan}",
-                "url": url_for("eres_admin.edit_view", key="event", pk=ev.id),
+        for f in EventFile.query.filter(EventFile.filename.in_(names)).all():
+            out[f.filename] = {
+                "label": f.original_name,
+                "title": f"ТЭО мероприятия №{f.event_id}, план №{f.event.id_plan}",
+                "url": url_for("eres_admin.edit_view", key="event", pk=f.event_id),
                 "in_use": True,
             }
     elif top == "tickets" and folder == "tickets":
@@ -599,15 +623,6 @@ site.dashboard(
         #     "confirm": "Запустить заполнение всех справочных данных?",
         # },
         {
-            "label": "Загрузить статистику",
-            "endpoint": "db_bp.upload_statistics_route",
-            "type": "upload",
-            "field": "archive",
-            "accept": ".zip",
-            "confirm": "Загрузить архив со статистикой? Имена файлов внутри должны "
-                       "соответствовать формату «окпо_..._год_...xlsx».",
-        },
-        {
             "label": "Загрузить 12-ТЭК",
             "endpoint": "db_bp.upload_12tek_route",
             "type": "upload",
@@ -615,7 +630,7 @@ site.dashboard(
             "accept": ".xlsx,.xlsm",
             "confirm": "Загрузить сводный файл 12-ТЭК? Организации ищутся в справочнике по ОКПО; "
                        "данные организаций, которых нет в справочнике, не загрузятся. "
-                       "Уже загруженные отчёты за этот год будут перезаписаны.",
+                       "Отчёты за этот год перезапишутся, если новый файл за тот же или больший период.",
         },
         {
             "label": "Загрузить 4-ТЭК",
@@ -623,6 +638,9 @@ site.dashboard(
             "type": "upload",
             "field": "file",
             "accept": ".xlsx,.xlsm",
+            "confirm": "Загрузить сводный файл 4-ТЭК? Организации ищутся в справочнике по ОКПО; "
+                       "данные организаций, которых нет в справочнике, не загрузятся. "
+                       "Отчёты за этот год перезапишутся, если новый файл за тот же или больший период.",
         },
     ],
 )

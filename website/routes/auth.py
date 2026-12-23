@@ -385,15 +385,18 @@ def delete_account():
 
     try:
         user_email = user.email
+        from website.utils.notices import notice_mode
+        email_wanted = notice_mode(user.organization_id, 'account_deleted') != 'off'
         
         db.session.delete(user)
         db.session.commit()
         
-        send_email(
-            recipient_email=user_email,
-            message='Ваш аккаунт был успешно удален.',
-            email_type="notification"
-        )
+        if email_wanted:
+            send_email(
+                recipient_email=user_email,
+                message='Ваш аккаунт был успешно удален.',
+                email_type="notification"
+            )
         
         flash('Ваш аккаунт успешно удален', 'success')
         return redirect(url_for('auth.logout'))
@@ -530,11 +533,13 @@ def change_email():
                 db.session.commit()
                 
                 try:
-                    send_email(
-                        recipient_email=old_email,
-                        message=f'Ваш email был изменен на {new_email}',
-                        email_type="notification"
-                    )
+                    from website.utils.notices import notice_mode
+                    if notice_mode(current_user.organization_id, 'email_changed') != 'off':
+                        send_email(
+                            recipient_email=old_email,
+                            message=f'Ваш email был изменен на {new_email}',
+                            email_type="notification"
+                        )
                 except Exception as e:
                     current_app.logger.warning(f"Could not send notification to old email: {str(e)}")
                 
