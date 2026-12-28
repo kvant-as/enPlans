@@ -24,6 +24,8 @@ class PlanEvents {
         this.initAjaxForms();
         this.initUsdRateModal();
         this.initTeoCellClicks();
+        const table = document.getElementById('eventTable');
+        if (table) this.cellEditor = new EventCellEditor(this, table);
     }
 
     initTeoCellClicks() {
@@ -147,18 +149,84 @@ class PlanEvents {
         });
     }
 
+    async fetchEvents() {
+        const response = await fetch(`/api/events/${this.token}?type=${this.eventType}`);
+        return response.json();
+    }
+
+    applyEvents(data) {
+        this.originalEvents = data.original_events;
+        this.eventsWithChanges = data.events_with_changes;
+        this.periodMetrics = data.period_metrics;
+        this.totalMetrics = data.total_metrics;
+        this.directions = data.directions;
+        this.canEdit = data.can_edit;
+    }
+
+    // После правки ячейки: обновляет изменившиеся ячейки на месте. Строки не
+    // пересоздаются, поэтому выделение, прокрутка и открытое поле сохраняются.
+    async patchTable() {
+        const request = this.patchRequest = (this.patchRequest || 0) + 1;
+        let data = null;
+        try {
+            data = await this.fetchEvents();
+        } catch (e) {
+            console.error('[PlanEvents] patch error', e);
+        }
+        if (this.destroyed || request !== this.patchRequest) return;
+        if (!data?.success) {
+            this.notify('Значение сохранено, но таблица не обновилась. Обновите страницу.', false);
+            return;
+        }
+        this.applyEvents(data);
+
+        const key = (row) => row.dataset.id || row.className;
+        const pairs = [];
+        for (const [id, render] of [
+            ['non-local-content', 'renderOriginalEvents'],
+            ['local-content', 'renderEventsWithChanges'],
+            ['other-content', 'updateTotalMetrics'],
+        ]) {
+            const fresh = document.createElement('tbody');
+            this[render](fresh);
+            const shown = new Map(Array.from(document.getElementById(id).rows, (row) => [key(row).replace(' active-row', ''), row]));
+            const rows = Array.from(fresh.rows);
+            // Состав строк изменился (правил кто-то ещё) — рисуем заново.
+            if (rows.length !== shown.size || rows.some((row) => !shown.has(key(row)))) {
+                await this.refreshTable();
+                return;
+            }
+            rows.forEach((row) => pairs.push([shown.get(key(row)), row]));
+        }
+
+        pairs.forEach(([row, fresh]) => {
+            Array.from(fresh.cells).forEach((cell, i) => {
+                const td = row.cells[i];
+                td.title = cell.title;
+                td.classList.toggle('cell-editable', cell.classList.contains('cell-editable'));
+                // Номер по порядку (i = 0) зависит от сортировки на экране.
+                if ((i === 0 && row.dataset.id) || td.classList.contains('is-editing') || td.innerHTML === cell.innerHTML) return;
+                td.innerHTML = cell.innerHTML;
+                this.flashCell(td);
+            });
+        });
+        window.eventTableMenu?.updateButtonsState();
+    }
+
+    flashCell(td) {
+        td.classList.remove('cell-updated');
+        void td.offsetWidth;
+        td.classList.add('cell-updated');
+        td.addEventListener('animationend', () => td.classList.remove('cell-updated'), { once: true });
+    }
+
     async loadEvents() {
         try {
-            const response = await fetch(`/api/events/${this.token}?type=${this.eventType}`);
-            const data = await response.json();
+            const data = await this.fetchEvents();
             if (this.destroyed) return;
 
             if (data.success) {
-                this.originalEvents = data.original_events;
-                this.eventsWithChanges = data.events_with_changes;
-                this.periodMetrics = data.period_metrics;
-                this.totalMetrics = data.total_metrics;
-                this.directions = data.directions;
+                this.applyEvents(data);
                 
                 this.renderOriginalEvents();
                 this.renderEventsWithChanges();
@@ -176,8 +244,7 @@ class PlanEvents {
         return this.eventType === 'saving' ? '2' : '3';
     }
 
-    renderOriginalEvents() {
-        const tbody = document.getElementById('non-local-content');
+    renderOriginalEvents(tbody = document.getElementById('non-local-content')) {
         if (!tbody) return;
         
         tbody.innerHTML = '';
@@ -198,8 +265,7 @@ class PlanEvents {
         this.addTotalRow(tbody, this.originalEvents, false);
     }
 
-    renderEventsWithChanges() {
-        const tbody = document.getElementById('local-content');
+    renderEventsWithChanges(tbody = document.getElementById('local-content')) {
         if (!tbody) return;
         
         tbody.innerHTML = '';
@@ -207,7 +273,7 @@ class PlanEvents {
         if (!this.eventsWithChanges || this.eventsWithChanges.length === 0) {
             const emptyMessage = this.eventType === 'saving'
                 ? 'Отсутствуют мероприятия по экономии ТЭР (включенные в план при внесении в него изменений)'
-                : 'Отсутствуют мероприятия по увеличению использования местных ТЭР (включенные в перечень при внесении в него изменений)';
+                : 'Отсутствуют мероприятия по увеличению использования местных ТЭР (включенные в план при внесении в него изменений)';
             tbody.innerHTML = `<tr class="no-results-row"><td colspan="20">${emptyMessage}</tr>`;
             return;
         }
@@ -224,27 +290,33 @@ class PlanEvents {
         const tr = document.createElement('tr');
         tr.className = 'menu-row';
         tr.setAttribute('data-id', row.id);
+        const cell = (field, html, align = 'end', about = '') => {
+            const reason = row.locked?.[field];
+            const editable = this.canEdit && !reason;
+            const title = [about, editable ? 'Чтобы изменить, щёлкните дважды' : this.canEdit && reason].filter(Boolean).join('. ');
+            return `<td style="text-align: ${align};" data-field="${field}"${editable ? ' class="cell-editable"' : ''} title="${this.escapeHtml(title)}">${html}</td>`;
+        };
         
         tr.innerHTML = `
             <td style="text-align: center;">${index + 1}</td>
-            <td style="text-align: center;">${this.escapeHtml(row.display_code || row.direction_code)}</td>
-            <td style="text-align: start;">${this.escapeHtml(row.name)}</td>
+            ${cell('id_direction', this.escapeHtml(row.display_code || row.direction_code), 'center', row.direction_name)}
+            ${cell('name', this.escapeHtml(row.name), 'start')}
             <td style="text-align: center;">${this.escapeHtml(row.unit_name)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.Volume)}</td>
-            <td style="text-align: end;">${this.formatNumber(row.EffTut)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.EffRub)}</td>
-            <td style="text-align: center;">${row.ExpectedQuarter || ''}</td> 
-            <td style="text-align: end;">${this.formatNumber(row.EffCurrYear)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.Payback)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.ObchVolumeFin)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.VolumeFinCurrentYear)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.BudgetState)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.BudgetRep)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.BudgetLoc)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.BudgetOther)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.MoneyOwn)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.MoneyLoan)}</td>
-            <td style="text-align: end;">${this.formatWhole(row.MoneyOther)}</td>
+            ${cell('Volume', this.formatWhole(row.Volume))}
+            ${cell('EffTut', this.formatNumber(row.EffTut))}
+            ${cell('EffRub', this.formatWhole(row.EffRub))}
+            ${cell('ExpectedQuarter', row.ExpectedQuarter || '', 'center')}
+            ${cell('EffCurrYear', this.formatNumber(row.EffCurrYear))}
+            ${cell('Payback', this.formatWhole(row.Payback))}
+            ${cell('ObchVolumeFin', this.formatWhole(row.ObchVolumeFin))}
+            ${cell('VolumeFinCurrentYear', this.formatWhole(row.VolumeFinCurrentYear))}
+            ${cell('BudgetState', this.formatWhole(row.BudgetState))}
+            ${cell('BudgetRep', this.formatWhole(row.BudgetRep))}
+            ${cell('BudgetLoc', this.formatWhole(row.BudgetLoc))}
+            ${cell('BudgetOther', this.formatWhole(row.BudgetOther))}
+            ${cell('MoneyOwn', this.formatWhole(row.MoneyOwn))}
+            ${cell('MoneyLoan', this.formatWhole(row.MoneyLoan))}
+            ${cell('MoneyOther', this.formatWhole(row.MoneyOther))}
             <td style="text-align: center;" class="teo-cell no-print-col">${this.renderTeoCell(row)}</td>
         `;
 
@@ -328,8 +400,7 @@ class PlanEvents {
         return events.reduce((sum, event) => sum + (parseFloat(event[field]) || 0), 0);
     }
 
-    updateTotalMetrics() {
-        const otherContent = document.getElementById('other-content');
+    updateTotalMetrics(otherContent = document.getElementById('other-content')) {
         if (!otherContent) return;
         
         otherContent.innerHTML = '';
@@ -381,18 +452,6 @@ class PlanEvents {
             { code: '0004', name: 'Январь-Декабрь' }
         ];
         
-        // Периоды заполняются по нарастающей: «Январь-Июнь» можно
-        // редактировать, только когда «Январь-Март» не 0, «Январь-Сентябрь» —
-        // когда «Январь-Июнь» не 0 (то же проверяет сервер —
-        // validate_period_values). Закрытая строка помечается
-        // data-period-locked, и TableContextMenu.isEditDisabled гасит для
-        // неё «Редактировать».
-        const previousPeriod = { '0002': '0001', '0003': '0002' };
-        const periodValue = (code) => {
-            const d = this.periodMetrics && this.periodMetrics[code];
-            return d ? (parseFloat(d.eff_curr_year) || 0) : 0;
-        };
-
         periods.forEach(period => {
             const periodData = this.periodMetrics && this.periodMetrics[period.code];
             const eventId = periodData ? periodData.id : null;
@@ -405,15 +464,13 @@ class PlanEvents {
             }
             row.setAttribute('data-period-code', period.code);
             row.setAttribute('data-period-name', period.name);
-            const prevCode = previousPeriod[period.code];
-            if (prevCode && periodValue(prevCode) === 0) {
-                const prevName = periods.find(p => p.code === prevCode).name;
-                row.setAttribute('data-period-locked', '1');
-                row.setAttribute('title', `Сначала заполните «${prevName}»`);
-            }
+            const isAuto = period.code === '0004';
+            const canEditPeriod = this.canEdit && eventId && !isAuto;
+            const periodTitle = canEditPeriod ? 'Чтобы изменить, щёлкните дважды'
+                : this.canEdit && isAuto ? 'Считается автоматически: сумма графы 9 по мероприятиям' : '';
             row.innerHTML = `
                 <td colspan="8">${period.name}</td>
-                <td style="text-align: end;" class="period-eff-value">${this.formatNumber(effValue)}</td>
+                <td style="text-align: end;" class="period-eff-value${canEditPeriod ? ' cell-editable' : ''}" data-field="EffCurrYear" title="${periodTitle}">${this.formatNumber(effValue)}</td>
                 <td colspan="11"></td>
             `;
             
@@ -423,9 +480,8 @@ class PlanEvents {
 
     initTableContextMenu() {
         const eventTable = document.getElementById('eventTable');
-        const eventMenu = document.getElementById('MenuMainTable');
         
-        if (eventTable && eventMenu && typeof TableContextMenu !== 'undefined') {
+        if (eventTable && typeof TableContextMenu !== 'undefined') {
             window.eventTableMenu?.destroy();
 
             window.eventTableMenu = new TableContextMenu('eventTable', 'MenuMainTable', {
@@ -482,8 +538,8 @@ class PlanEvents {
         }
     }
 
-    // Окно «Курс доллара»: курс вводят сами или берут текущий, после
-    // сохранения сервер пересчитывает мероприятия плана.
+    // Окно «Курс доллара»: официальный курс на выбранную дату или введённый
+    // вручную, после сохранения сервер пересчитывает мероприятия плана.
     initUsdRateModal() {
         const button = document.getElementById('usdRateButton');
         const modal = document.getElementById('usdRateModal');
@@ -491,8 +547,9 @@ class PlanEvents {
 
         const form = document.getElementById('usdRateForm');
         const input = document.getElementById('usd-rate-input');
+        const dateInput = document.getElementById('usd-rate-date');
         const manualButton = document.getElementById('usdRateManual');
-        const autoButton = document.getElementById('usdRateAuto');
+        const byDateButton = document.getElementById('usdRateByDate');
         const autoPane = document.getElementById('usdRateAutoPane');
         const autoValue = document.getElementById('usd-rate-auto-value');
         const autoNote = document.getElementById('usd-rate-auto-note');
@@ -501,6 +558,7 @@ class PlanEvents {
         const submitButton = form.querySelector('button[type="submit"]');
         const errorBox = document.getElementById('usd-rate-error');
         const shown = document.getElementById('plan-usd-rate');
+        const shownDate = document.getElementById('plan-usd-rate-date');
         const format = (rate) => Number(rate).toFixed(4).replace('.', ',');
         const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const showError = (text) => {
@@ -508,65 +566,95 @@ class PlanEvents {
             errorBox.style.display = text ? 'block' : 'none';
         };
 
-        let autoRate = null;
-        let isAuto = false;
-        let isLoading = false;
+        const formatDate = (iso) => iso.split('-').reverse().join('.');
+
+        let loadedDate = null;
+        let isByDate = true;
         let isSaving = false;
         const updateSubmit = () => {
-            submitButton.disabled = isSaving || (isAuto && autoRate === null);
+            submitButton.disabled = isSaving || (isByDate && loadedDate !== dateInput.value);
+        };
+        const failRate = (text, canRetry) => {
+            autoNote.textContent = text;
+            autoPane.dataset.state = canRetry ? 'failed' : 'invalid';
         };
 
         const loadRate = async () => {
-            if (isLoading) return;
-            isLoading = true;
-            autoRate = null;
+            const day = dateInput.value;
+            loadedDate = null;
+            updateSubmit();
+            if (!day || !dateInput.validity.valid) {
+                failRate(`Выберите дату с ${formatDate(dateInput.min)} по ${formatDate(dateInput.max)}`, false);
+                return;
+            }
             autoPane.dataset.state = 'loading';
             autoNote.textContent = 'Узнаём курс в банке';
-            updateSubmit();
             let data = null;
             try {
                 // Пауза — чтобы при быстром ответе монета не мелькала.
                 [data] = await Promise.all([
-                    fetch('/api/usd-rate').then((response) => response.json()),
-                    pause(900),
+                    fetch(`/api/usd-rate?date=${day}`).then((response) => response.json()),
+                    pause(700),
                 ]);
             } catch (e) {
                 data = null;
             }
-            isLoading = false;
+            // Пока ждали ответ, выбрали другую дату.
+            if (dateInput.value !== day) return;
             if (data?.success) {
-                autoRate = format(data.usd_rate);
-                autoValue.textContent = autoRate;
-                autoNote.textContent = `за 1 $ по курсу ${data.source}`;
+                loadedDate = day;
+                autoValue.textContent = format(data.usd_rate);
+                autoNote.textContent = `за 1 $ на ${formatDate(day)}`;
                 autoPane.dataset.state = 'ready';
             } else {
-                autoNote.textContent = 'Не удалось получить курс. Повторите или введите его вручную.';
-                autoPane.dataset.state = 'failed';
+                failRate(data?.message || 'Не удалось получить курс. Проверьте соединение и повторите.', true);
             }
             updateSubmit();
         };
 
-        const setMode = (auto) => {
-            isAuto = auto;
-            form.classList.toggle('is-auto', auto);
-            manualButton.setAttribute('aria-pressed', String(!auto));
-            autoButton.setAttribute('aria-pressed', String(auto));
+        const setMode = (byDate) => {
+            isByDate = byDate;
+            form.classList.toggle('is-manual', !byDate);
+            manualButton.setAttribute('aria-pressed', String(!byDate));
+            byDateButton.setAttribute('aria-pressed', String(byDate));
             showError('');
             updateSubmit();
-            if (auto && autoRate === null) loadRate();
-            if (!auto) input.focus();
+            if (byDate && loadedDate !== dateInput.value) loadRate();
+            if (!byDate) input.focus();
         };
 
-        handleModal(modal, button, modal.querySelector('.close'));
-        button.addEventListener('click', () => {
+        // Окно мероприятия, из которого открыли курс: на это время оно
+        // скрывается, а потом возвращается с теми же введёнными данными.
+        let returnTo = null;
+        const open = (from) => {
             if (isSaving) return;
-            autoRate = null;
+            returnTo = from;
+            returnTo?.classList.remove('active');
+            modal.classList.add('active');
             input.value = /\d/.test(shown.textContent) ? shown.textContent.trim() : '';
-            setMode(false);
+            setMode(true);
+        };
+        const close = () => {
+            modal.classList.remove('active');
+            returnTo?.classList.add('active');
+            returnTo = null;
+        };
+        button.addEventListener('click', () => open(null));
+        document.querySelectorAll('.currency-edit').forEach((item) => {
+            item.disabled = false;
+            item.addEventListener('click', () => open(item.closest('.modal')));
         });
+        modal.querySelector('.close').addEventListener('click', close);
         manualButton.addEventListener('click', () => setMode(false));
-        autoButton.addEventListener('click', () => setMode(true));
+        byDateButton.addEventListener('click', () => setMode(true));
         document.getElementById('usdRateRetry').addEventListener('click', loadRate);
+        // При вводе с клавиатуры дата меняется на каждой цифре — ждём паузу.
+        let typing;
+        dateInput.addEventListener('input', () => {
+            updateSubmit();
+            clearTimeout(typing);
+            typing = setTimeout(loadRate, 400);
+        });
         input.addEventListener('input', () => showError(''));
 
         form.addEventListener('submit', async (e) => {
@@ -579,23 +667,26 @@ class PlanEvents {
             recalc.classList.add('is-active');
             try {
                 const formData = new FormData(form);
-                if (isAuto) formData.set('usd_rate', autoRate);
+                formData.delete(isByDate ? 'usd_rate' : 'rate_date');
                 // Ошибку показываем сразу, успех — когда анимация успела
                 // сыграть и таблица уже обновлена.
                 const minimum = pause(1400);
                 const data = await postAjax(form.action, formData);
                 if (!data.success) {
-                    if (isAuto) {
-                        autoNote.textContent = data.message;
-                        autoPane.dataset.state = 'failed';
+                    if (isByDate) {
+                        failRate(data.message, true);
                     } else {
                         showError(data.message);
                     }
                     return;
                 }
                 shown.textContent = format(data.usd_rate);
+                shownDate.textContent = data.rate_date ? ` на ${data.rate_date}` : '';
                 // Окна мероприятий считают по курсу, загруженному раньше.
-                window.eventModalManager?.fetchPlanRates();
+                await Promise.all([
+                    window.eventModalManager?.fetchPlanRates(),
+                    window.editEventManager?.applyNewRate(),
+                ]);
                 if (document.getElementById('eventTable')) {
                     await this.withScrollPreserved(() => this.refreshTable());
                 }
@@ -603,7 +694,7 @@ class PlanEvents {
                 recalcTitle.textContent = 'План пересчитан';
                 recalc.classList.add('is-done');
                 await pause(900);
-                modal.classList.remove('active');
+                close();
                 this.notify(data.message, true);
                 await pause(300);
             } finally {
@@ -615,8 +706,11 @@ class PlanEvents {
     }
 
     async submitEventForm(form, modalId) {
+        if (form.dataset.saving) return;
+        form.dataset.saving = '1';
         await this.withScrollPreserved(async () => {
-            const submitBtn = form.querySelector('button[type="submit"]');
+            // Кнопок отправки в форме несколько — нужна та, что на экране.
+            const submitBtn = Array.from(form.querySelectorAll('button[type="submit"]')).find((button) => button.offsetParent);
             const wasDisabled = submitBtn ? submitBtn.disabled : null;
             const submitBtnText = submitBtn?.querySelector('.btn-text');
             const originalBtnText = submitBtnText?.textContent;
@@ -670,6 +764,7 @@ class PlanEvents {
                 console.error('[PlanEvents] submit error', e);
                 this.notify('Не удалось обновить таблицу. Обновите страницу и проверьте, сохранилось ли мероприятие.', false);
             } finally {
+                delete form.dataset.saving;
                 if (submitBtn) submitBtn.disabled = wasDisabled;
                 if (submitBtnText && originalBtnText !== undefined) submitBtnText.textContent = originalBtnText;
             }
@@ -818,6 +913,426 @@ class PlanEvents {
     }
 }
 
+// Правка одной ячейки таблицы мероприятий двойным щелчком. Какие поля закрыты
+// и почему, решает сервер (event_locked_fields), он же проверяет значение.
+class EventCellEditor {
+    // Знаков после запятой в числовых графах.
+    static DECIMALS = { EffTut: 2, EffCurrYear: 2, Payback: 1 };
+    static QUARTERS = ['1', '2', '3', '4', '1-2', '1-3', '1-4', '2-3', '2-4', '3-4'];
+
+    constructor(plan, table) {
+        this.plan = plan;
+        this.active = null;
+
+        table.addEventListener('dblclick', (e) => {
+            // Пальцем в ячейку не попасть — на телефоне правка через окно.
+            if (!window.matchMedia('(hover: hover)').matches) return;
+            const td = e.target.closest('td[data-field]');
+            if (!td || td.contains(this.active?.editor)) return;
+            this.open(td, e);
+        });
+    }
+
+    async open(td, event = null) {
+        if (this.active && !await this.commit()) return;
+        if (!td.isConnected || !this.plan.canEdit) return;
+        const tr = td.parentElement;
+        if (!td.classList.contains('cell-editable')) {
+            const reason = td.title;
+            if (reason && typeof messageFlash !== 'undefined') messageFlash.addMessage(reason, 'info');
+            return;
+        }
+        window.getSelection()?.removeAllRanges();
+        if (event && !tr.classList.contains('active-row')) window.eventTableMenu?.onRowLeftClick(event, tr);
+
+        const field = td.dataset.field;
+        if (field === 'id_direction') {
+            this.openDirections(td, tr);
+            return;
+        }
+        const editor = document.createElement('div');
+        editor.className = 'cell-editor';
+        // Щелчки внутри поля не должны выделять строку и открывать её меню.
+        ['click', 'dblclick', 'contextmenu'].forEach((type) => editor.addEventListener(type, (e) => e.stopPropagation()));
+        const cell = this.active = { td, tr, field, editor, initial: this.currentValue(tr, field) };
+        cell.value = cell.initial;
+
+        if (field === 'ExpectedQuarter') this.buildQuarter(cell);
+        else this.buildInput(cell);
+
+        cell.error = document.createElement('div');
+        cell.error.className = 'cell-editor-error';
+        cell.error.setAttribute('role', 'alert');
+        cell.error.hidden = true;
+        editor.append(cell.error);
+        editor.addEventListener('keydown', (e) => this.onKey(e, cell));
+
+        // Число в поле стоит там же, где стояло в ячейке.
+        editor.firstElementChild.style.padding = getComputedStyle(td).padding;
+        td.classList.add('is-editing');
+        td.append(editor);
+        cell.resize?.();
+        cell.control.focus({ preventScroll: true });
+        td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    // Графа 2: код выбирают из списка направлений, он сохраняется сразу.
+    openDirections(td, tr) {
+        new DirectionPicker(td, this.rowData(tr)?.id_direction, async ({ id }) => {
+            const formData = new FormData();
+            formData.append('event_type', this.plan.eventType);
+            formData.append('edit_type', 'cell');
+            formData.append('field', 'id_direction');
+            formData.append('value', id);
+            const data = await postAjax(`/plans/plan/edit-event/${tr.dataset.id}`, formData);
+            if (this.plan.destroyed) return;
+            if (data.success) this.afterSave(td, tr, data);
+            else this.plan.notify((data.message || 'Не удалось сохранить').replace('Мероприятие не сохранено. ', ''), false);
+        });
+    }
+
+    afterSave(td, tr, data) {
+        this.plan.flashCell(td);
+        if (data.notice) this.plan.notify(data.notice, true);
+        this.plan.patchTable();
+        // Окно правки заполнено при выделении строки — в нём старое значение.
+        if (tr.classList.contains('active-row')) (tr.dataset.periodCode ? Edit_Period_modal : Edit_Evente_modal)();
+    }
+
+    rowData(tr) {
+        return [...this.plan.originalEvents, ...this.plan.eventsWithChanges].find((row) => String(row.id) === tr.dataset.id);
+    }
+
+    currentValue(tr, field) {
+        const code = tr.dataset.periodCode;
+        const value = code ? this.plan.periodMetrics[code]?.eff_curr_year : this.rowData(tr)?.[field];
+        if (field === 'name' || field === 'ExpectedQuarter') return value || '';
+        return groupDigits(Number(value || 0).toFixed(EventCellEditor.DECIMALS[field] || 0).replace('.', ','));
+    }
+
+    label(cell) {
+        return `${cell.tr.dataset.periodName || this.rowData(cell.tr)?.name || ''}, графа ${this.column(cell)}`;
+    }
+
+    column(cell) {
+        return cell.tr.dataset.periodCode ? 9 : cell.td.cellIndex + 1;
+    }
+
+    buildInput(cell) {
+        const isName = cell.field === 'name';
+        const input = document.createElement(isName ? 'textarea' : 'input');
+        input.className = 'cell-editor-input';
+        input.value = cell.initial;
+        input.autocomplete = 'off';
+        input.setAttribute('aria-label', this.label(cell));
+        cell.control = input;
+        cell.editor.append(input);
+
+        if (isName) {
+            input.rows = 1;
+            input.maxLength = 4000;
+            cell.resize = () => {
+                input.style.height = 'auto';
+                input.style.height = `${Math.max(input.scrollHeight, cell.td.clientHeight)}px`;
+            };
+            input.addEventListener('input', () => cell.resize());
+        } else {
+            const settings = { allowNegative: false, decimalPlaces: EventCellEditor.DECIMALS[cell.field] || 0, defaultValue: '0' };
+            input.inputMode = settings.decimalPlaces ? 'decimal' : 'numeric';
+            input.addEventListener('input', (e) => NumericInputHandler.handleInput(e, settings));
+            input.addEventListener('focus', (e) => NumericInputHandler.handleFocus(e, settings));
+        }
+        input.addEventListener('input', () => {
+            cell.value = isName ? input.value.replace(/\s*\n\s*/g, ' ') : input.value;
+            this.showError(cell, '');
+        });
+        input.addEventListener('blur', () => {
+            // Ушли в другое окно или вкладку — это не щелчок мимо.
+            if (this.active !== cell || document.activeElement === input) return;
+            // То же неверное значение второй раз не отправляем.
+            if (cell.failed !== undefined && cell.failed === cell.value) return;
+            this.commit({ refocus: false });
+        });
+    }
+
+    buildQuarter(cell) {
+        const isSingle = Number(this.rowData(cell.tr)?.Volume) === 1;
+        const box = document.createElement('div');
+        box.className = 'cell-editor-input cell-editor-quarter';
+        box.textContent = cell.initial;
+        const popup = document.createElement('div');
+        popup.className = 'quarter-popup show';
+        popup.setAttribute('role', 'listbox');
+        popup.setAttribute('aria-label', this.label(cell));
+        const grid = document.createElement('div');
+        grid.className = 'quarter-grid';
+        EventCellEditor.QUARTERS.forEach((value) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'quarter-btn';
+            button.textContent = value;
+            button.setAttribute('role', 'option');
+            button.setAttribute('aria-selected', String(value === cell.initial));
+            button.classList.toggle('selected', value === cell.initial);
+            // При объёме внедрения 1 срок — один квартал, не диапазон.
+            if (isSingle && value.includes('-')) {
+                button.disabled = true;
+                button.classList.add('quarter-btn-disabled');
+            }
+            button.addEventListener('click', () => {
+                cell.value = value;
+                box.textContent = value;
+                this.commit();
+            });
+            grid.append(button);
+        });
+        popup.append(grid);
+        cell.editor.append(box, popup);
+        cell.control = grid.querySelector('.selected:not(:disabled)') || grid.querySelector('button:not(:disabled)');
+        // Ничего не выбрали и ушли — оставляем как было.
+        cell.editor.addEventListener('focusout', () => setTimeout(() => {
+            if (this.active === cell && !cell.saving && document.hasFocus() && !cell.editor.contains(document.activeElement)) this.close(cell);
+        }));
+    }
+
+    async onKey(e, cell) {
+        if (e.isComposing) return;
+        const isQuarter = cell.field === 'ExpectedQuarter';
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!cell.saving) this.close(cell);
+        } else if (e.key === 'Enter' && !isQuarter) {
+            e.preventDefault();
+            this.commit();
+        } else if (e.key === 'Tab') {
+            e.preventDefault();
+            const cells = [...cell.tr.querySelectorAll('td.cell-editable')];
+            const next = cells[cells.indexOf(cell.td) + (e.shiftKey ? -1 : 1)];
+            if (await this.commit() && next && !this.active) this.open(next);
+        } else if (isQuarter) {
+            const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const buttons = [...cell.editor.querySelectorAll('.quarter-btn:not(:disabled)')];
+            buttons[buttons.indexOf(document.activeElement) + step]?.focus();
+        }
+    }
+
+    // Сохраняет открытую ячейку. false — значение не принято, поле осталось открытым.
+    commit({ refocus = true } = {}) {
+        const cell = this.active;
+        if (!cell) return Promise.resolve(true);
+        cell.saving = cell.saving || this.save(cell, refocus).finally(() => { cell.saving = null; });
+        return cell.saving;
+    }
+
+    async save(cell, refocus) {
+        const { tr, field, editor } = cell;
+        const isText = field === 'name' || field === 'ExpectedQuarter';
+        const plain = (value) => (isText ? value.trim() : value.replace(/\s/g, '').replace(',', '.'));
+        let value = plain(cell.value);
+        const initial = plain(cell.initial);
+        if (isText ? value === initial : Number(value || 0) === Number(initial)) {
+            this.close(cell);
+            return true;
+        }
+        if (field === 'name') value = value.charAt(0).toUpperCase() + value.slice(1);
+
+        const formData = new FormData();
+        formData.append('event_type', this.plan.eventType);
+        if (tr.dataset.periodCode) {
+            formData.append('edit_type', 'period');
+            formData.append('EffCurrYear', value || '0');
+        } else {
+            formData.append('edit_type', 'cell');
+            formData.append('field', field);
+            formData.append('value', value);
+        }
+        editor.classList.add('is-saving');
+        cell.control.readOnly = true;
+        const data = await postAjax(`/plans/plan/edit-event/${tr.dataset.id}`, formData);
+        editor.classList.remove('is-saving');
+        cell.control.readOnly = false;
+        if (this.plan.destroyed) return false;
+
+        if (!data.success) {
+            cell.failed = cell.value;
+            this.showError(cell, (data.message || 'Не удалось сохранить').replace('Мероприятие не сохранено. ', ''));
+            if (refocus) cell.control.focus({ preventScroll: true });
+            return false;
+        }
+
+        // До ответа с пересчётом показываем то, что ввели.
+        if (isText) cell.td.textContent = value;
+        else {
+            const number = Number(value || 0);
+            cell.td.textContent = EventCellEditor.DECIMALS[field] === 2 ? this.plan.formatNumber(number) : this.plan.formatWhole(number);
+        }
+        this.close(cell);
+        this.afterSave(cell.td, tr, data);
+        return true;
+    }
+
+    showError(cell, text) {
+        cell.error.textContent = text;
+        cell.error.hidden = !text;
+        cell.editor.classList.toggle('is-invalid', Boolean(text));
+    }
+
+    close(cell) {
+        if (this.active === cell) this.active = null;
+        cell.td.classList.remove('is-editing');
+        cell.editor.remove();
+    }
+}
+
+// Список кодов направлений (графа 2), на странице он один: #directionPicker.
+// Открывается под полем окна мероприятия или под ячейкой таблицы.
+class DirectionPicker {
+    // Ширина, при которой наименование направления читается в две-три строки.
+    static WIDTH = 460;
+
+    static find(id) {
+        const option = document.querySelector(`#directionPicker [data-id="${id}"]`);
+        return option && DirectionPicker.data(option);
+    }
+
+    static data({ dataset }) {
+        return { id: dataset.id, code: dataset.code, name: dataset.name, isDouble: dataset.double === 'true' };
+    }
+
+    constructor(anchor, selectedId, onSelect) {
+        DirectionPicker.current?.close();
+        DirectionPicker.current = this;
+        this.anchor = anchor;
+        this.onSelect = onSelect;
+        this.panel = document.getElementById('directionPicker');
+        this.home = this.panel.parentElement;
+        this.search = this.panel.querySelector('input');
+        this.empty = this.panel.querySelector('.direction-picker-empty');
+        this.options = [...this.panel.querySelectorAll('.direction-option')];
+        this.options.forEach((option) => option.setAttribute('aria-selected', String(option.dataset.id === String(selectedId))));
+
+        // Поверх окон и вне таблицы: её прокрутка список не обрежет.
+        document.body.append(this.panel);
+        this.panel.hidden = false;
+        this.showState(true);
+        this.search.value = '';
+        this.filter();
+        this.place();
+        this.activate(this.options.find((option) => option.getAttribute('aria-selected') === 'true') || this.options[0], 'center');
+
+        const { signal } = this.listeners = new AbortController();
+        const isMouse = window.matchMedia('(hover: hover)').matches;
+        const inside = (target) => target instanceof Node && this.panel.contains(target);
+        const isOutside = (target) => !inside(target) && !this.anchor.contains(target);
+        this.search.addEventListener('input', () => {
+            this.filter();
+            this.place();
+        }, { signal });
+        this.panel.addEventListener('keydown', (e) => this.onKey(e), { signal });
+        this.panel.addEventListener('click', (e) => {
+            const option = e.target.closest('.direction-option');
+            if (option) this.choose(option);
+        }, { signal });
+        this.panel.addEventListener('focusout', (e) => {
+            if (e.relatedTarget && isOutside(e.relatedTarget)) this.close();
+        }, { signal });
+        document.addEventListener('pointerdown', (e) => {
+            if (isOutside(e.target)) this.close();
+        }, { signal, capture: true });
+        // Список стоит на месте, а строка из-под него уехала бы. На телефоне
+        // прокрутку вызывает и клавиатура — там список держится за поле.
+        document.addEventListener('scroll', (e) => {
+            if (inside(e.target)) return;
+            if (isMouse) this.close();
+            else this.place();
+        }, { signal, capture: true });
+        window.addEventListener('resize', () => this.place(), { signal });
+        window.visualViewport?.addEventListener('resize', () => this.place(), { signal });
+
+        if (isMouse) this.search.focus({ preventScroll: true });
+    }
+
+    showState(isOpen) {
+        this.anchor.classList.toggle('is-picking', isOpen);
+        if (this.anchor.hasAttribute('aria-haspopup')) this.anchor.setAttribute('aria-expanded', String(isOpen));
+    }
+
+    // Под полем, а если снизу мало места — над ним.
+    place() {
+        const anchor = this.anchor.getBoundingClientRect();
+        const { clientWidth, clientHeight } = document.documentElement;
+        const below = (window.visualViewport?.height || clientHeight) - anchor.bottom - 14;
+        const above = anchor.top - 14;
+        const isAbove = below < 260 && above > below;
+        const width = Math.min(Math.max(anchor.width, DirectionPicker.WIDTH), clientWidth - 16);
+        Object.assign(this.panel.style, {
+            width: `${width}px`,
+            left: `${Math.max(8, Math.min(anchor.left, clientWidth - width - 8))}px`,
+            top: isAbove ? 'auto' : `${anchor.bottom + 6}px`,
+            bottom: isAbove ? `${clientHeight - anchor.top + 6}px` : 'auto',
+            maxHeight: `${Math.max(180, Math.min(400, isAbove ? above : below))}px`,
+        });
+    }
+
+    filter() {
+        const query = this.search.value.trim().toLowerCase();
+        this.options.forEach((option) => {
+            option.hidden = !`${option.dataset.code} ${option.dataset.name}`.toLowerCase().includes(query);
+        });
+        const first = this.options.find((option) => !option.hidden);
+        this.empty.hidden = Boolean(first);
+        this.activate(first);
+    }
+
+    activate(option, block = 'nearest') {
+        this.active?.classList.remove('is-active');
+        this.active = option;
+        if (!option) {
+            this.search.removeAttribute('aria-activedescendant');
+            return;
+        }
+        option.classList.add('is-active');
+        option.scrollIntoView({ block });
+        this.search.setAttribute('aria-activedescendant', option.id);
+    }
+
+    onKey(e) {
+        if (e.isComposing) return;
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (step) {
+            e.preventDefault();
+            const shown = this.options.filter((option) => !option.hidden);
+            this.activate(shown[shown.indexOf(this.active) + step] || this.active);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (this.active) this.choose(this.active);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.close();
+            this.anchor.focus?.({ preventScroll: true });
+        }
+    }
+
+    choose(option) {
+        const isSame = option.getAttribute('aria-selected') === 'true';
+        this.close();
+        this.anchor.focus?.({ preventScroll: true });
+        if (!isSame) this.onSelect(DirectionPicker.data(option));
+    }
+
+    close() {
+        this.listeners.abort();
+        this.panel.hidden = true;
+        this.home.append(this.panel);
+        this.showState(false);
+        if (DirectionPicker.current === this) DirectionPicker.current = null;
+    }
+}
+
 class EventModal {
     constructor(modalId) {
         this.modal = document.getElementById(modalId);
@@ -916,7 +1431,12 @@ class TableContextMenu {
         this.hideCodeColumn = options.hideCodeColumn !== false;
         this.additionalContainers = options.additionalContainers || [];
 
-        if (!this.table || !this.menu) return;
+        if (!this.table) return;
+
+        // Чужой план: меню правки на странице нет или его кнопки выключены.
+        // Строки тогда только выделяются — щелчком и стрелками.
+        const actions = [this.contextEditButton, this.contextDeleteButton].filter(Boolean);
+        this.readOnly = !this.menu || actions.every((button) => button.disabled);
         this.init();
     }
 
@@ -956,7 +1476,7 @@ class TableContextMenu {
         });
 
         document.addEventListener('click', (event) => {
-            if (!this.menu.contains(event.target)) {
+            if (this.menu && !this.menu.contains(event.target)) {
                 this.hideMenu();
             }
         }, { signal });
@@ -1036,9 +1556,6 @@ class TableContextMenu {
 
     isEditDisabled(row) {
         if (!row) return true;
-        // Период, который ещё нельзя заполнять (предыдущий равен 0) — см.
-        // data-period-locked при отрисовке строк периодов.
-        if (row.dataset && row.dataset.periodLocked === '1') return true;
         const rowCode = this.getRowCode(row);
         return this.immutableCodes.includes(rowCode) || this.immutableEditCodes.includes(rowCode);
     }
@@ -1079,10 +1596,10 @@ class TableContextMenu {
 
     onRowLeftClick(event, row) {
         event.stopPropagation();
+        // Второй щелчок двойного не должен снимать выделение.
+        if (event.type === 'click' && event.detail > 1) return;
         
-        const hasDataId = row.getAttribute('data-id') && row.getAttribute('data-id') !== 'null';
-        
-        if (!hasDataId) {
+        if (!this.isSelectable(row)) {
             return;
         }
         
@@ -1100,6 +1617,8 @@ class TableContextMenu {
         
         row.classList.add('active-row');
         this.selectedRow = row;
+
+        if (this.readOnly) return;
         
         const isPeriodRow = row.closest('#other-content') !== null;
         
@@ -1129,6 +1648,13 @@ class TableContextMenu {
         this.hideContextMenu();
     }
 
+    // Для правки строке нужен id записи; для просмотра хватает того, что это
+    // строка данных (у незаполненных периодов id нет).
+    isSelectable(row) {
+        if (this.readOnly) return row.classList.contains('menu-row');
+        return Boolean(row.dataset.id) && row.dataset.id !== 'null';
+    }
+
     // Стрелки вверх/вниз переводят выделение на соседнюю строку. Пока строка
     // не выбрана, стрелки прокручивают страницу как обычно.
     onArrowKey(event) {
@@ -1139,8 +1665,8 @@ class TableContextMenu {
         if (document.querySelector('.modal.active, .modal.active-delay')) return;
 
         event.preventDefault();
-        const rows = Array.from(this.table.querySelectorAll('tr.menu-row[data-id]'))
-            .filter((row) => row.offsetParent !== null);
+        const rows = Array.from(this.table.querySelectorAll('tr.menu-row'))
+            .filter((row) => row.offsetParent !== null && this.isSelectable(row));
         const next = rows[rows.indexOf(this.selectedRow) + step];
         if (!next) return;
 
@@ -1160,6 +1686,7 @@ class TableContextMenu {
     }
 
     onRowRightClick(event, row) {
+        if (this.readOnly) return;   // обычное меню браузера
         event.preventDefault();
         event.stopPropagation();
 
@@ -1229,7 +1756,7 @@ class TableContextMenu {
     }
     
     hideContextMenu() {
-        this.menu.style.display = 'none';
+        if (this.menu) this.menu.style.display = 'none';
     }
 
     showConfirmModal(rowId) {
@@ -1756,6 +2283,7 @@ class PlansLoader {
 
                 this.updatePagination();
                 this.updateCountsDisplay(data.counts);
+                this.revealActiveStatTile();   // с числами плашки стали шире
                 this.attachCheckboxListeners();
                 initDeletePlanConfirmModal();
 
@@ -2136,6 +2664,22 @@ class PlansLoader {
     updateActiveStatTile() {
         document.querySelectorAll('.stat-and-dot[data-value]').forEach(tile => {
             tile.classList.toggle('active', tile.dataset.value === this.currentStatus);
+        });
+        this.revealActiveStatTile();
+    }
+
+    // На телефоне статусы — лента: подвинуть её так, чтобы выбранный был виден
+    // целиком и посередине. Двигаем саму ленту, а не страницу (scrollIntoView).
+    revealActiveStatTile() {
+        const track = document.querySelector('.stats-track');
+        const tile = track?.querySelector('.stat-and-dot.active');
+        if (!tile || track.scrollWidth <= track.clientWidth) return;
+        const t = track.getBoundingClientRect();
+        const r = tile.getBoundingClientRect();
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        track.scrollTo({
+            left: track.scrollLeft + r.left - t.left - (t.width - r.width) / 2,
+            behavior: reduced ? 'auto' : 'smooth',
         });
     }
 
@@ -3203,6 +3747,12 @@ function syncOrgSearch() {
 function destroyPlanPageContent() {
     ['planEvents', 'planIndicators'].forEach((key) => {
         if (window[key]) window[key].destroyed = true;
+        window[key] = null;
+    });
+    DirectionPicker.current?.close();
+    // Иначе таблица, которой уже нет на странице, продолжит перехватывать стрелки.
+    ['eventTableMenu', 'indicatorsTableMenu'].forEach((key) => {
+        window[key]?.destroy();
         window[key] = null;
     });
 }

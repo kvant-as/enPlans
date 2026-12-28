@@ -66,6 +66,12 @@
       </form>
       {% endif %}
 
+      <button type="button" id="planFilesBtn" class="plan-action-tile" {% if not plan_files and not can_edit_files %}disabled{% endif %}>
+        {{ icons.icon_paperclip() }}
+        <span class="plan-action-tile-title">{{ _('Файлы плана') }}</span>
+        <span class="plan-action-tile-sub" data-empty="{{ _('Расчёты, приказы и обоснования к плану') if can_edit_files else _('Не прикреплены') }}"></span>
+      </button>
+
       <form action="{{ url_for('audit_bp.print_signatures', token=plan.token) }}" method="GET" target="_blank">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         <button type="submit" class="plan-action-tile" {% if not plan.sent_time %}disabled{% endif %}>
@@ -848,6 +854,47 @@
   </div>
 </div>
 
+{#  Файлы плана: разработчик прикрепляет и удаляет их, пока план можно
+    править, остальные только смотрят. Карточки рисует скрипт ниже. #}
+<div id="planFilesModal" class="modal modal-confirm" data-url="{{ url_for('plan_bp.upload_plan_files', token=plan.token) }}" data-files='{{ plan_files|tojson }}'>
+  <div class="modal-content" style="width: 520px; max-width: 90vw">
+    <div class="modal-header">
+      <h1 id="modal-title">{{ _('Файлы плана') }}</h1>
+      {{ icons.icon_close(cls='close') }}
+    </div>
+    {% if can_edit_files %}
+    <p class="plan-files-note">{{ _('Приложите документы к плану: расчёт переходящей экономии ТЭР, приказ о доведении заданий, обоснование изменения показателей, документы о реорганизации.') }}</p>
+    {% elif is_owner and not plan.is_historical %}
+    <p class="plan-files-note">{{ _('Прикреплять и удалять файлы может исполнитель или руководитель подразделения, пока план в редакции или возвращён на доработку.') }}</p>
+    {% endif %}
+    <div class="teo-field">
+      <div class="teo-file-list"></div>
+      {% if can_edit_files %}
+      <input type="file" id="planFilesInput" class="teo-file-input" accept=".doc,.docx,.pdf" multiple data-max-files="{{ max_plan_files }}" data-max-mb="{{ plan_file_max_mb }}">
+      <label for="planFilesInput" class="teo-dropzone">
+        <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
+        <span class="teo-dropzone-text">
+          <span class="teo-dropzone-title">{{ _('Прикрепить файлы') }}</span>
+          <span class="teo-dropzone-hint">DOC, DOCX, PDF. {{ _('До') }} {{ max_plan_files }} {{ _('файлов по') }} {{ plan_file_max_mb }}&nbsp;{{ _('МБ') }}</span>
+        </span>
+      </label>
+      {% endif %}
+      <template>
+        <div class="teo-file-card">
+          <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
+          <div class="teo-file-card-info">
+            <button type="button" class="teo-file-card-name"></button>
+            <span class="teo-file-card-status"></span>
+          </div>
+          {% if can_edit_files %}
+          <button type="button" class="teo-file-card-action teo-file-card-action-danger" title="{{ _('Удалить файл') }}">{{ icons.icon_trash() }}</button>
+          {% endif %}
+        </div>
+      </template>
+    </div>
+  </div>
+</div>
+
 <script src="{{ url_for('static', filename='js/teo-viewer.js') }}"></script>
 <script src="{{ url_for('static', filename='js/ecp-mock-modal.js') }}"></script>
 <script>
@@ -887,6 +934,77 @@
       if (respondentTabBtn) respondentTabBtn.click();
       tabsEl.scrollIntoView({ behavior: "smooth", block: "start" });
     });
+  });
+
+  // «Файлы плана»: файл загружается сразу после выбора, без «Сохранить».
+  document.addEventListener("DOMContentLoaded", function () {
+    const modal = document.getElementById("planFilesModal");
+    const openBtn = document.getElementById("planFilesBtn");
+    const input = document.getElementById("planFilesInput");
+    const url = modal.dataset.url;
+    const notify = (text, ok) => messageFlash.addMessage(text, ok ? "success" : "error");
+    let files = JSON.parse(modal.dataset.files);
+
+    handleModal(modal, openBtn, modal.querySelector(".close"));
+
+    function render() {
+      const template = modal.querySelector("template").content.firstElementChild;
+      modal.querySelector(".teo-file-list").replaceChildren(...files.map((file) => {
+        const card = template.cloneNode(true);
+        const name = card.querySelector(".teo-file-card-name");
+        name.textContent = name.title = file.name;
+        name.addEventListener("click", () => window.TeoViewer.open(`${url}/${file.id}`, file.name));
+        card.querySelector(".teo-file-card-status").textContent = `Прикреплён ${file.uploaded_at}`;
+        const removeBtn = card.querySelector(".teo-file-card-action-danger");
+        if (removeBtn) {
+          removeBtn.setAttribute("aria-label", `Удалить файл ${file.name}`);
+          removeBtn.addEventListener("click", () => removeFile(file));
+        }
+        return card;
+      }));
+      if (input) modal.querySelector(".teo-dropzone").hidden = files.length >= Number(input.dataset.maxFiles);
+      const sub = openBtn.querySelector(".plan-action-tile-sub");
+      sub.textContent = files.length ? `Прикреплено: ${files.length}` : sub.dataset.empty;
+    }
+
+    async function removeFile(file) {
+      if (!confirm(`Удалить файл «${file.name}»?`)) return;
+      const data = await postAjax(`${url}/${file.id}`, new FormData(), { method: "DELETE" });
+      notify(data.message, data.success);
+      if (!data.success) return;
+      files = data.files;
+      render();
+    }
+
+    input?.addEventListener("change", async () => {
+      const maxFiles = Number(input.dataset.maxFiles);
+      const maxMb = Number(input.dataset.maxMb);
+      const picked = [];
+      [...input.files].forEach((file) => {
+        if (!/\.(docx?|pdf)$/i.test(file.name)) notify(`«${file.name}»: подходят только DOC, DOCX и PDF`, false);
+        else if (file.size > maxMb * 1024 * 1024) notify(`«${file.name}»: больше ${maxMb} МБ`, false);
+        else if (files.length + picked.length >= maxFiles) notify(`«${file.name}» не добавлен: можно не больше ${maxFiles} файлов`, false);
+        else picked.push(file);
+      });
+      input.value = "";
+      if (!picked.length) return;
+
+      const hint = modal.querySelector(".teo-dropzone-hint");
+      const hintText = hint.textContent;
+      const formData = new FormData();
+      picked.forEach((file) => formData.append("files", file));
+      input.disabled = true;
+      hint.textContent = "Загрузка…";
+      const data = await postAjax(url, formData, { onProgress: (percent) => { hint.textContent = `Загрузка… ${percent}%`; } });
+      input.disabled = false;
+      hint.textContent = hintText;
+      notify(data.message, data.success);
+      if (!data.success) return;
+      files = data.files;
+      render();
+    });
+
+    render();
   });
 
   document.addEventListener("DOMContentLoaded", function () {

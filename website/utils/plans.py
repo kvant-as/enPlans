@@ -5,7 +5,7 @@ from venv import logger
 from flask_login import current_user
 
 from .. import db
-from ..models import Direction, Organization, Plan, PlanColumnConfig, PlanExecutor, PlanTicket, Indicator, Event, EventFile, IndicatorUsage, Notification, PlanApprovalPath, User
+from ..models import Direction, Organization, Plan, PlanColumnConfig, PlanExecutor, PlanFile, PlanTicket, Indicator, Event, EventFile, IndicatorUsage, Notification, PlanApprovalPath, User
 
 from common_models import current_utc_time
 
@@ -145,13 +145,30 @@ def tut_decimals(group):
     return 1 if group == 6 else 0
 
 
+def _natural_value(usage, field):
+    """Натуральная величина тепла или электроэнергии, как её ввели (один
+    знак после запятой): в базе хранятся только т у.т."""
+    return round_half_up((getattr(usage, field) or 0) / usage.indicator.CoeffToTut, 1)
+
+
+def _energy_difference(by_code, spent, produced, field):
+    """Израсходовано минус выработано, т у.т.: до целого округляется разница
+    натуральных величин, а не каждая из них — так считается форма 12-тэк."""
+    spent, produced = by_code.get(spent), by_code.get(produced)
+    natural = sum(sign * _natural_value(row, field) for sign, row in ((1, spent), (-1, produced)) if row)
+    row = spent or produced
+    return round_half_up(natural * row.indicator.CoeffToTut, 0) if row else Decimal(0)
+
+
 def get_display_tut(indicator_usages):
     """Значения т у.т. для показа и выгрузки: {usage.id: (до пред., пред., план)}.
 
     В базе остаются точные значения, округление только здесь. Итоги КПТ
     (1101, 1796, 1797) складываются из уже округлённых строк — иначе сумма
-    показанных строк не сходится с показанным итогом. Строка 260 содержит
-    1101, поэтому сдвигается на ту же разницу."""
+    показанных строк не сходится с показанным итогом. Суммарное потребление
+    (260) — как строка 260 формы 12-тэк: КПТ + (тепло израсходовано −
+    произведено) + (электроэнергия израсходовано − выработано), у атомной
+    станции ещё и электроэнергия из атомной (1435)."""
     fields = ('QYearBeforePrev', 'QYearPrev', 'QYearCurrent')
     usages = list(indicator_usages)
     shown = {
@@ -159,7 +176,7 @@ def get_display_tut(indicator_usages):
         for u in usages
     }
     by_code = {u.indicator.code: u for u in usages}
-    fuels = [u for u in usages if not u.indicator.IsMandatory]
+    fuels = [u for u in usages if not u.indicator.IsMandatory and u.indicator.Group == 1]
 
     def total(rows):
         return [sum((shown[u.id][i] for u in rows), Decimal(0)) for i in range(3)]
@@ -169,11 +186,12 @@ def get_display_tut(indicator_usages):
         '1796': total([u for u in fuels if u.is_local or u.is_renewable]),
         '1797': total([u for u in fuels if u.is_renewable]),
     }
-    kpt, consumption = by_code.get('1101'), by_code.get('260')
-    if kpt and consumption:
-        shown[consumption.id] = [
-            totals['1101'][i] + round_half_up(
-                (getattr(consumption, f) or 0) - (getattr(kpt, f) or 0), 0)
+    if '260' in by_code:
+        shown[by_code['260'].id] = [
+            totals['1101'][i]
+            + _energy_difference(by_code, '1104', '1404', f)
+            + _energy_difference(by_code, '1105', '1405', f)
+            + _energy_difference(by_code, '1435', None, f)
             for i, f in enumerate(fields)
         ]
     for code, values in totals.items():
@@ -733,14 +751,15 @@ def other_data_indicatorUpdate(plan_id):
     indicator_usages = IndicatorUsage.query.filter_by(id_plan=plan.id).all()
     
     def update_indicator_1101():
-        """Обновление индикатора 1101 (сумма всех необязательных показателей)"""
+        """Обновление индикатора 1101 (сумма всех видов топлива)"""
         totals = db.session.query(
             func.sum(IndicatorUsage.QYearBeforePrev).label('total_before_prev'),
             func.sum(IndicatorUsage.QYearPrev).label('total_prev'),
             func.sum(IndicatorUsage.QYearCurrent).label('total_current')
         ).join(IndicatorUsage.indicator).filter(
             IndicatorUsage.id_plan == plan.id,
-            Indicator.IsMandatory == False
+            Indicator.IsMandatory == False,
+            Indicator.Group == 1
         ).first()
 
         indicator_1101 = get_indicator_by_code(indicator_usages, '1101')
@@ -892,6 +911,8 @@ def other_data_indicatorUpdate(plan_id):
         indicator_1405 = get_indicator_by_code(indicator_usages, '1405')
         indicator_1104 = get_indicator_by_code(indicator_usages, '1104')
         indicator_1404 = get_indicator_by_code(indicator_usages, '1404')
+        # Есть только в плане атомной станции.
+        indicator_1435 = get_indicator_by_code(indicator_usages, '1435')
 
         if not all([indicator_1101, indicator_1105, indicator_1405, indicator_1104, indicator_1404]):
             current_app.logger.warning('Missing required indicators for 260 calculation')
@@ -903,7 +924,8 @@ def other_data_indicatorUpdate(plan_id):
             base = get_value(indicator_1101, period)
             diff1 = get_value(indicator_1105, period) - get_value(indicator_1405, period)
             diff2 = get_value(indicator_1104, period) - get_value(indicator_1404, period)
-            result = to_decimal_2(base + diff1 + diff2)
+            atomic = get_value(indicator_1435, period) if indicator_1435 else 0
+            result = to_decimal_2(base + diff1 + diff2 + atomic)
             setattr(indicator_260, period, result)
             current_app.logger.info(f'Set 260.{period} = {result}')
         
@@ -1074,65 +1096,33 @@ def validate_period_values(plan_id, current_period_code, current_value, exclude_
     if exclude_event_id:
         period_events = period_events.filter(Event.id != exclude_event_id)
 
-    period_events = period_events.all()
-    
+    values = {event.direction.code: float(event.EffCurrYear or 0) for event in period_events}
+    value = float(current_value or 0)
+
+    # Мероприятий в периоде может не быть — ноль допустим в любом из них.
+    if value == 0:
+        return None
+
+    def denial(relation, code):
+        shown, limit = (f'{number:.2f}'.replace('.', ',') for number in (value, values.get(code, 0)))
+        return (f'Значение «{period_names[current_period_code]}» ({shown} т у.т.) не может быть '
+                f'{relation} «{period_names[code]}» ({limit} т у.т.)')
+
     # Январь-декабрь (0004) считается автоматически как сумма всех реальных
-    # мероприятий плана (см. update_period_eff_values) и служит потолком
-    # сразу для всех трёх периодов — март, июнь и сентябрь по отдельности
-    # не могут превышать декабрь. Пока декабрь равен 0 (реальных мероприятий
-    # с эффектом ещё нет), заполнить ненулевое значение нельзя ни в одном
-    # из периодов.
-    #
-    # Сверх этого — цепочка март <= июнь <= сентябрь: но сосед проверяется
-    # только если он заполнен (не пустой и не 0) — иначе «нельзя заполнить
-    # март, пока не заполнен июнь», а июнь без марта заполнить нельзя.
-    raw_period_values = {}
-    for pe in period_events:
-        if pe.direction and pe.direction.code:
-            raw_period_values[pe.direction.code] = pe.EffCurrYear
+    # мероприятий плана (см. update_period_eff_values) и служит потолком для
+    # остальных периодов.
+    if value > values.get('0004', 0):
+        return denial('больше', '0004')
 
-    def _as_float(code):
-        raw = raw_period_values.get(code)
-        return float(raw) if raw is not None else None
-
-    current_value_num = float(current_value) if current_value else 0
-    december_value = _as_float('0004') or 0
-
-    if current_value_num > december_value:
-        return 'Значение "{}" ({:.2f} т у.т.) не может быть больше "{}" ({:.2f} т у.т.)'.format(
-            period_names[current_period_code], current_value_num,
-            period_names['0004'], december_value
-        )
-
-    next_code = {'0001': '0002', '0002': '0003'}.get(current_period_code)
-    if next_code:
-        next_value = _as_float(next_code)
-        if next_value and current_value_num > next_value:
-            return 'Значение "{}" ({:.2f} т у.т.) не может быть больше "{}" ({:.2f} т у.т.)'.format(
-                period_names[current_period_code], current_value_num,
-                period_names[next_code], next_value
-            )
-        # Заполнение — строго по нарастающей: нельзя обнулить период, пока
-        # следующий за ним уже заполнен (иначе следующий оказался бы
-        # заполненным "раньше" своего предшественника).
-        if current_value_num == 0 and next_value:
-            return 'Нельзя обнулить "{}", пока заполнен "{}" — сначала обнулите "{}"'.format(
-                period_names[current_period_code], period_names[next_code], period_names[next_code]
-            )
-
-    # Порядок заполнения: «Январь-Март» → «Январь-Июнь» → «Январь-Сентябрь».
-    # Следующий период можно заполнить, только когда предыдущий не равен 0,
-    # и значение не может быть меньше предыдущего (нарастающий итог).
-    prev_code = {'0002': '0001', '0003': '0002'}.get(current_period_code)
-    if prev_code:
-        prev_value = _as_float(prev_code) or 0
-        if current_value_num != 0 and prev_value == 0:
-            return 'Сначала заполните "{}" — периоды заполняются по нарастающей'.format(period_names[prev_code])
-        if current_value_num != 0 and current_value_num < prev_value:
-            return 'Значение "{}" ({:.2f} т у.т.) не может быть меньше "{}" ({:.2f} т у.т.) — значения вводятся нарастающим итогом'.format(
-                period_names[current_period_code], current_value_num,
-                period_names[prev_code], prev_value
-            )
+    # Значения вводятся нарастающим итогом: сверяем с ближайшими заполненными
+    # периодами, нулевые пропускаем.
+    position = period_codes.index(current_period_code)
+    earlier = [code for code in period_codes[:position] if values.get(code)]
+    later = [code for code in period_codes[position + 1:3] if values.get(code)]
+    if later and value > values[later[0]]:
+        return denial('больше', later[0])
+    if earlier and value < values[earlier[-1]]:
+        return denial('меньше', earlier[-1]) + ' — значения вводятся нарастающим итогом'
 
     return None
 
@@ -1889,14 +1879,14 @@ def create_plan_snapshot(plan):
     Снимок — полноценная независимая строка Plan со своим token (не
     передаём — генерируется автоматически), связанная с живым планом
     через snapshot_of_plan_id. Копируются только содержательные данные
-    (сам план + IndicatorUsage/Event/PlanColumnConfig, включая файлы ТЭО
-    на диске — см. copy_teo_file); PlanApprovalPath/PlanTicket/Notification
+    (сам план + IndicatorUsage/Event/PlanColumnConfig, включая файлы плана и
+    ТЭО на диске — см. copy_document); PlanApprovalPath/PlanTicket/Notification
     НЕ копируются — это история согласования/переписки конкретной
     попытки отправки, она и так остаётся на живой строке (как cycle уже
     хранит историю прошлых циклов отправки). Поля внутреннего цикла
     подписания тоже не копируются — у снимка их не может быть, он
     никуда больше не отправляется."""
-    from website.utils.teo import copy_teo_file
+    from website.utils.teo import copy_document
 
     now = current_utc_time()
 
@@ -1909,6 +1899,7 @@ def create_plan_snapshot(plan):
         saving_fuel=plan.saving_fuel,
         share_energy=plan.share_energy,
         usd_rate=plan.usd_rate,
+        usd_rate_date=plan.usd_rate_date,
         cost_per_toe_usd=plan.cost_per_toe_usd,
         is_draft=False,
         is_control=False,
@@ -1940,7 +1931,7 @@ def create_plan_snapshot(plan):
         ))
 
     for ev in plan.events:
-        copied_files = [(copy_teo_file(f.filename), f) for f in ev.teo_files]
+        copied_files = [(copy_document(current_app.config['TEO_UPLOAD_FOLDER'], f.filename), f) for f in ev.teo_files]
         db.session.add(Event(
             id_direction=ev.id_direction,
             id_plan=snapshot.id,
@@ -1971,6 +1962,12 @@ def create_plan_snapshot(plan):
             ],
             order=ev.order,
         ))
+
+    for f in plan.files:
+        name = copy_document(current_app.config['PLAN_FILES_UPLOAD_FOLDER'], f.filename)
+        if name:
+            db.session.add(PlanFile(
+                plan_id=snapshot.id, filename=name, original_name=f.original_name, uploaded_at=f.uploaded_at))
 
     for cfg in plan.column_configs:
         db.session.add(PlanColumnConfig(

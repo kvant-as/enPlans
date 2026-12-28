@@ -248,7 +248,7 @@ class PlanIndicators {
         const idIndicatorInput = document.querySelector('input[name="id_indicator"]');
         
         const code = row.cells[1]?.textContent.trim() || '';
-        const name = row.cells[2]?.textContent.trim() || '';
+        const name = row.cells[2]?.dataset.name || '';
         const coeff = row.cells[4]?.textContent.trim() || '0';
         const unitName = row.cells[3]?.textContent.trim() || 'ед. изм.';
         const indicatorId = row.cells[0]?.textContent.trim() || '';
@@ -274,15 +274,15 @@ class PlanIndicators {
         const coeffInputs = document.querySelectorAll('#AddIndicatorModal .coeff-input-display');
         // "т у.т." и "%" сами по себе не пересчитываются в натуральную
         // величину — коэффициент всегда 1, менять его нельзя (см. "x" в
-        // колонках "в нат. велич." таблицы показателей).
-        const isTut = isTutOrPercentUnit(unitName);
+        // колонках "в нат. велич." таблицы показателей). У электроэнергии
+        // он тоже постоянный: 0,123.
+        const isCoeffFixed = isTutOrPercentUnit(unitName) || parseFloat(group) !== 1;
         
         coeffInputs.forEach(input => {
             input.value = formattedCoeff;
             const coeffWrapper = input.closest('.value-coeff');
-            if (isTut) {
-                // Коэффициент для таких показателей всегда 1 и не
-                // редактируется — блок с ним не показываем вовсе, а не
+            if (isCoeffFixed) {
+                // Нередактируемый коэффициент не показываем вовсе, а не
                 // просто гасим (см. п.2 списка замечаний).
                 if (coeffWrapper) coeffWrapper.style.display = 'none';
                 input.readOnly = true;
@@ -582,9 +582,8 @@ class PlanIndicators {
 
     initTableContextMenu() {
         const indicatorsTable = document.getElementById('indicatorsTable');
-        const indicatorsMenu = document.getElementById('MenuMainTable');
 
-        if (indicatorsTable && indicatorsMenu && typeof TableContextMenu !== 'undefined') {
+        if (indicatorsTable && typeof TableContextMenu !== 'undefined') {
             window.indicatorsTableMenu?.destroy();
 
             // Раньше это были захардкоженные списки кодов — теперь берём
@@ -701,7 +700,7 @@ function checkCategoryRequired() {
     }
     
     const nameTitle = document.getElementById('name-section-title');
-    if (nameTitle) nameTitle.textContent = isCategoryRequired ? '1. Наименование' : 'Наименование (если таких строк несколько)';
+    if (nameTitle) nameTitle.textContent = isCategoryRequired ? '1. Наименование' : 'Наименование';
 
     if (isCategoryRequired) {
         categorySection.style.display = 'block';
@@ -725,8 +724,9 @@ function checkCategoryRequired() {
     } else {
         // Обычный вид топлива: наименование нужно, только чтобы различать
         // повторные строки одного вида.
+        const isFuel = parseFloat(activeRow?.querySelector('td[data-group]')?.dataset.group) === 1;
         categorySection.style.display = 'none';
-        nameSection.style.display = activeRow ? 'block' : 'none';
+        nameSection.style.display = isFuel ? 'block' : 'none';
         if (submitBtn) {
             submitBtn.disabled = false;
         }
@@ -891,7 +891,7 @@ function Edit_indicator_modal() {
             }
             
             const editNameTitle = document.getElementById('edit-name-section-title');
-            if (editNameTitle) editNameTitle.textContent = data.is_custom ? '1. Наименование' : 'Наименование (если таких строк несколько)';
+            if (editNameTitle) editNameTitle.textContent = data.is_custom ? '1. Наименование' : 'Наименование';
 
             // Устанавливаем категорию топлива
             if (data.is_custom) {
@@ -946,7 +946,7 @@ function Edit_indicator_modal() {
                 validateEditForm();
             } else {
                 if (editCategorySection) editCategorySection.style.display = 'none';
-                if (editNameSection) editNameSection.style.display = data.is_mandatory ? 'none' : 'block';
+                if (editNameSection) editNameSection.style.display = data.is_mandatory || data.group !== 1 ? 'none' : 'block';
                 if (editNameInput) {
                     editNameInput.required = false;
                     editNameInput.value = data.note || '';

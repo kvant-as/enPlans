@@ -624,7 +624,7 @@ function createCodeVerification(options = {}) {
 function handleModal(modalElement, openLink, closeLink) {
     openLink.addEventListener('click', function(event) {
         // .btn-disabled (погашенная кнопка панели таблицы — напр.
-        // «Редактировать» на «Январь-Декабрь» или на ещё закрытом периоде)
+        // «Редактировать» на «Январь-Декабрь»)
         // гасит кнопку классом, а не inline-стилем — без этой проверки
         // модалка всё равно открывалась пустой.
         if (openLink.style.opacity === '0.5' || openLink.classList.contains('btn-disabled')) {
@@ -2766,7 +2766,7 @@ const sidebarUser = document.getElementById("user-profile-panel");
 const getSidebarOverlay = () => document.getElementById("sidebar-overlay");
 const sidebarClose = document.getElementById("user-profile-panel-close");
 
-// Панель профиля: на телефоне — выезжающая сбоку на всю высоту (стили в
+// Панель профиля: на телефоне — шторка, выезжающая снизу (стили в
 // mobile.css), на остальных экранах — обычное выпадающее меню под аватаром.
 // Для выезжающей панель переносится в <body>: у шапки есть transform, и
 // position:fixed внутри неё отсчитывался бы от шапки, а не от окна.
@@ -2796,8 +2796,21 @@ function closeSidebar() {
     if (triggerSideBar) triggerSideBar.setAttribute("aria-expanded", "false");
 }
 
+// Раздел, в котором сейчас пользователь. Страницы меняются без перезагрузки,
+// поэтому отмечаем его при каждом открытии меню.
+function markCurrentMenuItem() {
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    sidebarUser.querySelectorAll(".nav-menu-item[data-nav-href]").forEach((item) => {
+        const href = item.dataset.navHref;
+        const current = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+        if (current) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+    });
+}
+
 function openSidebar() {
     if (!sidebarUser) return;
+    markCurrentMenuItem();
     sidebarUser.classList.add("show");
     if (triggerSideBar) triggerSideBar.setAttribute("aria-expanded", "true");
     if (drawerMedia.matches) {
@@ -2814,6 +2827,78 @@ drawerMedia.addEventListener("change", placeSidebar);
 if (sidebarClose) {
     sidebarClose.addEventListener("click", closeSidebar);
 }
+
+// Шторку на телефоне (меню, чат) можно закрыть, потянув вниз за ручку или заголовок.
+function initSheetSwipe(sheet, head, media, close) {
+    if (!sheet || !head) return;
+    let startY = null;
+    let startTime = 0;
+    let shift = 0;
+
+    head.addEventListener("pointerdown", (e) => {
+        if (!media.matches || !e.isPrimary || e.button !== 0 || e.target.closest("button")) return;
+        startY = e.clientY;
+        startTime = e.timeStamp;
+        shift = 0;
+        head.setPointerCapture(e.pointerId);
+        sheet.classList.add("is-dragging");
+    });
+    head.addEventListener("pointermove", (e) => {
+        if (startY === null) return;
+        shift = Math.max(0, e.clientY - startY);
+        sheet.style.transform = `translateY(${shift}px)`;
+    });
+    const finish = (e) => {
+        if (startY === null) return;
+        const fast = shift > 30 && shift / Math.max(1, e.timeStamp - startTime) > 0.5;
+        startY = null;
+        sheet.classList.remove("is-dragging");
+        sheet.style.transform = "";
+        if (e.type === "pointerup" && (shift > 90 || fast)) close();
+    };
+    head.addEventListener("pointerup", finish);
+    head.addEventListener("pointercancel", finish);
+}
+initSheetSwipe(sidebarUser, sidebarUser?.querySelector(".user-profile-panel-head"), drawerMedia, closeSidebar);
+
+// Чат поддержки (common_models.assistant) на телефоне — такая же шторка: стили
+// в mobile.css, здесь подложка, свайп и место под экранную клавиатуру.
+function initChatSheet() {
+    const chat = document.getElementById("cmAssistant");
+    if (!chat || !window.ChatModule) return;
+    const phone = window.matchMedia("(max-width: 480px)");
+    const view = window.visualViewport;
+    let shown = false;
+
+    const fitKeyboard = () => {
+        const covered = view ? window.innerHeight - view.height - view.offsetTop : 0;
+        if (shown && covered > 1) {
+            chat.style.setProperty("--cma-keyboard", `${covered}px`);
+            chat.style.setProperty("--cma-room", `${view.height - 8}px`);
+        } else {
+            chat.style.removeProperty("--cma-keyboard");
+            chat.style.removeProperty("--cma-room");
+        }
+    };
+    const sync = () => {
+        const open = phone.matches && chat.classList.contains("is-open");
+        if (open === shown) return;
+        shown = open;
+        getSidebarOverlay()?.classList.toggle("show", open);
+        document.body.classList.toggle("drawer-open", open);
+        fitKeyboard();
+    };
+
+    new MutationObserver(sync).observe(chat, { attributes: true, attributeFilter: ["class"] });
+    phone.addEventListener("change", sync);
+    view?.addEventListener("resize", fitKeyboard);
+    view?.addEventListener("scroll", fitKeyboard);
+    getSidebarOverlay()?.addEventListener("click", () => { if (shown) window.ChatModule.close(); });
+    // Ссылка из чата открывает страницу под шторкой — убираем её с экрана.
+    chat.addEventListener("click", (e) => { if (shown && e.target.closest("a[href]")) window.ChatModule.close(); });
+    initSheetSwipe(chat, chat.querySelector(".cma-head"), phone, window.ChatModule.close);
+}
+document.addEventListener("DOMContentLoaded", initChatSheet);
 
 if (sidebarUser) {
     sidebarUser.querySelectorAll(".nav-menu-item").forEach((item) => {

@@ -1797,7 +1797,7 @@ h3 {
 }
 @media (max-width: 640px) {
   .faq-toc {
-    padding: var(--space-16);
+    /* padding: var(--space-16); */
   }
 }
 .faq-inline-link {

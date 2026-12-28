@@ -4,7 +4,8 @@ from decimal import Decimal
 from flask import current_app
 from .currency_rates import get_plan_toe_cost, get_usd_rate_with_fallback
 from .plans import to_decimal_2, to_decimal_1, generate_unique_display_code
-from website.models import Event
+from .teo import PERIOD_CODES
+from website.models import Direction, Event
 from common_models import db
 
 logger = logging.getLogger(__name__)
@@ -87,6 +88,97 @@ def check_eff_rub(value):
                          'проверьте графу [6], т у.т.')
 
 
+# Источники финансирования: их сумма — графа 12.
+EVENT_SOURCE_FIELDS = tuple(field for field in EVENT_MONEY_FIELDS if field != 'ObchVolumeFin')
+# Что можно менять прямо в таблице.
+EVENT_CELL_FIELDS = ('id_direction', 'name', 'Volume', 'EffTut', 'EffRub', 'ExpectedQuarter', 'EffCurrYear',
+                     'Payback', *EVENT_MONEY_FIELDS)
+
+
+def new_direction(event, id_direction):
+    """Направление, на которое меняют код мероприятия (графа 2), или None,
+    если код прежний. Бросает ValueError, если этой части плана код не подходит."""
+    raw = str(id_direction or '').strip()
+    if raw in ('', str(event.id_direction)):
+        return None
+    direction = db.session.get(Direction, int(raw)) if raw.isdigit() else None
+    if (not direction or direction.DateEnd or direction.code in PERIOD_CODES
+            or not (direction.is_increase if event.is_increase else direction.is_econom)):
+        raise ValueError('Мероприятие не сохранено. «[2] Код основных направлений энергосбережения»: выберите код из списка.')
+    return direction
+
+
+def event_locked_fields(event):
+    """Поля мероприятия, которые нельзя менять вручную: {поле: почему}.
+    Правила те же, что в окне редактирования (editEventModal)."""
+    locked = {'VolumeFinCurrentYear': 'Считается автоматически: сумма граф 13–19'}
+    if event.is_increase:
+        return locked
+
+    direction = event.direction
+    if direction and direction.is_econom and direction.is_increase:
+        locked['EffRub'] = 'Считается автоматически по курсу доллара'
+        locked['Payback'] = 'Срок окупаемости этого мероприятия указывается в части 3'
+        for field in EVENT_MONEY_FIELDS:
+            locked[field] = 'Финансирование этого мероприятия указывается в части 3'
+    elif not direction or direction.code != '1013':
+        locked['EffRub'] = 'Считается автоматически по курсу доллара'
+        locked['Payback'] = 'Считается автоматически: графа 11 делится на графу 7'
+    return locked
+
+
+def event_cell_form(event, field, value):
+    """Поля формы для правки одной ячейки: остальные берутся из мероприятия,
+    дальше действуют общие проверки и расчёт. Возвращает (форма, пояснение).
+    Бросает ValueError, если поле закрыто или значение не подходит."""
+    if field not in EVENT_CELL_FIELDS:
+        raise ValueError('Это поле нельзя изменить в таблице')
+    reason = event_locked_fields(event).get(field)
+    if reason:
+        raise ValueError(f'Это поле не редактируется. {reason}.')
+
+    form = {name: '' if getattr(event, name) is None else str(getattr(event, name)) for name in EVENT_CELL_FIELDS}
+    form['event_category'] = 'corrected' if event.is_corrected else 'local'
+    form[field] = (value or '').strip()
+    check_event_form(form)
+
+    if field == 'ExpectedQuarter' and not re.fullmatch(r'[1-4]|1-[234]|2-[34]|3-4', form[field]):
+        raise ValueError('Выберите квартал из списка')
+    if field in ('EffTut', 'EffCurrYear') and to_decimal_2(form['EffCurrYear']) > to_decimal_2(form['EffTut']):
+        raise ValueError('Эффект в текущем году (графа 9) не может быть больше годового (графа 6)')
+
+    notice = None
+    direction = new_direction(event, form['id_direction'])
+    if direction and not event.is_increase:
+        if direction.is_increase and (event.ObchVolumeFin or event.VolumeFinCurrentYear):
+            raise ValueError(f'По коду {direction.code} финансирование указывается в части 3, графы 11–19 здесь обнулятся. '
+                             'Чтобы продолжить, смените код в окне «Редактировать».')
+        if direction.code == '1013':
+            notice = 'По коду 1013 графы 7 и 10 заполняются вручную: проверьте их.'
+
+    if field == 'ObchVolumeFin' or field in EVENT_SOURCE_FIELDS:
+        current_year = sum(parse_number_with_comma(form[name]) for name in EVENT_SOURCE_FIELDS)
+        if parse_number_with_comma(form['ObchVolumeFin']) < current_year:
+            if field == 'ObchVolumeFin':
+                raise ValueError('Общий объем финансирования (графа 11) не может быть меньше объема '
+                                 f'в текущем году (графа 12): {current_year} руб.')
+            # Как в окне: общий объём подтягивается к сумме источников.
+            form['ObchVolumeFin'] = str(current_year)
+            notice = f'Общий объем финансирования (графа 11) увеличен до {current_year} руб.: он не может быть меньше графы 12.'
+    return form, notice
+
+
+def increase_eff_rub(event, eff_tut, eff_rub, rub_per_toe):
+    """Графа 7 в Части 3: её вводят вручную. Но если прежняя сумма была
+    расчётной, а изменили только т у.т., она пересчитывается."""
+    if eff_rub != (event.EffRub or 0) or eff_tut == event.EffTut:
+        return eff_rub
+    # ±1 — форма округляет, а сервер отбрасывает копейки.
+    if abs(eff_rub - float(event.EffTut or 0) * rub_per_toe) > 1:
+        return eff_rub
+    return int(float(eff_tut) * rub_per_toe)
+
+
 def parse_usd_rate(raw):
     """Курс доллара из формы. Бросает ValueError с понятным текстом."""
     raw = (raw or '').strip().replace(',', '.')
@@ -111,7 +203,7 @@ def recalculate_plan_rub(plan, usd_rate):
 
     for event in plan.events:
         code = event.direction.code if event.direction else None
-        if code in ('0001', '0002', '0003', '0004') or event.EffTut is None:
+        if code in PERIOD_CODES or event.EffTut is None:
             continue
         eff_tut = float(event.EffTut)
 

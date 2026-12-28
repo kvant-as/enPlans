@@ -92,11 +92,14 @@ def create_app():
         # в debug-режиме (см. common_models.sessions._enforcing), и пользователь
         # никогда не разлогинивается по истечении сессии.
         SESSION_ENFORCE_IN_DEBUG=True,
+        # Ввод курса доллара вручную временно закрыт: курс берут только на дату.
+        # True вернёт вкладку «Ввести вручную» и приём введённого курса.
+        MANUAL_USD_RATE=False,
         # Файлы ТЭО и вложения к сообщениям (замечаниям) в чате согласования
         # плана лежат в одной общей папке (ATTACHMENTS_UPLOAD_FOLDER —
         # переопределяется в .env, например на боевом сервере — на
         # реальный постоянный диск/раздел), а внутри неё — отдельные
-        # подпапки по назначению файла (teo/tickets). НЕ называем её
+        # подпапки по назначению файла (teo/plans/tickets). НЕ называем её
         # UPLOAD_FOLDER — этот ключ уже занят в export.py (временная папка
         # архивов экспорта, другое назначение).
         #
@@ -126,10 +129,12 @@ def create_app():
         EGR_SEND_TIMEOUT=float(os.getenv('EGR_SEND_TIMEOUT', 5)),
     )
     app.config['TEO_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'teo')
+    app.config['PLAN_FILES_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'plans')
     app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'tickets')
     app.config['NEWS_IMG_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'news', 'img')
 
     os.makedirs(app.config['TEO_UPLOAD_FOLDER'], exist_ok=True)
+    os.makedirs(app.config['PLAN_FILES_UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['NEWS_IMG_FOLDER'], exist_ok=True)
 

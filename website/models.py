@@ -185,6 +185,8 @@ class Plan(db.Model):
     
     afch = db.Column(db.Boolean, default=False)
     usd_rate = db.Column(Numeric(scale=4))
+    # На какую дату взят курс Национального банка; пусто — курс введён вручную.
+    usd_rate_date = db.Column(db.Date)
     cost_per_toe_usd = db.Column(Numeric(scale=2))
     
     is_draft = db.Column(db.Boolean, default=True)
@@ -216,6 +218,8 @@ class Plan(db.Model):
     indicators_usage = db.relationship('IndicatorUsage', back_populates='plan', lazy=True, cascade="all, delete-orphan")
     column_configs = db.relationship('PlanColumnConfig', back_populates='plan', lazy=True, cascade="all, delete-orphan")
     executors = db.relationship('PlanExecutor', back_populates='plan', lazy=True, cascade="all, delete-orphan")
+    files = db.relationship('PlanFile', back_populates='plan', lazy=True, cascade="all, delete-orphan",
+                            order_by='PlanFile.id')
     approval_paths = db.relationship('PlanApprovalPath', back_populates='plan', lazy=True, cascade="all, delete-orphan")
 
     # Связи с общими моделями объявлены здесь: в common_models у User и
@@ -242,6 +246,25 @@ class Plan(db.Model):
         dates = [d for p in self.approval_paths if not p.is_internal
                  for d in (p.viewed_at, p.rejected_at) if d]
         return max(dates, default=None)
+
+
+class PlanFile(db.Model):
+    """Файл плана (расчёты, приказы, обоснования), до MAX_PLAN_FILES на план.
+    Сам файл — в PLAN_FILES_UPLOAD_FOLDER под именем filename (utils/teo.py)."""
+    __tablename__ = 'plan_files'
+    __table_args__ = {'schema': 'enplans'}
+    id = db.Column(db.Integer, primary_key=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('enplans.plans.id'), nullable=False, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    original_name = db.Column(db.String(400))
+    uploaded_at = db.Column(db.DateTime)
+
+    plan = db.relationship('Plan', back_populates='files')
+
+    def as_dict(self):
+        return {'id': self.id, 'name': self.original_name or 'Файл плана',
+                'uploaded_at': self.uploaded_at.strftime('%d.%m.%Y') if self.uploaded_at else None}
+
 
 class PlanTicket(db.Model):
     __tablename__ = 'Plan_tickets'
@@ -340,6 +363,7 @@ class Event(db.Model):
             'is_econom': self.is_econom,
             'is_increase': self.is_increase,
             'is_double_effect': is_double_effect,
+            'id_direction': self.id_direction,
             'direction_code': self.direction.code if self.direction else None,
             'direction_name': self.direction.name if self.direction else None,
             'teo_files': [f.as_dict() for f in self.teo_files]
@@ -503,7 +527,7 @@ class StatPlanValue(db.Model):
 __all__ = [
     'User', 'Organization', 'Region', 'Ministry',
     'Notification', 'PlanApprovalPath', 'PlanColumnConfig', 'PlanExecutor', 'Plan',
-    'PlanTicket', 'DirUnit', 'Direction', 'News', 'Event', 'EventFile', 'Indicator',
+    'PlanFile', 'PlanTicket', 'DirUnit', 'Direction', 'News', 'Event', 'EventFile', 'Indicator',
     'IndicatorUsage', 'StatPlan', 'StatPlanValue', 'ChatMessage', 'Chat',
     'Role', 'generate_static_token',
 ]

@@ -148,7 +148,7 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       {% set can_edit_rate = is_owner and not is_disabled %}
       <{{ 'button type="button" id="usdRateButton"' | safe if can_edit_rate else 'div' }} class="plan-rate{% if can_edit_rate %} plan-rate-edit{% endif %}">
         <span class="plan-rate-value"><span id="plan-usd-rate">{{ plan.usd_rate|comma_decimal(4) if plan.usd_rate else '—' }}</span> <small>{{ byn_sign() }}</small></span>
-        <span class="plan-rate-label">Курс доллара</span>
+        <span class="plan-rate-label">Курс доллара<span id="plan-usd-rate-date">{% if plan.usd_rate_date %} на {{ plan.usd_rate_date.strftime('%d.%m.%Y') }}{% endif %}</span></span>
         {% if can_edit_rate %}<span class="plan-rate-label plan-rate-hint">Изменить курс</span>{% endif %}
       </{{ 'button' if can_edit_rate else 'div' }}>
       <div class="plan-rate">

@@ -279,6 +279,10 @@ body {
   overflow: visible;
 }
 html {
+  /* iPhone сам увеличивает текст в широких блоках — в таблицах строки
+     становились крупнее шапки. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 0, 0, 0.12) transparent;
   scroll-behavior: smooth;
@@ -3589,6 +3593,66 @@ input::placeholder {
   border-color: var(--green-light);
   transform: translateY(-1px);
 }
+/* Курс и подсказка лежат в одной клетке, поэтому при наведении размер
+   плашки не меняется. */
+.currency-edit {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  font: inherit;
+  color: inherit;
+}
+.currency-edit-value,
+.currency-edit-hint {
+  grid-area: 1 / 1;
+  transition: opacity 0.15s ease;
+}
+.currency-edit-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-8);
+}
+.currency-edit-hint {
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--green-main);
+  opacity: 0;
+}
+.currency-edit:disabled .currency-edit-hint {
+  display: none;
+}
+@media (hover: hover) {
+  .currency-edit .currency-edit-icon {
+    display: none;
+  }
+  .currency-edit:is(:hover, :focus-visible) .currency-edit-value {
+    opacity: 0;
+  }
+  .currency-edit:is(:hover, :focus-visible) .currency-edit-hint {
+    opacity: 1;
+  }
+}
+.currency-edit:disabled {
+  pointer-events: none;
+}
+.currency-edit:not(:disabled) {
+  cursor: pointer;
+}
+.currency-edit:focus-visible {
+  outline: 2px solid var(--green-main);
+  outline-offset: 2px;
+}
+.currency-edit-icon {
+  align-self: center;
+  flex-shrink: 0;
+  color: var(--green-main);
+}
+.currency-edit:disabled .currency-edit-icon {
+  display: none;
+}
 .auto-hint {
   padding: var(--space-8) var(--space-12);
   background: var(--white);
@@ -3646,6 +3710,9 @@ input::placeholder {
     justify-content: space-between;
     padding: var(--space-8) var(--space-12);
   }
+  .currency-edit-value {
+    justify-content: space-between;
+  }
   .currency-value {
     font-size: 18px;
   }
@@ -3660,6 +3727,60 @@ input::placeholder {
   .currency-value {
     font-size: 16px;
   }
+}
+/* Пароль (common_models/forms_ui). Надёжность — одно слово в самом поле, рядом
+   с глазиком. Совпадение — тонкая линия и текст под полем; пока поле пустое,
+   его не видно, но место под него занято — форма не прыгает. */
+.auth-form .cm-pwmeter {
+  position: absolute;
+  top: 50%;
+  right: 50px;
+  margin: 0;
+  transform: translateY(-50%);
+  font: 500 11px/16px "Montserrat", sans-serif;
+  pointer-events: none;
+}
+.auth-form .cm-pwmatch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 16px;
+  margin-top: var(--space-6);
+  font: 500 11px/16px "Montserrat", sans-serif;
+}
+.auth-form .cm-pwmeter:not(:has(.is-on)),
+.auth-form .cm-pwmatch:not(.is-ok, .is-bad) {
+  visibility: hidden;
+}
+.auth-form .cm-pwmeter__track {
+  display: none;
+}
+.auth-form .cm-pwmatch__bar {
+  flex: 1;
+  height: 2px;
+  margin: 0;
+}
+/* «Надёжность пароля:» видно по месту — оставляем только оценку. */
+.auth-form .cm-pwmeter__label {
+  font-size: 0;
+  line-height: 0;
+}
+.auth-form .cm-pwmeter__label b {
+  display: block;
+  color: var(--text-subtitle);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+}
+.auth-form .cm-pwmatch__label {
+  font-weight: 500;
+}
+.auth-form .cm-pwmatch.is-ok .cm-pwmatch__label {
+  color: var(--text-subtitle);
+}
+.auth-form .cm-pwmatch.is-ok .cm-pwmatch__bar,
+.auth-form .cm-pwmatch.is-bad .cm-pwmatch__bar {
+  opacity: 0.55;
 }
 .auth-form-note {
   margin: 0;
@@ -4173,9 +4294,15 @@ input::placeholder {
   min-height: 38px;
 }
 @media (max-width: 640px) {
+  /* Листается только вбок. Линия — тенью, а не рамкой: иначе вкладки
+     выступают на 1px и полоса сдвигается ещё и по высоте. */
   .profile-tabs {
     flex-wrap: nowrap;
+    flex-shrink: 0;
     overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 0;
+    box-shadow: inset 0 -1px 0 var(--border-color);
     scrollbar-width: none;
   }
   .profile-tabs::-webkit-scrollbar {
@@ -4183,6 +4310,8 @@ input::placeholder {
   }
   .profile-tab {
     flex-direction: column;
+    flex-shrink: 0;
+    margin-bottom: 0;
     gap: var(--space-4);
     padding: var(--space-10) var(--space-12);
     font-size: 11px;
@@ -4657,13 +4786,18 @@ input::placeholder {
 .quarter-selector-wrapper {
   position: relative;
 }
+/* Не поле ввода, а div: значение выбирают из списка, в форму оно уходит
+   через скрытое поле рядом. */
 .quarter-input {
+  box-sizing: border-box;
+  line-height: normal;
+  color: var(--black);
   cursor: pointer;
-  background-color: var(--background-grey) !important;
-  color: black !important;
+  user-select: none;
 }
-.quarter-selector-wrapper svg {
-  opacity: 1 !important;
+.quarter-input:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-subtitle2);
 }
 .quarter-input:hover {
   border-color: #94a3b8;
@@ -4889,7 +5023,7 @@ input::placeholder {
 }
 @media (max-width: 600px) {
   .danger-zone {
-    padding: var(--space-16);
+    padding: var(--space-16) 0;
   }
   .confirm-delete-row {
     flex-direction: column;
@@ -5686,6 +5820,10 @@ input[type="checkbox"]:focus {
   display: inline-block;
   font-family: 'Segoe UI', sans-serif;
   z-index: 101;
+}
+/* Открытый список — выше соседних фильтров, в том числе следующего ряда. */
+.custom-dropdown.active {
+  z-index: 102;
 }
 .dropdown-toggle {
   display: flex;
@@ -8074,7 +8212,7 @@ input[type="checkbox"]:focus {
 }
 .plan-rate {
   display: grid;
-  flex: 1;
+  flex: 1 1 auto;
   align-content: center;
   justify-items: center;
   gap: var(--space-6);
@@ -8160,6 +8298,15 @@ input[type="checkbox"]:focus {
   cursor: pointer;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
+.usd-rate-modes button:disabled {
+  opacity: 1;
+  color: #8593a0;
+  cursor: not-allowed;
+}
+.usd-rate-modes button svg {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
 .usd-rate-modes button[aria-pressed="true"] {
   background: var(--white);
   color: var(--green-main);
@@ -8170,7 +8317,32 @@ input[type="checkbox"]:focus {
   outline: 2px solid var(--green-main);
   outline-offset: 2px;
 }
-/* Обе панели лежат в одной ячейке, чтобы окно не меняло высоту. */
+/* Дата и курс на неё рядом; обе панели окна лежат в одной ячейке, чтобы
+   оно не меняло высоту. */
+.usd-rate-by-date {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-12);
+}
+.usd-rate-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.usd-rate-date-field .app-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding-inline: var(--space-12);
+  font-variant-numeric: tabular-nums;
+}
+.usd-rate-source {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #56636f;
+}
 .usd-rate-panes {
   display: grid;
   margin-bottom: var(--space-12);
@@ -8188,11 +8360,11 @@ input[type="checkbox"]:focus {
   margin-top: 0;
 }
 /* Без «transition: all» поля ввода: иначе оно исчезает с задержкой. */
-.usd-rate-manual .app-input {
+.usd-rate-panes .app-input {
   transition-property: border-color, background-color, box-shadow;
 }
-#usdRateForm:not(.is-auto) .usd-rate-auto,
-#usdRateForm.is-auto .usd-rate-manual {
+#usdRateForm:not(.is-manual) .usd-rate-manual,
+#usdRateForm.is-manual .usd-rate-by-date {
   visibility: hidden;
 }
 .usd-rate-auto {
@@ -8689,6 +8861,8 @@ input[type="checkbox"]:focus {
 .table-container.is-wide .main-table tbody:has(> .group-header) {
   position: relative;
   top: 0;
+  /* Их двигает скрипт: свой слой нужен заранее, иначе Safari рисует их под строками. */
+  will-change: transform;
 }
 .table-container.is-stuck .main-table thead::before {
   content: "";
@@ -8754,6 +8928,114 @@ input[type="checkbox"]:focus {
   border-left: none;
   text-align: start;
 }
+/* Правка ячейки двойным щелчком (EventCellEditor в plan.js). */
+@media (hover: hover) {
+  .main-table td.cell-editable:hover {
+    box-shadow: inset 0 0 0 1px var(--green-light);
+    border-radius: 4px;
+    cursor: text;
+  }
+}
+.main-table td.is-editing {
+  position: relative;
+}
+/* Поле и подсказка под ним должны быть выше следующих строк. */
+.main-table tbody tr:has(> .is-editing) {
+  position: relative;
+  z-index: 2;
+}
+/* Заголовки следующих разделов и итоги закреплены выше обычных строк (5 и 6) —
+   на время правки опускаем их под список кварталов. Заголовок своего раздела
+   не трогаем: при прокрутке строка по-прежнему уходит под него. */
+.main-table tbody:has(.is-editing) ~ tbody,
+.main-table tbody:has(.is-editing) ~ #other-content {
+  z-index: 1;
+}
+.cell-editor {
+  position: absolute;
+  inset: 0 0 auto auto;
+  z-index: 2;
+  width: 100%;
+  min-width: 116px;
+  height: 100%;
+  cursor: default;
+}
+.cell-editor-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 1px solid var(--green-main);
+  border-radius: 4px;
+  outline: none;
+  background: var(--white);
+  box-shadow: 0 0 0 3px rgba(0, 121, 143, 0.14);
+  color: var(--black);
+  font: inherit;
+  text-align: right;
+}
+textarea.cell-editor-input {
+  overflow: hidden;
+  resize: none;
+  text-align: start;
+}
+.cell-editor:has(> .cell-editor-quarter) {
+  min-width: 100%;
+}
+.cell-editor-quarter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cell-editor .quarter-btn:focus-visible {
+  outline: 2px solid var(--green-main);
+  outline-offset: 1px;
+}
+.cell-editor .quarter-popup {
+  right: 0;
+  left: auto;
+}
+.cell-editor.is-saving {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.cell-editor.is-invalid .cell-editor-input {
+  border-color: #c92a2a;
+  box-shadow: 0 0 0 3px rgba(201, 42, 42, 0.12);
+}
+.cell-editor-error {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: 280px;
+  padding: var(--space-6) var(--space-10);
+  border: 1px solid #f1c3c3;
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+  color: #c92a2a;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: start;
+}
+.cell-editor-error[hidden] {
+  display: none;
+}
+.main-table td.cell-updated {
+  animation: cellUpdated 1.2s ease-out;
+}
+@keyframes cellUpdated {
+  from {
+    background-color: var(--active-row-color);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .main-table td.cell-updated {
+    animation-duration: 0.01s;
+  }
+}
 .main-table td:last-child {
   padding-right: var(--space-20);
   border-right: none;
@@ -8765,9 +9047,10 @@ input[type="checkbox"]:focus {
   margin: 0;
   vertical-align: middle;
 }
+/* Именно backwards: с forwards у каждой строки навсегда остаётся свой слой,
+   и Safari на iPhone рисует строки поверх закреплённой шапки. */
 .main-table tbody tr {
-  animation: fadeInRow 0.3s ease forwards;
-  opacity: 0;
+  animation: fadeInRow 0.3s ease backwards;
 }
 @keyframes fadeInRow {
   from {
@@ -8898,6 +9181,13 @@ input[type="checkbox"]:focus {
 #eventTable .vertical-text {
   max-height: 112px;
 }
+#eventTable[data-event-type="saving"] .main-table-titels th,
+#eventTable[data-event-type="saving"] .main-table-titels th a {
+  font-size: 12px;
+}
+#eventTable[data-event-type="saving"] .vertical-text {
+  max-height: 122px;
+}
 #eventTable thead .col-eff-curr,
 #eventTable thead .col-gosprogram {
   min-width: 66px;
@@ -8928,6 +9218,52 @@ input[type="checkbox"]:focus {
   }
   #eventTable thead tr:first-child th:nth-child(3) {
     min-width: 200px;
+  }
+}
+/* Телефоны и планшеты: Safari считает ширину столбца по длине повёрнутого
+   текста и растягивает его в несколько раз. Поэтому поворачиваем не ячейку,
+   а подпись в ней, и задаём подписи размер (30px — две строки). */
+@media (max-width: 1024px) {
+  #eventTable .vertical-text {
+    writing-mode: horizontal-tb;
+  }
+  #eventTable .vertical-text a {
+    writing-mode: sideways-lr;
+    box-sizing: border-box;
+    width: 30px;
+    height: 101px;
+    margin: 0 auto;
+  }
+  #eventTable .vertical-text[rowspan="2"] a {
+    height: 125px;
+  }
+  #eventTable .vertical-text[rowspan="3"] a {
+    height: 177px;
+  }
+  #eventTable[data-event-type="saving"] .vertical-text a {
+    height: 111px;
+  }
+  #eventTable[data-event-type="saving"] .vertical-text[rowspan="2"] a {
+    height: 136px;
+  }
+  #eventTable[data-event-type="saving"] .vertical-text[rowspan="3"] a {
+    height: 192px;
+  }
+  /* Названия в три и четыре строки. */
+  #eventTable thead tr:first-child th:nth-child(7) a,
+  #eventTable thead tr:nth-child(2) th:nth-child(4) a {
+    width: 44px;
+  }
+  #eventTable thead .col-eff-curr a,
+  #eventTable thead .col-gosprogram a {
+    width: 58px;
+  }
+  /* До Safari 18.4 нет sideways-lr. */
+  @supports not (writing-mode: sideways-lr) {
+    #eventTable .vertical-text a {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+    }
   }
 }
 .group-header {
@@ -10409,6 +10745,12 @@ input[type="checkbox"]:focus {
 .modal-table-main tbody tr:last-child td {
   border-bottom: none;
 }
+.indicator-list-note {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: 11px;
+  color: var(--text-subtitle);
+}
 .modal-table-main tbody tr {
   cursor: pointer;
   transition: background-color 0.15s ease-out;
@@ -10898,7 +11240,7 @@ button[disabled] {
 }
 .slide-prev-vertical:hover,
 .slide-next-vertical:hover {
-  background: var(--green-back-gradient);
+  background: rgb(12, 12, 12);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 .slide-prev-vertical:active,
@@ -13461,7 +13803,6 @@ button.contact-method {
   }
   .plan-info {
     display: flex;
-    font-size: 13px;
   }
   .status-plan {
     font-size: 12px;
@@ -13611,27 +13952,73 @@ button.contact-method {
   .auth-tab {
     padding: var(--space-10) var(--space-16);
   }
+  /* Компактная карточка плана: год и статус в одной строке, название целиком,
+     внизу УНП, точки статистики и кнопки. Обёртки колонок «растворены», чтобы
+     всё это переносилось как единый ряд. */
   .plan-cont {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    align-items: center;
     padding: var(--space-10);
-    gap: var(--space-12);
+    gap: var(--space-10) var(--space-8);
   }
-  .plan-cont-column-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-8);
+  .plan-cont > .plan-cont-column:first-child,
+  .plan-cont > .plan-cont-column:first-child > .plan-cont-column-header {
+    display: contents;
   }
-  .plan-cont-column-footer {
-    gap: var(--space-10);
-    flex-direction: column;
+  .plan-cont > .plan-cont-column:first-child > .plan-cont-column-footer {
     display: none;
   }
-  .plan-cont-column-footer-element {
-    flex: 1 0 calc(1% - 5px);
-    min-width: 0;
+  .plan-cont .plan-title-group,
+  .plan-cont .sk-year {
+    order: 1;
+    margin-right: auto;
   }
-  .buttons-row {
-    width: 100%;
-    justify-content: space-between;
+  .plan-cont .status-plan,
+  .plan-cont .sk-status {
+    order: 2;
+  }
+  .plan-cont .plan-org-name,
+  .plan-cont .sk-org {
+    order: 3;
+    flex: 0 0 100%;
+    box-sizing: border-box;
+  }
+  .plan-cont .plan-org-name {
+    padding: var(--space-6) var(--space-10);
+    border-radius: 14px;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .plan-cont .plan-org-param,
+  .plan-cont .sk-chip {
+    order: 4;
+  }
+  .plan-cont .plan-org-param {
+    padding-inline: var(--space-8) var(--space-10);
+  }
+  .plan-cont .plan-stat-marks {
+    order: 5;
+  }
+  .plan-cont > .plan-cont-column:last-child {
+    order: 6;
+    align-self: center;
+    width: auto;
+    margin-left: auto;
+  }
+  .plan-cont .buttons-row {
+    gap: var(--space-6);
+  }
+  /* «Просмотр» — только значок; подпись остаётся для программ чтения с экрана.
+     У недоступной кнопки «В ожидании» текст виден: по значку причину не понять. */
+  .plan-cont .buttons-row .svg-btn:not(:disabled) .btn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   .btn-text {
     font-size: 13px;
@@ -13713,7 +14100,7 @@ button.contact-method {
   }
   .header-cont {
     top: auto !important;
-    bottom: max(16px, env(safe-area-inset-bottom)) !important;
+    bottom: max(5px, env(safe-area-inset-bottom)) !important;
     max-width: 100%;
     padding: 0 var(--space-16);
   }
@@ -13818,6 +14205,15 @@ button.contact-method {
 }
 .teo-dropzone[hidden] {
   display: none;
+}
+.teo-file-input:disabled + .teo-dropzone {
+  pointer-events: none;
+}
+.plan-files-note {
+  margin: 0 0 var(--space-16);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-subtitle2);
 }
 .teo-dropzone {
   display: flex;
@@ -14031,6 +14427,113 @@ button.teo-file-card-name:hover {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Список кодов направлений (графа 2): под полем окна и под ячейкой таблицы. */
+.direction-picker {
+  position: fixed;
+  z-index: 1150;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  box-sizing: border-box;
+  padding: var(--space-8);
+  background: var(--white);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+}
+.direction-picker[hidden],
+.direction-option[hidden],
+.direction-picker-empty[hidden],
+.direction-field-hint[hidden] {
+  display: none;
+}
+.direction-picker .app-input {
+  box-sizing: border-box;
+}
+.direction-picker-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.direction-option {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: var(--space-10);
+  align-items: baseline;
+  width: 100%;
+  padding: var(--space-8) var(--space-10);
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: start;
+  color: var(--text-color);
+  cursor: pointer;
+}
+.direction-option:hover,
+.direction-option.is-active {
+  background: var(--background-grey);
+}
+.direction-option[aria-selected='true'] {
+  background: var(--green-light-back);
+}
+.direction-option-code {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.direction-option-unit {
+  font-size: 12px;
+  color: var(--text-subtitle2);
+}
+.direction-picker-empty {
+  margin: 0;
+  padding: var(--space-20) var(--space-10);
+  font-size: 13px;
+  text-align: center;
+  color: var(--text-subtitle2);
+}
+.direction-field {
+  display: flex;
+  gap: var(--space-10);
+  align-items: baseline;
+  box-sizing: border-box;
+  min-height: 38px;
+  font-family: inherit;
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+  color: var(--black);
+  cursor: pointer;
+}
+.direction-field.is-picking {
+  border-color: var(--green-main);
+}
+.input-with-icon .direction-field svg {
+  position: static;
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  transform: none;
+  transition: transform 0.2s ease;
+}
+.input-with-icon .direction-field.is-picking svg {
+  transform: rotate(180deg);
+}
+.direction-field-hint {
+  margin: var(--space-6) 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-subtitle2);
+}
+.main-table td.is-picking {
+  box-shadow: inset 0 0 0 1px var(--green-main);
+  border-radius: 4px;
 }
 .teo-viewer-drawer {
   position: fixed;

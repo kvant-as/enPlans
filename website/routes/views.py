@@ -19,7 +19,7 @@ from itsdangerous import URLSafeTimedSerializer
 from werkzeug.security import generate_password_hash
 
 from common_models import current_utc_time, db, UserAppActivity, get_current_application_id, Role
-from website.utils.currency_rates import fetch_usd_rate_from_any_source, get_toe_cost
+from website.utils.currency_rates import fetch_today_usd_rate, get_toe_cost
 from website.utils.plans import get_column_configs_for_plan, to_decimal_1, to_decimal_2, update_ChangeTimePlan
 from website.sessions import session_required, get_or_refresh_session, build_session_info, set_session_cookie
 from website.email import send_email
@@ -747,21 +747,12 @@ def create_plan():
         if hasattr(current_user, 'organization') and current_user.organization:
             org_id = current_user.organization.id
 
-        def get_usd_rate_for_new_plan():
-            usd_rate, error = fetch_usd_rate_from_any_source()
-            
-            if usd_rate is None:
-                current_app.logger.error(f'Failed to fetch USD rate for new plan: {error}')
-                return None
-            
-            return usd_rate
-        
         cost_per_toe_value = get_toe_cost(year)
         if cost_per_toe_value is None:
             flash(f'На {year} год стоимость 1 т у.т. ещё не утверждена. План не может быть создан', 'error')
             return redirect(url_for('views.create_plan'))
 
-        usd_rate_value = get_usd_rate_for_new_plan()
+        usd_rate_value, usd_rate_date = fetch_today_usd_rate()
 
         new_plan = Plan(
             org_id=org_id,
@@ -772,6 +763,7 @@ def create_plan():
             saving_fuel=saving_fuel,
             share_energy=share_energy,
             usd_rate=usd_rate_value,
+            usd_rate_date=usd_rate_date,
             cost_per_toe_usd=cost_per_toe_value,
         )
 

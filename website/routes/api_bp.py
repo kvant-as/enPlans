@@ -8,7 +8,8 @@ from website.routes.auth import user_with_all_params, login_or_registration_requ
 from website.routes.views import owner_only
 from website.sessions import session_required, set_session_cookie, build_session_info
 from common_models import current_utc_time, get_current_application_id
-from website.utils.plans import get_display_tut, get_filtered_plans, is_whole_unit
+from website.utils.event import event_locked_fields
+from website.utils.plans import can_edit_plan_data, get_display_tut, get_filtered_plans, is_whole_unit
 
 from ..models import Direction, Indicator, IndicatorUsage, News, Notification, Organization, Region, Event, StatPlan, StatPlanValue, User
 from .. import db
@@ -572,6 +573,7 @@ def get_events_data(token):
             'id': event.id,
             'id_direction': event.id_direction,
             'direction_code': event.direction.code if event.direction else None,
+            'direction_name': event.direction.name if event.direction else None,
             'display_code': getattr(event, 'display_code', event.direction.code if event.direction else None),
             'name': event.name,
             'unit_name': unit_name,
@@ -591,7 +593,8 @@ def get_events_data(token):
             'MoneyLoan': float(event.MoneyLoan) if event.MoneyLoan else None,
             'MoneyOther': float(event.MoneyOther) if event.MoneyOther else None,
             'is_corrected': event.is_corrected,
-            'teo_files': [f.as_dict() for f in event.teo_files]
+            'teo_files': [f.as_dict() for f in event.teo_files],
+            'locked': event_locked_fields(event)
         }
     
     return jsonify({
@@ -599,6 +602,7 @@ def get_events_data(token):
         'plan_id': current_plan.id,
         'plan_year': current_plan.year,
         'event_type': event_type,
+        'can_edit': can_edit_plan_data(current_user, current_plan),
         'original_events': [serialize_event(e) for e in original_events],
         'events_with_changes': [serialize_event(e) for e in events_with_changes],
         'period_metrics': period_metrics,
@@ -637,13 +641,14 @@ def egr_lookup():
 
 @api_bp.route('/usd-rate', methods=['GET'])
 @login_required
-def current_usd_rate():
-    """Текущий курс доллара для окна «Курс доллара» — план не меняет."""
-    from website.utils.currency_rates import fetch_usd_rate_with_source
-    usd_rate, source = fetch_usd_rate_with_source()
-    if usd_rate is None:
-        return jsonify({'success': False, 'message': 'Не удалось получить курс. Введите его вручную.'}), 502
-    return jsonify({'success': True, 'usd_rate': float(usd_rate), 'source': source})
+def usd_rate_on_date():
+    """Курс Национального банка на дату для окна «Курс доллара» — план не меняет."""
+    from website.utils.currency_rates import fetch_nbrb_rate, parse_rate_date
+    try:
+        usd_rate = fetch_nbrb_rate(parse_rate_date(request.args.get('date')))
+    except ValueError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+    return jsonify({'success': True, 'usd_rate': float(usd_rate)})
 
 @api_bp.route('/notifications', methods=['GET'])
 @user_with_all_params()
@@ -734,6 +739,7 @@ def get_stat_data(organization_id):
             '1105': {'report': '12-tek', 'row': row_110, 'col': '5'},  # стр.23 — Электроэнергия израсходовано всего
             '1405': {'report': '12-tek', 'row': '140', 'col': '5'},    # стр.25 — Электроэнергия, выработанная собственными энергоисточниками
             '1425': {'report': '12-tek', 'row': '142', 'col': '5'},    # стр.27 — в т.ч. энергия воды, ветра, солнца, геотермальных источников
+            '1435': {'report': '12-tek', 'row': '143', 'col': '5'},    # в т.ч. атомная энергия — только у атомной станции
             '1104': {'report': '12-tek', 'row': row_110, 'col': '4'},  # стр.29 — Теплоэнергия израсходовано всего
             '1404': {'report': '12-tek', 'row': '140', 'col': '4'},    # стр.31 — Теплоэнергия, произведенная собственными энергоисточниками
             '1424': {'report': '12-tek', 'row': '142', 'col': '4'},    # стр.33 — в т.ч. энергия воды, ветра, солнца, геотермальных источников

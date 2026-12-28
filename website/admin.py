@@ -11,7 +11,7 @@ from common_models import (
     DirUnit, Notification, Chat, ChatMessage, Role, user_roles,
 )
 from .models import (
-    Plan, PlanApprovalPath, PlanColumnConfig, PlanTicket,
+    Plan, PlanApprovalPath, PlanColumnConfig, PlanFile, PlanTicket,
     Direction, Event, EventFile, Indicator, IndicatorUsage, StatPlan, StatPlanValue, ToeCost,
 )
 
@@ -513,8 +513,8 @@ def _uploads_root():
 
 
 def _describe_uploads(folder, names):
-    """К какой записи привязан файл: ТЭО — к мероприятию плана, вложения
-    замечаний — к тикету плана. Имена на диске — uuid, поэтому показываем
+    """К какой записи привязан файл: ТЭО — к мероприятию плана, файлы плана —
+    к самому плану, вложения замечаний — к тикету плана. Имена на диске — uuid, поэтому показываем
     и исходное имя файла."""
     from flask import url_for
     top = folder.split("/", 1)[0] if folder else ""
@@ -525,6 +525,14 @@ def _describe_uploads(folder, names):
                 "label": f.original_name,
                 "title": f"ТЭО мероприятия №{f.event_id}, план №{f.event.id_plan}",
                 "url": url_for("eres_admin.edit_view", key="event", pk=f.event_id),
+                "in_use": True,
+            }
+    elif top == "plans" and folder == "plans":
+        for f in PlanFile.query.filter(PlanFile.filename.in_(names)).all():
+            out[f.filename] = {
+                "label": f.original_name,
+                "title": f"Файл плана №{f.plan_id}",
+                "url": url_for("eres_admin.edit_view", key="plan", pk=f.plan_id),
                 "in_use": True,
             }
     elif top == "tickets" and folder == "tickets":

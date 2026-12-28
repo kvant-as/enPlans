@@ -782,101 +782,10 @@ class EventModalManager {
             
             this.setEventFields(eventData);
             this.setFormAction(idEvent);
-            
-            const effRubInput = document.getElementById('change-EffRub-edit-model');
-            const budgetFields = ['BudgetState', 'BudgetRep', 'BudgetLoc', 'BudgetOther', 'MoneyOwn', 'MoneyLoan', 'MoneyOther'];
-            const VolumeFinCurrentYearInput = document.getElementById('change-VolumeFinCurrentYear-edit-model');
-            const ObchVolumeFinInput = document.getElementById('change-ObchVolumeFin-edit-model');
-            const paybackInput = document.getElementById('change-Payback-edit-model');
-            
-            if (isDoubleEffect && !isIncrease) {
-                if (effRubInput) {
-                    effRubInput.readOnly = true;
-                    effRubInput.disabled = false;
-                    console.log('editEventModal: EffRub установлен readonly');
-                }
-                
-                budgetFields.forEach(fieldName => {
-                    const input = document.getElementById(`change-${fieldName}-edit-model`);
-                    if (input) {
-                        input.value = '0';
-                        input.readOnly = true;
-                        input.disabled = true;
-                    } else {
-                        console.log(`editEventModal: поле change-${fieldName}-edit-model не найдено`);
-                    }
-                });
-                
-                if (VolumeFinCurrentYearInput) {
-                    VolumeFinCurrentYearInput.value = '0';
-                    VolumeFinCurrentYearInput.readOnly = true;
-                }
-                if (paybackInput) {
-                    paybackInput.value = '0,0';
-                    paybackInput.readOnly = true;
-                }
-                if (ObchVolumeFinInput) {
-                    ObchVolumeFinInput.value = '0';
-                    ObchVolumeFinInput.readOnly = true;
-                }
-                
-                this.disableNextButton(false);
-                return;
-            }
-            
-            if (isIncrease) {
-                if (effRubInput) {
-                    effRubInput.readOnly = false;
-                    effRubInput.disabled = false;
-                }
-                
-                budgetFields.forEach(fieldName => {
-                    const input = document.getElementById(`change-${fieldName}-edit-model`);
-                    if (input) {
-                        input.readOnly = false;
-                        input.disabled = false;
-                    }
-                });
-                
-                if (ObchVolumeFinInput) {
-                    ObchVolumeFinInput.readOnly = false;
-                    ObchVolumeFinInput.disabled = false;
-                }
-                
-            } else {
-                // [3] Код 1013 в Части 2 — графы 7 и 10 заполняются юрлицом
-                // напрямую, не по формуле.
-                const isManualEffRub = this._currentDirectionCode === '1013';
+            this.initDirectionField(eventData);
+            this.applyDirectionRules();
+            this.rememberRateFields(idEvent);
 
-                if (effRubInput) {
-                    effRubInput.readOnly = !isManualEffRub;
-                    effRubInput.disabled = false;
-                }
-
-                budgetFields.forEach(fieldName => {
-                    const input = document.getElementById(`change-${fieldName}-edit-model`);
-                    if (input) {
-                        input.readOnly = false;
-                        input.disabled = false;
-                    }
-                });
-
-                if (ObchVolumeFinInput) {
-                    ObchVolumeFinInput.readOnly = false;
-                    ObchVolumeFinInput.disabled = false;
-                }
-            }
-
-            if (VolumeFinCurrentYearInput) {
-                VolumeFinCurrentYearInput.readOnly = true;
-            }
-
-            // [3]/[4] Графа 10 — вручную для кода 1013 (Часть 2) и для всей
-            // Части 3; в остальных случаях Часть 2 считает её автоматически.
-            if (paybackInput) {
-                paybackInput.readOnly = !(isIncrease || this._currentDirectionCode === '1013');
-            }
-            
             this.disableNextButton(false);
             if (this.planUsdRate !== null && this.costPerToeUsd !== null) {
                 this.initEditCalculations();
@@ -887,6 +796,64 @@ class EventModalManager {
         }).catch(error => {
             alert('Ошибка при загрузке данных мероприятия: ' + error.message);
             this.disableNextButton(false);
+        });
+    }
+
+    // Графа 2: код можно сменить, остальные значения строки остаются.
+    initDirectionField(data) {
+        const field = document.getElementById('edit-direction-field');
+        const input = document.getElementById('edit-direction-id');
+        const show = ({ id, code, name }) => {
+            input.value = id;
+            document.getElementById('edit-direction-code').textContent = code;
+            document.getElementById('edit-direction-name').textContent = name;
+        };
+        show({ id: data.id_direction, code: data.direction_code, name: data.direction_name });
+
+        field.onclick = () => {
+            if (DirectionPicker.current?.anchor === field) {
+                DirectionPicker.current.close();
+                return;
+            }
+            new DirectionPicker(field, input.value, (direction) => {
+                show(direction);
+                this._currentDirectionCode = direction.code;
+                this._isDoubleEffect = direction.isDouble;
+                this.applyDirectionRules();
+                this.updateEditCalculations?.();
+            });
+        };
+    }
+
+    // Какие графы закрыты при выбранном направлении. На сервере эти правила —
+    // в event_locked_fields.
+    applyDirectionRules() {
+        const isIncrease = this._currentEventType === 'increase';
+        const noFinance = this._isDoubleEffect && !isIncrease;
+        const isManualCode = this._currentDirectionCode === '1013' && !isIncrease;
+
+        this.lockEditFields('rub', ['EffRub', 'Payback'], !isIncrease && !isManualCode);
+        this.lockEditFields('finance', ['ObchVolumeFin', 'BudgetState', 'BudgetRep', 'BudgetLoc', 'BudgetOther',
+            'MoneyOwn', 'MoneyLoan', 'MoneyOther'], noFinance, '0');
+
+        const hint = document.getElementById('edit-direction-hint');
+        hint.textContent = noFinance ? 'Финансирование и срок окупаемости по этому коду указывают в части 3, здесь графы 10–19 равны нулю.'
+            : isManualCode ? 'По этому коду графы 7 и 10 заполняют вручную.' : '';
+        hint.hidden = !hint.textContent;
+    }
+
+    // Введённое в графы запоминаем: если вернуть прежний код, заполнять их
+    // заново не нужно.
+    lockEditFields(group, names, locked, lockedValue = null) {
+        const state = this._editLocks = this._editLocks || {};
+        const { locked: wasLocked, typed } = state[group] || {};
+        const inputs = names.map((name) => document.getElementById(`change-${name}-edit-model`));
+        state[group] = { locked, typed: wasLocked === false && locked ? inputs.map((input) => input.value) : typed };
+
+        inputs.forEach((input, i) => {
+            if (wasLocked && !locked && typed) input.value = typed[i];
+            if (locked && lockedValue !== null) input.value = lockedValue;
+            input.readOnly = locked;
         });
     }
 
@@ -917,10 +884,9 @@ class EventModalManager {
     }
 
     disableNextButton(disabled) {
-        const nextButton = document.getElementById('step1-next-btn');
-        if (nextButton) {
-            nextButton.disabled = disabled;
-        }
+        document.querySelectorAll('#EditEventModal #step1-next-btn, #edit-step1-save').forEach((button) => {
+            button.disabled = disabled;
+        });
     }
 
     setEventFields(data) {
@@ -954,10 +920,6 @@ class EventModalManager {
         });
 
         if (data.ExpectedQuarter) {
-            const input = document.getElementById('edit-expected-quarter-input');
-            if (input) {
-                input.value = data.ExpectedQuarter;
-            }
             if (window.editQuarterSelector) {
                 window.editQuarterSelector.setValue(data.ExpectedQuarter);
             }
@@ -1058,6 +1020,37 @@ class EventModalManager {
         }
     }
 
+    // Графы 7 и 10 в том виде, в каком они пришли с сервера.
+    rememberRateFields(idEvent) {
+        this._idEvent = idEvent;
+        this._rateFields = ['change-EffRub-edit-model', 'change-Payback-edit-model']
+            .map((id) => document.getElementById(id))
+            .filter(Boolean)
+            .map((input) => ({ input, loaded: input.value }));
+    }
+
+    // Курс сменили, пока открыто мероприятие. Сервер уже пересчитал графы 7
+    // и 10: берём новые значения, если пользователь не исправил их сам.
+    async applyNewRate() {
+        if (!this._idEvent) return;
+        await this.fetchPlanRates();
+        try {
+            const data = await fetch(`/api/get-event/${this._idEvent}`).then((r) => r.json());
+            if (data.error) return;
+            const values = [
+                this.formatNumber(parseFloat(data.EffRub || 0), 0),
+                this.formatNumber(parseFloat(data.Payback || 0), 1),
+            ];
+            this._rateFields.forEach((field, i) => {
+                if (field.input.value !== field.loaded) return;
+                field.input.value = field.loaded = values[i];
+            });
+        } catch (e) {
+            console.error('[EventModalManager] applyNewRate', e);
+        }
+        if (this.planUsdRate !== null && this.costPerToeUsd !== null) this.initEditCalculations();
+    }
+
     initEditCalculations() {
         const self = this;
         
@@ -1066,7 +1059,10 @@ class EventModalManager {
             self.validateEditObchVolumeFin();
         };
 
-        const updateEditCalculations = () => {
+        const updateEditCalculations = this.updateEditCalculations = () => {
+            // Обработчики прежних открытий окна остаются на полях — считать
+            // должен только последний, со своим мероприятием и курсом.
+            if (window.editEventManager && window.editEventManager !== self) return;
             let eventType = self._currentEventType;
             if (!eventType) {
                 const eventTypeInput = document.getElementById('edit-event-type');
@@ -1252,18 +1248,30 @@ class QuarterSelector {
         this.defaultValue = options.defaultValue || '1-4';
         this.onSelect = options.onSelect || null;
         
-        this.input = document.getElementById(this.inputId);
+        // field — видимый div, input — скрытое поле, которое уходит в форму.
+        this.field = document.getElementById(this.inputId);
         this.popup = document.getElementById(this.popupId);
         
-        if (!this.input || !this.popup) {
+        if (!this.field || !this.popup) {
             return;
         }
+        this.input = this.field.parentElement.querySelector('input[name="ExpectedQuarter"]');
         
         this.init();
     }
     
     init() {
-        this.input.addEventListener('click', this.togglePopup.bind(this));
+        this.field.addEventListener('click', this.togglePopup.bind(this));
+        this.field.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            this.togglePopup(e);
+        });
+        // Скрытое поле form.reset() не очищает.
+        this.input.form.addEventListener('reset', () => {
+            this.setSingleQuarterOnly(false);
+            this.setValue(this.defaultValue);
+        });
         
         const buttons = this.popup.querySelectorAll('.quarter-btn');
         buttons.forEach(btn => {
@@ -1272,36 +1280,30 @@ class QuarterSelector {
         
         document.addEventListener('click', this.handleOutsideClick.bind(this));
         
-        if (this.defaultValue) {
-            this.input.value = this.defaultValue;
-            this.highlightSelected(this.defaultValue);
-        }
+        if (this.defaultValue) this.setValue(this.defaultValue);
     }
     
     togglePopup(e) {
         e.stopPropagation();
-        if (this.popup.classList.contains('show')) {
-            this.popup.classList.remove('show');
-        } else {
-            this.popup.classList.add('show');
-        }
+        this.setOpen(!this.popup.classList.contains('show'));
+    }
+
+    setOpen(open) {
+        this.popup.classList.toggle('show', open);
+        this.field.setAttribute('aria-expanded', String(open));
     }
     
     handleOutsideClick(e) {
-        const wrapper = this.input.closest('.quarter-selector-wrapper');
-        if (!wrapper.contains(e.target)) {
-            this.popup.classList.remove('show');
-        }
+        const wrapper = this.field.closest('.quarter-selector-wrapper');
+        if (!wrapper.contains(e.target)) this.setOpen(false);
     }
     
     selectQuarter(e) {
         const btn = e.currentTarget;
         const value = btn.dataset.value;
         
-        this.input.value = value;
-        this.popup.classList.remove('show');
-        
-        this.highlightSelected(value);
+        this.setValue(value);
+        this.setOpen(false);
         
         if (this.onSelect && typeof this.onSelect === 'function') {
             this.onSelect(value);
@@ -1320,6 +1322,7 @@ class QuarterSelector {
     
     setValue(value) {
         this.input.value = value;
+        this.field.textContent = value;
         this.highlightSelected(value);
     }
 
@@ -1348,13 +1351,12 @@ class QuarterSelector {
         });
 
         if (restrict && currentIsRange) {
-            this.input.value = '';
-            this.highlightSelected('');
+            this.setValue('');
         }
     }
     
     destroy() {
-        this.input.removeEventListener('click', this.togglePopup);
+        this.field.removeEventListener('click', this.togglePopup);
         document.removeEventListener('click', this.handleOutsideClick);
     }
 }
@@ -1366,6 +1368,7 @@ function Edit_Period_modal() {
 
 function Edit_Evente_modal() {
     const manager = new EventModalManager();
+    window.editEventManager = manager;
     manager.editEventModal();
 }
 
@@ -1436,6 +1439,8 @@ function validateAndEnableButton() {
                 return false;
             });
             editButton.disabled = !allFilled;
+            const saveButton = document.getElementById('edit-step1-save');
+            if (saveButton && !saveButton.form.dataset.saving) saveButton.disabled = !allFilled;
         }
     }
 }

@@ -146,7 +146,16 @@ def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
                 import pythoncom
                 pythoncom.CoUninitialize()
 
-PERIOD_CODES = {"0001", "0002", "0003", "0004"}
+PERIOD_NAMES = {"0001": "Январь-Март", "0002": "Январь-Июнь", "0003": "Январь-Сентябрь", "0004": "Январь-Декабрь"}
+PERIOD_CODES = set(PERIOD_NAMES)
+
+# Графы частей 2 и 3, по которым считаются итоги.
+EVENT_SUM_FIELDS = ('EffTut', 'EffRub', 'EffCurrYear', 'ObchVolumeFin', 'VolumeFinCurrentYear',
+                    'BudgetState', 'BudgetRep', 'BudgetLoc', 'BudgetOther', 'MoneyOwn', 'MoneyLoan', 'MoneyOther')
+
+
+def event_sum(events, field):
+    return sum(getattr(event, field) or 0 for event in events)
 
 
 def sorted_usages(plan):
@@ -203,6 +212,8 @@ def export_xml_single(plan: Plan):
 
     rates_el = ET.SubElement(root, 'Rates')
     ET.SubElement(rates_el, 'UsdRate').text = text_of(plan.usd_rate)
+    # Пусто, если курс введён вручную.
+    ET.SubElement(rates_el, 'UsdRateDate').text = text_of(plan.usd_rate_date)
     ET.SubElement(rates_el, 'CostPerToeUsd').text = text_of(plan.cost_per_toe_usd)
 
     # Числа те же, что в Excel: QYear* — в единице из атрибута unit,
@@ -237,23 +248,28 @@ def export_xml_single(plan: Plan):
     def is_period(event):
         return bool(event.direction and event.direction.code in PERIOD_CODES)
 
-    plan_events = sorted(plan.events, key=lambda e: e.id)
+    plan_events = sorted(plan.events, key=lambda e: (bool(e.is_increase), bool(e.is_corrected), e.id))
 
     events_el = ET.SubElement(root, 'Events')
+    sections = {}
     for event in plan_events:
         if is_period(event):
             continue
         direction = event.direction
         part = {'econom': '2', 'increase': '3'}.get(event_type(event))
+        section = f"{part}.{2 if event.is_corrected else 1}" if part else ''
+        sections.setdefault(section, []).append(event)
         event_el = ET.SubElement(
             events_el, 'Event',
+            number=str(len(sections[section])),
             code=text_of(event.display_code or (direction.code if direction else None)),
             type=event_type(event),
-            section=f"{part}.{2 if event.is_corrected else 1}" if part else '',
+            section=section,
             unit=text_of(direction.unit.name if direction and direction.unit else None)
         )
         ET.SubElement(event_el, 'Name').text = text_of(event.name)
-        ET.SubElement(event_el, 'Direction').text = text_of(direction.name if direction else None)
+        ET.SubElement(event_el, 'Direction', code=text_of(direction.code if direction else None)
+                      ).text = text_of(direction.name if direction else None)
         ET.SubElement(event_el, 'Volume').text = text_of(event.Volume)
         ET.SubElement(event_el, 'EffTut').text = text_of(event.EffTut)
         ET.SubElement(event_el, 'EffRub').text = text_of(event.EffRub)
@@ -269,6 +285,21 @@ def export_xml_single(plan: Plan):
         ET.SubElement(event_el, 'MoneyOwn').text = text_of(event.MoneyOwn)
         ET.SubElement(event_el, 'MoneyLoan').text = text_of(event.MoneyLoan)
         ET.SubElement(event_el, 'MoneyOther').text = text_of(event.MoneyOther)
+        teo_el = ET.SubElement(event_el, 'TeoFiles')
+        for file in event.teo_files:
+            ET.SubElement(teo_el, 'File').text = text_of(file.original_name)
+
+    # «Итого по разделу» и «Всего по части».
+    event_totals_el = ET.SubElement(root, 'EventTotals')
+    for part in ('2', '3'):
+        part_sections = {s: sections[s] for s in (f'{part}.1', f'{part}.2') if s in sections}
+        rows = [('Section', s, events) for s, events in part_sections.items()]
+        if rows:
+            rows.append(('Part', part, sum(part_sections.values(), [])))
+        for tag, code, events in rows:
+            total_el = ET.SubElement(event_totals_el, tag, code=code)
+            for field in EVENT_SUM_FIELDS:
+                ET.SubElement(total_el, field).text = text_of(event_sum(events, field))
 
     # Эффект нарастающим итогом по кварталам — отдельно от мероприятий,
     # чтобы при сложении он не посчитался повторно.
@@ -1735,25 +1766,25 @@ def export_xlsx_single(plan: Plan):
         ws = wb.create_sheet(sheet_name)
         
         columns = [
-            ("A", 4), ("B", 12), ("C", 22), ("D", 6),
+            ("A", 4), ("B", 15.75), ("C", 22), ("D", 6),
             ("E", 6.75), ("F", 8), ("G", 9), ("H", 6.43),
             ("I", 9.43), ("J", 5.5), ("K", 9), ("L", 9),
             ("M", 7.5), ("N", 7.5), ("O", 7.5), ("P", 7.5),
-            ("Q", 9), ("R", 7.5), ("S", 7.5)
+            ("Q", 9), ("R", 7.5), ("S", 7.5), ("T", 14)
         ]
         
         for col, width in columns:
             ws.column_dimensions[col].width = width
 
-        for row, height in ((1, 21.75), (2, 15), (3, 15), (4, 23.25), (5, 19.5), (6, 159), (7, 15)):
+        for row, height in ((1, 21.75), (2, 15), (3, 15), (4, 23.25), (5, 19.5), (6, 168), (7, 15)):
             ws.row_dimensions[row].height = height
 
-        ws.merge_cells("A1:S1")
+        ws.merge_cells("A1:T1")
         ws["A1"].value = title
         ws["A1"].font = bold_font_13
         ws["A1"].alignment = center
 
-        ws.merge_cells("A2:S2")
+        ws.merge_cells("A2:T2")
         ws["A2"].value = ""
         ws["A2"].font = bold_font_13
         ws["A2"].alignment = center
@@ -1761,11 +1792,11 @@ def export_xlsx_single(plan: Plan):
         ws.merge_cells("A3:A6"); ws["A3"].value = "№ п/п"
         ws.merge_cells("B3:B6"); ws["B3"].value = "Код основных направлений энергосбережения"
         ws.merge_cells("C3:C6"); ws["C3"].value = "Наименование мероприятия"
-        ws.merge_cells("D3:D6"); ws["D3"].value = "Единицы измерения"
+        ws.merge_cells("D3:D6"); ws["D3"].value = "Единица измерения"
         ws.merge_cells("E3:E6"); ws["E3"].value = "Объем внедрения"
         ws.merge_cells("F3:G5") 
         if is_increase:
-            ws["F3"].value = "Условно-годовое увеличение использо-вания местных ТЭР"
+            ws["F3"].value = "Условно-годовое увеличение использования местных ТЭР"
         else:
             ws["F3"].value = "Условно-годовой экономический эффект"
         ws["F6"].value = "т у.т."
@@ -1773,7 +1804,7 @@ def export_xlsx_single(plan: Plan):
         ws.merge_cells("H3:H6"); ws["H3"].value = "Ожидаемый срок внедрения мероприятия, квартал"
         
         if is_increase:
-            ws.merge_cells("I3:I6"); ws["I3"].value = "Ожидаемое увеличение использования местных ТЭР от внедрения мероприятий в текущем году, т у.т."
+            ws.merge_cells("I3:I6"); ws["I3"].value = "Ожидаемое увеличение использования местных ТЭР в текущем году, т у.т."
         else:
             ws.merge_cells("I3:I6"); ws["I3"].value = "Ожидаемый экономический эффект от внедрения мероприятия в текущем году, т у.т."
         
@@ -1788,20 +1819,21 @@ def export_xlsx_single(plan: Plan):
         ws.merge_cells("P5:P6"); ws["P5"].value = "другие"
         ws.merge_cells("Q4:Q6"); ws["Q4"].value = "собственные средства организации"
         ws.merge_cells("R4:R6"); ws["R4"].value = "кредиты банков, займы"
-        ws.merge_cells("S4:S6"); ws["S4"].value = "иные"
+        ws.merge_cells("S4:S6"); ws["S4"].value = "Иные"
+        ws.merge_cells("T3:T6"); ws["T3"].value = "ТЭО"
 
-        for row in ws.iter_rows(min_row=3, max_row=6, min_col=1, max_col=19):
+        for row in ws.iter_rows(min_row=3, max_row=6, min_col=1, max_col=20):
             for cell in row:
                 if not cell.value:
                     continue
-                if cell.coordinate in ("D3", "E3", "F6", "G6", "J3", "K3", "L3", "H3", "I3", "M5", "N5", "O5", "P5", "Q4", "R4", "S4"):
+                if cell.coordinate in ("D3", "E3", "F6", "G6", "J3", "K3", "L3", "H3", "I3", "M5", "N5", "O5", "P5", "Q4", "R4", "S4", "T3"):
                     cell.alignment = vertical_text
                 else:
                     cell.alignment = top
                 cell.font = regular_font_10
 
         row_index = 7
-        for col in range(1, 20):
+        for col in range(1, 21):
             cell = ws.cell(row=row_index, column=col, value=col)
             cell.alignment = center
             cell.font = regular_font_10
@@ -1816,150 +1848,82 @@ def export_xlsx_single(plan: Plan):
         events_corrected = [e for e in plan_events if e.direction.code not in PERIOD_CODES and e.is_corrected]
         events_periods = [e for e in plan_events if e.direction.code in PERIOD_CODES and not e.is_corrected]
 
-        if is_increase:
-            section_title_1 = "3.1 Мероприятия по увеличению использования местных ТЭР (первоначальная редакция)"
-            section_title_2 = "3.2 Мероприятия по увеличению использования местных ТЭР (включенные в перечень при внесении в него изменений)"
-            total_title = "Всего по части 3, в том числе:"
-        else:
-            section_title_1 = "Раздел 2.1 Мероприятия по экономии ТЭР (первоначальная редакция)"
-            section_title_2 = "Раздел 2.2 Мероприятия по экономии ТЭР (включенные в план при внесении в него изменений)"
-            total_title = "Всего по части 2, в том числе:"
+        value_fields = ['Volume', 'EffTut', 'EffRub', 'ExpectedQuarter', 'EffCurrYear', 'Payback', *EVENT_SUM_FIELDS[3:]]
+        number_formats = {6: '0.00', 9: '0.00', 10: '0.0'}
+        sum_cols = {value_fields.index(field) + 5: field for field in EVENT_SUM_FIELDS}
 
-        def add_section(title, execs):
+        def add_total_row(title, execs, font):
             nonlocal row_index
-            
-            row_index += 1
-            ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=19)
-            ws.cell(row=row_index, column=1, value=title).font = bold_font_10
-            ws.cell(row=row_index, column=1).alignment = center
-            
-            sum_cols = [6, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19]
-            sums = {col: 0 for col in sum_cols}
-            
-            if execs:
-                for idx, econ in enumerate(execs, start=1):
-                    row_index += 1
-            
-                    unit_name = ""
-                    try:
-                        if econ.direction and econ.direction.unit and econ.direction.unit.name:
-                            unit_name = econ.direction.unit.name
-                    except Exception:
-                        pass
-            
-                    row = [
-                        idx,
-                        econ.display_code if econ.display_code else "",
-                        econ.name if hasattr(econ, "name") else "",
-                        unit_name,
-                        econ.Volume if hasattr(econ, "Volume") else 0,
-                        econ.EffTut if hasattr(econ, "EffTut") else 0,
-                        econ.EffRub if hasattr(econ, "EffRub") else 0,
-                        econ.ExpectedQuarter if hasattr(econ, "ExpectedQuarter") else 0,
-                        econ.EffCurrYear if hasattr(econ, "EffCurrYear") else 0,
-                        econ.Payback if hasattr(econ, "Payback") else 0,
-                        econ.ObchVolumeFin if hasattr(econ, "ObchVolumeFin") else 0,
-                        econ.VolumeFinCurrentYear if hasattr(econ, "VolumeFinCurrentYear") else 0,
-                        econ.BudgetState if hasattr(econ, "BudgetState") else 0,
-                        econ.BudgetRep if hasattr(econ, "BudgetRep") else 0,
-                        econ.BudgetLoc if hasattr(econ, "BudgetLoc") else 0,
-                        econ.BudgetOther if hasattr(econ, "BudgetOther") else 0,
-                        econ.MoneyOwn if hasattr(econ, "MoneyOwn") else 0,
-                        econ.MoneyLoan if hasattr(econ, "MoneyLoan") else 0,
-                        econ.MoneyOther if hasattr(econ, "MoneyOther") else 0
-                    ]
-                    for col in sum_cols:
-                        try:
-                            sums[col] += float(row[col-1])
-                        except (TypeError, ValueError):
-                            pass
-                    ws.append(row)
-                    ws.row_dimensions[row_index].height = max(
-                        wrapped_height(row[2], 21, 13), wrapped_height(unit_name, 6, 13), 16)
-                    for col_idx in range(1, 20):
-                        cell = ws.cell(row=row_index, column=col_idx)
-                        cell.alignment = left if col_idx == 3 else center if col_idx in (2, 4) else number_cell
-                        cell.font = regular_font_10
-                        if col_idx == 6 or col_idx == 9:
-                            cell.number_format = '0.00'
-                        elif col_idx == 10:
-                            cell.number_format = '0.0'
-                        elif col_idx in [5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19]:
-                            cell.number_format = '0'
-            else:
-                row_index += 1
-                empty_row = [''] * 19
-                ws.append(empty_row)
-                for col_idx in range(1, 20):
-                    cell = ws.cell(row=row_index, column=col_idx)
-                    cell.alignment = center
-                    cell.font = regular_font_10
-            
-            row_index += 1
-            ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=3)
-            ws.cell(row=row_index, column=1, value="Итого по разделу:").alignment = left
-            ws.cell(row=row_index, column=1).font = regular_font_10_italic
-            
-            for col in sum_cols:
-                cell = ws.cell(row=row_index, column=col, value=sums[col])
-                cell.alignment = number_cell
-                cell.font = regular_font_10_italic
-                if col == 6 or col == 9:
-                    cell.number_format = '0.00'
-                else:
-                    cell.number_format = '0'
 
-        def add_totals_and_periods(ws, row_index, events, events_corrected, events_periods):
-            all_events = events + events_corrected
-            sum_cols = [6, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19]
-            
-            def get_value(event, col):
-                attr_map = {6: 'EffTut', 7: 'EffRub', 9: 'EffCurrYear', 10: 'Payback', 11: 'ObchVolumeFin',
-                          12: 'VolumeFinCurrentYear', 13: 'BudgetState', 14: 'BudgetRep', 15: 'BudgetLoc',
-                          16: 'BudgetOther', 17: 'MoneyOwn', 18: 'MoneyLoan', 19: 'MoneyOther'}
-                val = getattr(event, attr_map.get(col, ''), 0)
-                return float(val) if val else 0
-            
             row_index += 1
             ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=3)
-            ws.cell(row=row_index, column=1, value=total_title).font = bold_font_10
-            ws.cell(row=row_index, column=1).alignment = left
-            
-            for col in sum_cols:
-                total = sum(get_value(e, col) for e in all_events)
-                cell = ws.cell(row=row_index, column=col, value=total)
+            ws.cell(row=row_index, column=1, value=title).alignment = left
+            ws.cell(row=row_index, column=1).font = font
+            for col in range(4, 20):
+                field = sum_cols.get(col)
+                cell = ws.cell(row=row_index, column=col, value=event_sum(execs, field) if field else '-')
                 cell.alignment = number_cell
-                cell.font = bold_font_10
-                if col == 6 or col == 9:
-                    cell.number_format = '0.00'
-                else:
-                    cell.number_format = '0'
-            
-            for event in sorted(events_periods, key=lambda e: e.direction.code):
+                cell.font = font
+                cell.number_format = number_formats.get(col, '0')
+
+        def add_section(number, subject, edition):
+            nonlocal row_index
+
+            execs = events_corrected if number.endswith('.2') else events
+            row_index += 1
+            ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=20)
+            ws.cell(row=row_index, column=1, value=f"Раздел {number} Мероприятия по {subject} ({edition})").font = bold_font_10
+            ws.cell(row=row_index, column=1).alignment = center
+
+            if not execs:
                 row_index += 1
-                
+                ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=20)
+                ws.cell(row=row_index, column=1, value=f"Отсутствуют мероприятия по {subject} ({edition})").font = regular_font_10_italic
+                ws.cell(row=row_index, column=1).alignment = center
+                return
+
+            for idx, event in enumerate(execs, start=1):
+                row_index += 1
+                unit_name = event.direction.unit.name if event.direction.unit else ''
+                files = [f.original_name or 'ТЭО' for f in event.teo_files]
+                row = [idx, event.display_code or event.direction.code, event.name, unit_name,
+                       *(getattr(event, field) for field in value_fields), '\n'.join(files)]
+                for col, value in enumerate(row, start=1):
+                    cell = ws.cell(row=row_index, column=col, value=value)
+                    cell.alignment = left if col in (3, 20) else center if col in (2, 4) else number_cell
+                    cell.font = regular_font_9 if col == 20 else regular_font_10
+                    if col >= 5:
+                        cell.number_format = number_formats.get(col, '0')
+                # Больше 409 пунктов строка Excel быть не может.
+                ws.row_dimensions[row_index].height = min(409, max(
+                    wrapped_height(event.name, 21, 13), wrapped_height(unit_name, 6, 13),
+                    sum(wrapped_height(name, 16, 12) for name in files), 16))
+
+            add_total_row(f"Итого по разделу {number}", execs, regular_font_10_italic)
+
+        def add_periods():
+            nonlocal row_index
+
+            values = {e.direction.code: e.EffCurrYear for e in events_periods}
+            for code, name in PERIOD_NAMES.items():
+                row_index += 1
                 ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=8)
-                
-                event_name = event.name if event.name else ""
-                ws.cell(row=row_index, column=1, value=event_name).font = regular_font_10
+                ws.cell(row=row_index, column=1, value=name).font = regular_font_10
                 ws.cell(row=row_index, column=1).alignment = left
-                
-                eff_curr_year = float(event.EffCurrYear) if event.EffCurrYear else 0
-                cell = ws.cell(row=row_index, column=9, value=eff_curr_year)
-                cell.alignment = center
+                cell = ws.cell(row=row_index, column=9, value=values.get(code) or 0)
+                cell.alignment = number_cell
                 cell.font = regular_font_10
                 cell.number_format = '0.00'
-                
-                for col in [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]:
-                    ws.cell(row=row_index, column=col, value="")
-            
-            return row_index
+                ws.merge_cells(start_row=row_index, start_column=10, end_row=row_index, end_column=20)
 
-        add_section(section_title_1, events)
-        add_section(section_title_2, events_corrected)
-        row_index = add_totals_and_periods(ws, row_index, events, events_corrected, events_periods)
+        part = 3 if is_increase else 2
+        subject = "увеличению использования местных ТЭР" if is_increase else "экономии ТЭР"
+        add_section(f"{part}.1", subject, "первоначальная редакция")
+        add_section(f"{part}.2", subject, "включенные в план при внесении в него изменений")
+        add_total_row(f"Всего по части {part}, в том числе:", events + events_corrected, bold_font_10)
+        add_periods()
 
-        for row in ws.iter_rows(min_row=3, max_row=row_index, min_col=1, max_col=19):
+        for row in ws.iter_rows(min_row=3, max_row=row_index, min_col=1, max_col=20):
             for cell in row:
                 cell.border = thin_border
 
@@ -2023,13 +1987,16 @@ def export_xlsx_single(plan: Plan):
         if export_type in ("org_small", "org_large"):
             left_blocks = [(get_supervision_text(), "", region_signer)]
             if export_type == "org_large":
-                cost_text = f"Стоимость 1 т у.т. принята равной{' ' * 10}долларов, при курсе{' ' * 10}руб."
                 left_blocks[:0] = [
                     ("Департамент по энергоэффективности Госстандарта", "Производственно-техническое управление", department_signer),
                     ("Департамент по энергоэффективности Госстандарта", "Управление экономики и финансов", EMPTY_SIGNER),
                 ]
-            else:
-                cost_text = f"Стоимость 1 т у.т. принята равной {plan.cost_per_toe_usd} долларов, при курсе {plan.usd_rate} руб."
+            blank = ' ' * 10
+            cost = target_text(plan.cost_per_toe_usd, 2) if plan.cost_per_toe_usd else blank
+            rate = target_text(plan.usd_rate, 4) if plan.usd_rate else blank
+            cost_text = f"Стоимость 1 т у.т. принята равной {cost} долларов, при курсе {rate} руб."
+            if plan.usd_rate_date:
+                cost_text += f" на {plan.usd_rate_date:%d.%m.%Y}"
             set_cell(ws, row_start=row_index + 1, col_start=2, col_end=12, text=cost_text, font=regular_font_10_italic)
             signature_rows = draw_signatures(ws, row_index + 3, left_blocks,
                                              right_signature_blocks(export_type == "org_large"), (2, 8), (11, 17))
@@ -2040,7 +2007,7 @@ def export_xlsx_single(plan: Plan):
         else:
             ValueError("Erorr export_type events")
         
-        page_settings(ws, print_area=f"A1:S{ws.max_row}")
+        page_settings(ws, print_area=f"A1:T{ws.max_row}")
         fit_table_to_pages(ws, 7, signature_rows)
         
         return ws
