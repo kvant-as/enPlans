@@ -2900,6 +2900,27 @@ function initChatSheet() {
 }
 document.addEventListener("DOMContentLoaded", initChatSheet);
 
+// Скрываем только плавающую кнопку. Открыть чат из меню можно всегда.
+function initConsultantToggle() {
+    const button = document.querySelector('[data-hide-consultant]');
+    if (!button) return;
+    const key = 'enplans.hideConsultant';
+    const apply = hidden => {
+        document.documentElement.classList.toggle('hide-consultant', hidden);
+        button.setAttribute('aria-checked', String(hidden));
+    };
+    try { apply(localStorage.getItem(key) === '1'); } catch { apply(false); }
+    button.addEventListener('click', () => {
+        const hidden = button.getAttribute('aria-checked') !== 'true';
+        apply(hidden);
+        try { localStorage.setItem(key, hidden ? '1' : '0'); } catch { /* Хранилище отключено. */ }
+    });
+    window.addEventListener('storage', event => {
+        if (event.key === key) apply(event.newValue === '1');
+    });
+}
+document.addEventListener('DOMContentLoaded', initConsultantToggle);
+
 if (sidebarUser) {
     sidebarUser.querySelectorAll(".nav-menu-item").forEach((item) => {
         item.addEventListener("click", closeSidebar);

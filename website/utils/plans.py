@@ -390,7 +390,7 @@ def _attach_stat_marks(plans):
         ]
 
 
-def get_filtered_plans(user, status_filter="all", year_filter="all", search_name="", search_ynp="", region_id=None, search_approver_org="", page=1, per_page=5):
+def get_filtered_plans(user, status_filter="all", year_filter="all", search_name="", search_ynp="", region_id=None, search_approver_org="", page=1, per_page=5, sent_sort=""):
     try:
         # current_app.logger.debug(f'get_filtered_plans called with region_id={region_id}')
         is_hybrid_org = False
@@ -600,7 +600,11 @@ def get_filtered_plans(user, status_filter="all", year_filter="all", search_name
         total_count = filtered_query.count()
         # current_app.logger.debug(f'total_count={total_count}')
         
-        plans = filtered_query.order_by(Plan.begin_time.desc()).offset((page - 1) * per_page).limit(per_page).all()
+        if sent_sort in ('asc', 'desc'):
+            # Сортируем всю выборку до пагинации. Неотправленные планы всегда в конце.
+            sent_order = Plan.sent_time.asc() if sent_sort == 'asc' else Plan.sent_time.desc()
+            filtered_query = filtered_query.order_by(None).order_by(sent_order.nullslast())
+        plans = filtered_query.order_by(Plan.begin_time.desc(), Plan.id.desc()).offset((page - 1) * per_page).limit(per_page).all()
         # current_app.logger.debug(f'plans count={len(plans)}')
 
         # «В ожидании» (очередь до организации ещё не дошла) — для любой

@@ -189,6 +189,8 @@
                             {{ icons.icon_phone() }}
                             <span>{{ _('Контакты') }}</span>
                         </button>
+
+                        <hr>
                         <button type="button" class="nav-menu-item newyear-toggle" role="switch" aria-checked="false" data-newyear-toggle>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M12 2v20M4.93 6.5l14.14 11M4.93 17.5l14.14-11"/>
@@ -197,6 +199,14 @@
                             <span>{{ _('Новогодний режим') }}</span>
                             <span class="newyear-switch" aria-hidden="true"></span>
                         </button>
+
+                        {% if not chat_widget %}
+                        <button type="button" class="nav-menu-item newyear-toggle" role="switch" aria-checked="false" data-hide-consultant>
+                            {{ icons.icon_chat() }}
+                            <span>{{ _('Скрыть консульт.') }}</span>
+                            <span class="newyear-switch" aria-hidden="true"></span>
+                        </button>
+                        {% endif %}
 
                         {% if current_user.is_authenticated %}
                             <hr>

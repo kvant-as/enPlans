@@ -7,23 +7,23 @@ document.addEventListener('DOMContentLoaded', function() {
     if (confirmInput && deleteProfileBtn) {
         deleteProfileBtn.disabled = true;
         
-        confirmInput.addEventListener('input', function() {
-            const enteredEmail = this.value.trim();
+        const successor = document.getElementById('email-successor');
+        const validate = () => {
+            const enteredEmail = confirmInput.value;
             
             if (enteredEmail === currentUserEmail) {
-                deleteProfileBtn.disabled = false;
-                this.classList.remove('input-invalid');
-                this.classList.add('input-valid');
+                deleteProfileBtn.disabled = !!successor && !successor.value;
+                confirmInput.classList.remove('input-invalid');
+                confirmInput.classList.add('input-valid');
             } else {
                 deleteProfileBtn.disabled = true;
-                this.classList.remove('input-valid');
-                if (enteredEmail.length > 0) {
-                    this.classList.add('input-invalid');
-                } else {
-                    this.classList.remove('input-invalid');
-                }
+                confirmInput.classList.remove('input-valid');
+                confirmInput.classList.toggle('input-invalid', enteredEmail.length > 0);
             }
-        });
+        };
+        confirmInput.addEventListener('input', validate);
+        successor?.addEventListener('change', validate);
+        validate();
     }
     
     if (document.getElementById('deleteProfileBtn')) {
@@ -36,7 +36,9 @@ document.addEventListener('DOMContentLoaded', function() {
             textId: 'modal-text',
             modalText: 'Вы действительно хотите удалить свой профиль в EnPlans?',
             textSecondId: 'modal-text-second',
-            modalTextSecond: 'Это действие нельзя будет отменить.',
+            modalTextSecond: document.getElementById('email-successor')
+                ? 'Почта организации перейдёт выбранному ответственному. Удаление нельзя отменить.'
+                : 'Это действие нельзя будет отменить.',
             yesText: 'Да, удалить'
         });
     }

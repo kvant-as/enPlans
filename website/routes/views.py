@@ -29,7 +29,7 @@ from website import db
 
 from functools import wraps
 
-from .auth import user_with_all_params
+from .auth import email_successors, has_own_drafts, user_with_all_params
 
 views = Blueprint('views', __name__)
 
@@ -218,7 +218,11 @@ def profile():
         email_notices = notice_groups(current_user.organization)
         notices_email = organization_email(current_user.organization_id)
 
+    has_other_accounts, email_recipients = email_successors(current_user)
     response = make_response(render_template('profile.html',
+                        deletion_blocked_by_drafts=has_other_accounts and has_own_drafts(current_user),
+                        has_other_accounts=has_other_accounts,
+                        email_recipients=email_recipients,
                         can_change_modal=can_change_modal,
                         hide_header=False,
                         current_user=current_user,
@@ -614,13 +618,14 @@ def start_export():
         if not plan_ids:
             return jsonify({'success': False, 'error': 'Не выбраны планы'})
         
-        plan_ids = [int(pid) for pid in plan_ids]
+        plan_ids = list(dict.fromkeys(int(pid) for pid in plan_ids))
+        include_documents = request.form.get('include_documents') == '1'
         
         if export_format not in ['xlsx', 'xml', 'pdf']:
             return jsonify({'success': False, 'error': 'Неверный формат'})
 
         plans = Plan.query.filter(Plan.id.in_(plan_ids)).all()
-        if not all(can_view_plan(current_user, plan) for plan in plans):
+        if len(plans) != len(plan_ids) or not all(can_view_plan(current_user, plan) for plan in plans):
             return jsonify({'success': False, 'error': 'У вас нет доступа к выбранному плану'}), 403
 
         task_id = str(uuid.uuid4())
@@ -630,7 +635,8 @@ def start_export():
         
         thread = threading.Thread(
             target=create_export_archive_async,
-            args=(export_format, task_id, current_user.id, plan_ids, current_app._get_current_object())
+            args=(export_format, task_id, current_user.id, plan_ids, current_app._get_current_object()),
+            kwargs={'include_documents': include_documents},
         )
         thread.daemon = True
         thread.start()

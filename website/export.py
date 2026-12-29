@@ -3,12 +3,13 @@ import os
 import re
 import textwrap
 import zipfile
+from pathlib import Path
 from itertools import zip_longest
 from flask import current_app
 from .models import Direction, Indicator, Plan, Event, IndicatorUsage, Organization
 from .utils.office_pdf import run_soffice
 from .utils.plans import get_display_tut, is_tut_unit, is_whole_unit, round_half_up, tut_decimals
-from sqlalchemy.orm import sessionmaker, joinedload
+from sqlalchemy.orm import sessionmaker, joinedload, selectinload
 
 export_tasks = {}
 
@@ -34,7 +35,34 @@ def type_of_export(plan: Plan) -> str:
     
     raise ValueError("Error for read type of plan")
 
-def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
+def _archive_document(archive, folder, document, prefix):
+    """Файл на диске выбираем по записи БД, исходное имя используем только внутри ZIP."""
+    root = Path(current_app.config[folder]).resolve()
+    source = root / document.filename
+    if (source.name != document.filename or source.is_symlink()
+            or source.resolve().parent != root or not source.is_file()):
+        raise ValueError(f'Вложение №{document.id} недоступно. Архив не сформирован.')
+
+    name = (document.original_name or document.filename).replace('\\', '/').split('/')[-1]
+    name = re.sub(r'[<>:"|?*\x00-\x1f]', '_', name).strip(' .')
+    # Идентификатор сохраняет одноимённые документы. Расширение берём с диска.
+    stem = Path(name).stem[:80] or 'Документ'
+    archive.write(source, f'{prefix}/{document.id} - {stem}{source.suffix}')
+
+
+def _archive_plan(archive, plan, report, filename):
+    folder = f'План {plan.year} - {plan.id}'
+    archive.writestr(f'{folder}/{filename}', report.getvalue())
+    archive.mkdir(f'{folder}/Документы/')
+    for document in plan.files:
+        _archive_document(archive, 'PLAN_FILES_UPLOAD_FOLDER', document, f'{folder}/Документы')
+    for event in plan.events:
+        for document in event.teo_files:
+            _archive_document(archive, 'TEO_UPLOAD_FOLDER', document,
+                              f'{folder}/Документы/ТЭО/Мероприятие {event.id}')
+
+
+def create_export_archive_async(export_format, task_id, user_id, plan_ids, app, *, include_documents=False):
     with app.app_context():
         from website import db
         Session = sessionmaker(bind=db.engine)
@@ -75,6 +103,9 @@ def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
 
             total_plans = len(plan_ids)
             generated = []
+            attachments = ()
+            if include_documents:
+                attachments = (selectinload(Plan.files), joinedload(Plan.events).selectinload(Event.teo_files))
             for idx, plan_id in enumerate(plan_ids):
                 export_tasks[task_id].update(
                     progress=10 + int(idx / total_plans * 80), done=idx, total=total_plans)
@@ -83,10 +114,11 @@ def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
                     joinedload(Plan.indicators_usage).joinedload(IndicatorUsage.indicator).joinedload(Indicator.unit),
                     joinedload(Plan.events).joinedload(Event.direction).joinedload(Direction.unit),
                     joinedload(Plan.organization).joinedload(Organization.region),
+                    *attachments,
                 ).filter(Plan.id == plan_id).first()
 
                 if not plan:
-                    continue
+                    raise ValueError('Один из выбранных планов больше не доступен')
 
                 if export_format == "xlsx":
                     file_stream, mime, filename = export_xlsx_single(plan)
@@ -97,14 +129,14 @@ def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
                 else:
                     continue
 
-                generated.append((file_stream, mime, filename))
+                generated.append((file_stream, mime, filename, plan if include_documents else None))
 
             if not generated:
                 raise ValueError('Не удалось сформировать ни одного файла — планы не найдены')
 
-            if len(generated) == 1:
+            if len(generated) == 1 and not include_documents:
                 # Один файл — отдаём его как есть, без архивирования в zip.
-                file_stream, mime, filename = generated[0]
+                file_stream, mime, filename, _ = generated[0]
                 file_path = os.path.join(temp_dir, filename)
                 with open(file_path, 'wb') as f:
                     f.write(file_stream.getvalue())
@@ -116,8 +148,11 @@ def create_export_archive_async(export_format, task_id, user_id, plan_ids, app):
             else:
                 zip_path = os.path.join(temp_dir, f'plans_export_{task_id}.zip')
                 with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zip_file:
-                    for file_stream, mime, filename in generated:
-                        zip_file.writestr(filename, file_stream.getvalue())
+                    for file_stream, mime, filename, plan in generated:
+                        if include_documents:
+                            _archive_plan(zip_file, plan, file_stream, filename)
+                        else:
+                            zip_file.writestr(filename, file_stream.getvalue())
 
                 export_tasks[task_id]['file_path'] = zip_path
                 export_tasks[task_id]['filename'] = f'plans_export_{task_id[:8]}.zip'

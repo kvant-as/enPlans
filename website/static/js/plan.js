@@ -301,7 +301,7 @@ class PlanEvents {
             <td style="text-align: center;">${index + 1}</td>
             ${cell('id_direction', this.escapeHtml(row.display_code || row.direction_code), 'center', row.direction_name)}
             ${cell('name', this.escapeHtml(row.name), 'start')}
-            <td style="text-align: center;">${this.escapeHtml(row.unit_name)}</td>
+            <td style="text-align: start;">${this.escapeHtml(row.unit_name)}</td>
             ${cell('Volume', this.formatWhole(row.Volume))}
             ${cell('EffTut', this.formatNumber(row.EffTut))}
             ${cell('EffRub', this.formatWhole(row.EffRub))}
@@ -374,7 +374,7 @@ class PlanEvents {
         totalRow.className = 'total-row';
         totalRow.style.borderBottom = '1px solid var(--border-color) !important;';
         totalRow.innerHTML = `
-            <td style="text-align: left; padding-left: 60px;" colspan="3">${sectionTitle}</td>
+            <td colspan="3">${sectionTitle}</td>
             <td style="text-align: end;">-</td>
             <td style="text-align: end;">-</td>
             <td style="text-align: end;">${this.formatNumber(this.sumEvents(events, 'EffTut'))}</td>
@@ -538,6 +538,174 @@ class PlanEvents {
         }
     }
 
+    initUsdCalendar(input, formatDate, loadRate) {
+        const toggle = document.getElementById('usd-date-toggle');
+        const calendar = document.getElementById('usd-calendar');
+        const nav = calendar.querySelector('.usd-calendar-nav');
+        const [prev, month, year, next] = nav.querySelectorAll('button');
+        const options = document.getElementById('usd-calendar-options');
+        const days = calendar.querySelector('.usd-calendar-days');
+        const label = toggle.querySelector('span');
+        label.textContent = formatDate(input.value);
+
+        // Даты банка — календарные дни без сдвига на часовой пояс браузера.
+        const min = Date.parse(input.min);
+        const max = Date.parse(input.max);
+        const clamp = time => Math.max(min, Math.min(time, max));
+        const iso = time => new Date(time).toISOString().slice(0, 10);
+        const fullDate = new Intl.DateTimeFormat('ru', { dateStyle: 'full', timeZone: 'UTC' });
+        const firstYear = new Date(min).getUTCFullYear();
+        const lastYear = new Date(max).getUTCFullYear();
+        const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i);
+        const months = Array.from({ length: 12 }, (_, m) => {
+            const name = new Date(2000, m, 1).toLocaleString('ru', { month: 'long' });
+            return name[0].toUpperCase() + name.slice(1);
+        });
+
+        const render = time => {
+            const date = new Date(clamp(time));
+            const y = date.getUTCFullYear();
+            const m = date.getUTCMonth();
+            year.value = y;
+            month.value = m;
+            document.getElementById('usd-calendar-year-value').textContent = y;
+            document.getElementById('usd-calendar-month-value').textContent = months[m];
+            prev.disabled = Date.UTC(y, m, 1) <= min;
+            next.disabled = Date.UTC(y, m + 1, 1) > max;
+            days.replaceChildren();
+            const count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+            for (let d = 1; d <= count; d++) {
+                const stamp = Date.UTC(y, m, d);
+                const day = document.createElement('button');
+                day.type = 'button';
+                day.textContent = d;
+                day.dataset.date = iso(stamp);
+                day.disabled = stamp < min || stamp > max;
+                day.tabIndex = d === date.getUTCDate() ? 0 : -1;
+                day.setAttribute('aria-label', fullDate.format(stamp));
+                day.setAttribute('aria-pressed', String(day.dataset.date === input.value));
+                if (stamp === max) day.setAttribute('aria-current', 'date');
+                if (d === 1) day.style.gridColumnStart = new Date(stamp).getUTCDay() || 7;
+                days.append(day);
+            }
+        };
+        const changeMonth = offset => render(Date.UTC(+year.value, +month.value + offset, 1));
+        prev.onclick = () => changeMonth(-1);
+        next.onclick = () => changeMonth(1);
+        let picker = null;
+        const closeOptions = () => {
+            if (!picker) return;
+            picker.setAttribute('aria-expanded', 'false');
+            options.hidden = true;
+            picker = null;
+        };
+        const openOptions = button => {
+            const wasOpen = picker === button;
+            closeOptions();
+            if (wasOpen) return;
+            picker = button;
+            picker.setAttribute('aria-expanded', 'true');
+            options.setAttribute('aria-labelledby', picker.id + '-label');
+            options.replaceChildren();
+            const values = picker === month ? months : years;
+            values.forEach((text, i) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.setAttribute('role', 'option');
+                item.textContent = text;
+                item.value = picker === month ? i : text;
+                item.tabIndex = -1;
+                item.setAttribute('aria-selected', String(item.value === picker.value));
+                if (picker === month) {
+                    item.disabled = Date.UTC(+year.value, i + 1, 0) < min || Date.UTC(+year.value, i, 1) > max;
+                }
+                options.append(item);
+            });
+            options.hidden = false;
+            const selected = options.querySelector('[aria-selected="true"]');
+            selected.focus({ preventScroll: true });
+            options.scrollTop = selected.offsetTop - (options.clientHeight - selected.offsetHeight) / 2;
+        };
+        for (const button of [month, year]) {
+            button.onclick = () => openOptions(button);
+            button.onkeydown = event => {
+                if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+                event.preventDefault();
+                openOptions(button);
+            };
+        }
+        options.onclick = event => {
+            if (!picker || event.target === options) return;
+            picker.value = event.target.value;
+            changeMonth(0);
+            picker.focus();
+            closeOptions();
+        };
+        options.onkeydown = event => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                picker.focus();
+                closeOptions();
+                return;
+            }
+            const items = [...options.querySelectorAll('button:enabled')];
+            const index = items.indexOf(event.target);
+            const target = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: items.length - 1 }[event.key];
+            if (target === undefined) return;
+            event.preventDefault();
+            items[target]?.focus();
+        };
+        const dismissOptions = event => {
+            if (!options.contains(event.target) && !event.target.closest('.usd-calendar-picker')) closeOptions();
+        };
+        calendar.addEventListener('pointerdown', dismissOptions);
+        calendar.addEventListener('focusin', dismissOptions);
+        const choose = value => {
+            calendar.hidePopover();
+            toggle.focus();
+            if (value === input.value) return;
+            input.value = value;
+            label.textContent = formatDate(value);
+            loadRate();
+        };
+        calendar.querySelector('.usd-calendar-today').onclick = () => choose(input.max);
+        days.onclick = event => {
+            if (event.target.dataset.date) choose(event.target.dataset.date);
+        };
+        const focusDay = () => days.querySelector('[tabindex="0"]').focus({ preventScroll: true });
+        days.onkeydown = event => {
+            const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            render(Date.parse(event.target.dataset.date) + step * 86400000);
+            focusDay();
+        };
+        // В верхнем слое календарь не обрезается краями модального окна.
+        calendar.addEventListener('beforetoggle', event => {
+            closeOptions();
+            if (event.newState === 'open') {
+                calendar.style.visibility = 'hidden';
+                render(input.valueAsNumber || max);
+            }
+        });
+        calendar.addEventListener('toggle', event => {
+            if (event.newState !== 'open') return;
+            const rect = toggle.getBoundingClientRect();
+            const limit = (pos, space) => Math.max(8, Math.min(pos, space - 8));
+            calendar.style.left = limit(rect.left, innerWidth - calendar.offsetWidth) + 'px';
+            const space = innerHeight - calendar.offsetHeight;
+            const top = rect.bottom + 6 <= space - 8 ? rect.bottom + 6
+                : rect.top >= calendar.offsetHeight + 14 ? rect.top - calendar.offsetHeight - 6
+                : space / 2;
+            calendar.style.top = limit(top, space) + 'px';
+            calendar.style.visibility = 'visible';
+            focusDay();
+        });
+        window.addEventListener('resize', () => calendar.hidePopover());
+        return () => calendar.hidePopover();
+    }
+
     // Окно «Курс доллара»: официальный курс на выбранную дату или введённый
     // вручную, после сохранения сервер пересчитывает мероприятия плана.
     initUsdRateModal() {
@@ -612,7 +780,9 @@ class PlanEvents {
             updateSubmit();
         };
 
+        const hideCalendar = this.initUsdCalendar(dateInput, formatDate, loadRate);
         const setMode = (byDate) => {
+            hideCalendar();
             isByDate = byDate;
             form.classList.toggle('is-manual', !byDate);
             manualButton.setAttribute('aria-pressed', String(!byDate));
@@ -635,6 +805,7 @@ class PlanEvents {
             setMode(true);
         };
         const close = () => {
+            hideCalendar();
             modal.classList.remove('active');
             returnTo?.classList.add('active');
             returnTo = null;
@@ -648,13 +819,6 @@ class PlanEvents {
         manualButton.addEventListener('click', () => setMode(false));
         byDateButton.addEventListener('click', () => setMode(true));
         document.getElementById('usdRateRetry').addEventListener('click', loadRate);
-        // При вводе с клавиатуры дата меняется на каждой цифре — ждём паузу.
-        let typing;
-        dateInput.addEventListener('input', () => {
-            updateSubmit();
-            clearTimeout(typing);
-            typing = setTimeout(loadRate, 400);
-        });
         input.addEventListener('input', () => showError(''));
 
         form.addEventListener('submit', async (e) => {
@@ -2172,6 +2336,75 @@ function initPlansPagination(loader) {
     }, true);
 }
 
+function sentSortFromUrl(params) {
+    const value = params.get('sent_sort');
+    return value === 'asc' || value === 'desc' ? value : '';
+}
+
+function initSentSort(loader) {
+    const root = document.getElementById('plan-sent-sort');
+    if (!root) return;
+    const toggle = root.querySelector('.dropdown-toggle');
+    const label = root.querySelector('.selected-option');
+    const items = [...root.querySelectorAll('.dropdown-item')];
+
+    const close = () => {
+        root.classList.remove('active');
+        toggle.setAttribute('aria-expanded', 'false');
+    };
+    const open = () => {
+        root.closest('.filters-area').querySelectorAll('.custom-dropdown.active').forEach(other => {
+            other.classList.remove('active');
+            other.querySelector('.dropdown-toggle').setAttribute('aria-expanded', 'false');
+        });
+        root.classList.add('active');
+        toggle.setAttribute('aria-expanded', 'true');
+        root.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
+    };
+    loader.syncSentSort = () => {
+        close();
+        for (const item of items) {
+            const checked = item.dataset.value === loader.sentSort;
+            item.setAttribute('aria-checked', String(checked));
+            if (checked) label.textContent = loader.sentSort ? item.textContent.trim() : label.dataset.default;
+        }
+    };
+    loader.syncSentSort();
+
+    // Сохраняем фокус внутри меню до click, в том числе в Safari.
+    root.addEventListener('mousedown', event => {
+        if (event.target.closest('button')) event.preventDefault();
+    });
+    toggle.addEventListener('click', () => root.classList.contains('active') ? close() : open());
+    root.addEventListener('focusout', event => {
+        if (!root.contains(event.relatedTarget)) close();
+    });
+    root.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && root.classList.contains('active')) {
+            event.stopPropagation();
+            close();
+            toggle.focus();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const index = items.indexOf(event.target);
+            if (index < 0) return open();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            items[(index + step + items.length) % items.length].focus();
+        }
+    });
+    for (const item of items) {
+        item.addEventListener('click', () => {
+            close();
+            toggle.focus();
+            if (loader.sentSort === item.dataset.value) return;
+            loader.sentSort = item.dataset.value;
+            loader.syncSentSort();
+            loader.currentPage = 1;
+            loader.loadPlans();
+        });
+    }
+}
+
 class PlansLoader {
     constructor(options = {}) {
         this.currentStatus = options.initialStatus || 'all';
@@ -2179,6 +2412,7 @@ class PlansLoader {
         this.currentRegion = options.initialRegion || 'all';
         // Поиск из адреса (?search_name=… и т.п.) — поле уже заполнено шаблоном.
         const urlParams = new URLSearchParams(window.location.search);
+        this.sentSort = sentSortFromUrl(urlParams);
         this.currentSearchName = urlParams.get('search_name') || '';
         this.currentSearchYnp = urlParams.get('search_ynp') || '';
         this.currentSearchApproverOrg = urlParams.get('search_approver_org') || '';
@@ -2205,6 +2439,7 @@ class PlansLoader {
     
     updateUrl() {
         const params = new URLSearchParams();
+        if (this.sentSort) params.set('sent_sort', this.sentSort);
         
         if (this.currentStatus && this.currentStatus !== 'all') {
             params.set('status', this.currentStatus);
@@ -2245,7 +2480,11 @@ class PlansLoader {
     }
 
     async loadPlans() {
-        if (this.isLoading || this.destroyed) return;
+        if (this.destroyed) return;
+        if (this.isLoading) {
+            this.reloadPending = true;
+            return;
+        }
 
         this.isLoading = true;
         const container = document.getElementById(this.containerId);
@@ -2257,7 +2496,7 @@ class PlansLoader {
         this.updateUrl();
 
         try {
-            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&show_checkboxes=${this.showCheckboxes || false}`;
+            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&sent_sort=${this.sentSort}&show_checkboxes=${this.showCheckboxes || false}`;
             if (this.currentSearchName) {
                 url += `&search_name=${encodeURIComponent(this.currentSearchName)}`;
             }
@@ -2270,7 +2509,7 @@ class PlansLoader {
 
             const response = await fetch(url);
             const data = await response.json();
-            if (this.destroyed) return;
+            if (this.destroyed || this.reloadPending) return;
 
             if (data.success) {
                 if (container) {
@@ -2298,6 +2537,10 @@ class PlansLoader {
             }
         } finally {
             this.isLoading = false;
+            if (this.reloadPending) {
+                this.reloadPending = false;
+                this.loadPlans();
+            }
         }
     }
 
@@ -2419,6 +2662,7 @@ class PlansLoader {
     }
 
     initFilters() {
+        initSentSort(this);
         const searchNameInput = document.getElementById(this.searchNameId);
         const searchOkpoInput = document.getElementById(this.searchYnp);
         const searchApproverOrgInput = document.getElementById(this.searchApproverOrgId);
@@ -2551,6 +2795,7 @@ class PlansLoader {
             // page-nav.js — фильтры этого списка тут ни при чём.
             if (this.destroyed || window.location.pathname !== ownPath) return;
             const params = new URLSearchParams(window.location.search);
+            const newSort = sentSortFromUrl(params);
             const newStatus = params.get('status') || 'all';
             const newYear = params.get('year') || 'all';
             const newRegion = params.get('region') || 'all';
@@ -2562,9 +2807,11 @@ class PlansLoader {
 
             if (newStatus !== this.currentStatus || newYear !== this.currentYear || newRegion !== this.currentRegion ||
                 newSearchName !== this.currentSearchName || newSearchOkpo !== this.currentSearchYnp ||
-                newSearchApproverOrg !== this.currentSearchApproverOrg ||
+                newSort !== this.sentSort || newSearchApproverOrg !== this.currentSearchApproverOrg ||
                 newPage !== this.currentPage || newPerPage !== this.perPage) {
 
+                this.sentSort = newSort;
+                this.syncSentSort?.();
                 this.currentStatus = newStatus;
                 this.currentYear = newYear;
                 this.currentRegion = newRegion;
@@ -2710,6 +2957,7 @@ class ExportPlansLoader {
         this.currentRegion = options.initialRegion || 'all';
         // Поиск из адреса (?search_name=… и т.п.) — поле уже заполнено шаблоном.
         const urlParams = new URLSearchParams(window.location.search);
+        this.sentSort = sentSortFromUrl(urlParams);
         this.currentSearchName = urlParams.get('search_name') || '';
         this.currentSearchYnp = urlParams.get('search_ynp') || '';
         this.currentSearchApproverOrg = urlParams.get('search_approver_org') || '';
@@ -2749,6 +2997,7 @@ class ExportPlansLoader {
     
     updateUrl() {
         const params = new URLSearchParams();
+        if (this.sentSort) params.set('sent_sort', this.sentSort);
         
         if (this.currentStatus && this.currentStatus !== 'all') {
             params.set('status', this.currentStatus);
@@ -2796,7 +3045,11 @@ class ExportPlansLoader {
     }
 
     async loadPlans(reset = true) {
-        if (this.isLoading || this.destroyed) return;
+        if (this.destroyed) return;
+        if (this.isLoading) {
+            this.reloadPending = true;
+            return;
+        }
         
         this.isLoading = true;
         const container = document.getElementById(this.containerId);
@@ -2808,7 +3061,7 @@ class ExportPlansLoader {
         this.updateUrl();
         
         try {
-            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&show_checkboxes=${this.showCheckboxes || true}`;
+            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&sent_sort=${this.sentSort}&show_checkboxes=${this.showCheckboxes || true}`;
             if (this.currentSearchName) {
                 url += `&search_name=${encodeURIComponent(this.currentSearchName)}`;
             }
@@ -2821,7 +3074,7 @@ class ExportPlansLoader {
 
             const response = await fetch(url);
             const data = await response.json();
-            if (this.destroyed) return;
+            if (this.destroyed || this.reloadPending) return;
 
             if (data.success) {
                 if (container) {
@@ -2849,6 +3102,10 @@ class ExportPlansLoader {
             }
         } finally {
             this.isLoading = false;
+            if (this.reloadPending) {
+                this.reloadPending = false;
+                this.loadPlans();
+            }
         }
     }
     
@@ -3011,6 +3268,7 @@ class ExportPlansLoader {
     }
     
     initFilters() {
+        initSentSort(this);
         const searchNameInput = document.getElementById(this.searchNameId);
         const searchOkpoInput = document.getElementById(this.searchYnp);
         const searchApproverOrgInput = document.getElementById(this.searchApproverOrgId);
@@ -3139,6 +3397,7 @@ class ExportPlansLoader {
             // page-nav.js — фильтры этого списка тут ни при чём.
             if (this.destroyed || window.location.pathname !== ownPath) return;
             const params = new URLSearchParams(window.location.search);
+            const newSort = sentSortFromUrl(params);
             const newStatus = params.get('status') || 'all';
             const newYear = params.get('year') || 'all';
             const newRegion = params.get('region') || 'all';
@@ -3150,9 +3409,11 @@ class ExportPlansLoader {
 
             if (newStatus !== this.currentStatus || newYear !== this.currentYear || newRegion !== this.currentRegion ||
                 newSearchName !== this.currentSearchName || newSearchOkpo !== this.currentSearchYnp ||
-                newSearchApproverOrg !== this.currentSearchApproverOrg ||
+                newSort !== this.sentSort || newSearchApproverOrg !== this.currentSearchApproverOrg ||
                 newPage !== this.currentPage || newPerPage !== this.perPage) {
 
+                this.sentSort = newSort;
+                this.syncSentSort?.();
                 this.currentStatus = newStatus;
                 this.currentYear = newYear;
                 this.currentRegion = newRegion;
@@ -3239,7 +3500,7 @@ class ExportPlansLoader {
     
     // Окно формирования файла: листы плана ложатся в стопку, по готовности
     // стопка разворачивается и становится файлом (стили — .export-progress-modal).
-    showExportProgress() {
+    showExportProgress(isArchive) {
         document.getElementById('export-progress-modal')?.remove();
         const sheets = {
             title: '<i class="w40"></i><i class="w70 strong"></i><i class="w55"></i>',
@@ -3258,13 +3519,13 @@ class ExportPlansLoader {
                         <div class="export-base"></div><div class="export-base"></div><div class="export-base"></div>
                         ${Object.entries(sheets).map(([name, html]) => `<div class="export-sheet is-${name}">${html}</div>`).join('')}
                         <div class="export-cover">
-                            <span>${this.selectedFormat.toUpperCase()}</span>
+                            <span>${isArchive ? 'ZIP' : this.selectedFormat.toUpperCase()}</span>
                             <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M12 25l8 8 16-18"/></svg>
                         </div>
                     </div>
                 </div>
                 <div role="status">
-                    <p class="export-title">Формируем файл</p>
+                    <p class="export-title">${isArchive ? 'Формируем архив' : 'Формируем файл'}</p>
                     <p class="progress-text">Собираем данные</p>
                 </div>
                 <div class="progress-bar-container"><div class="progress-bar-fill"></div></div>
@@ -3326,6 +3587,9 @@ class ExportPlansLoader {
         
         const formData = new FormData();
         formData.append('format', this.selectedFormat);
+        if (document.getElementById('export-documents')?.checked) {
+            formData.append('include_documents', '1');
+        }
         this.selectedPlans.forEach(planId => formData.append('ids', planId));
         
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -3333,7 +3597,7 @@ class ExportPlansLoader {
             formData.append('csrf_token', csrfToken);
         }
         
-        this.showExportProgress();
+        this.showExportProgress(formData.has('include_documents') || this.selectedPlans.size > 1);
         this.exportInProgress = true;
         
         try {

@@ -793,12 +793,36 @@
       <div class="danger-zone">
           <div class="org-roles-note">
             <p>
-              {{ _('Удаление аккаунта необратимо. Все ваши данные будут удалены.') }}
+              {{ _('Удаление аккаунта необратимо. Вы потеряете доступ к своему профилю.') }}
+              {% if has_other_accounts %}
+                {{ _('Остальные сотрудники сохранят свои учётные записи. У организации один общий адрес электронной почты.') }}
+                {% if deletion_blocked_by_drafts %}
+                  {{ _('Удаление невозможно, пока у вас есть черновики планов. Почта останется у вас.') }}
+                {% elif email_recipients %}
+                  {{ _('После удаления выбранный ответственный сможет входить по этому адресу и получать на него ссылки для сброса пароля. Адрес для уведомлений останется прежним.') }}
+                {% else %}
+                  {{ _('Перед удалением назначьте другого активного сотрудника ответственным за кабинет на вкладке «Сотрудники». Если вкладка недоступна, обратитесь к действующему ответственному.') }}
+                {% endif %}
+              {% else %}
+                {{ _('Созданные вами черновики и их вложения будут удалены вместе с аккаунтом.') }}
+              {% endif %}
             </p>
           </div>
+          {% if not deletion_blocked_by_drafts and (not has_other_accounts or email_recipients) %}
           <div class="danger-zone-actions">
               <form id="deleteProfile_form" action="{{ url_for('auth.delete_account') }}" method="POST">
                   <div class="confirm-delete-area">
+                      {% if email_recipients %}
+                      <label for="email-successor">{{ _('Кому передать почту организации') }}</label>
+                      <select id="email-successor" name="email_successor" class="app-input" required>
+                        {% if email_recipients|length > 1 %}
+                        <option value="">{{ _('Выберите ответственного за кабинет') }}</option>
+                        {% endif %}
+                        {% for member in email_recipients %}
+                        <option value="{{ member.id }}">{{ member.full_name or member.login }}{% if member.full_name and member.login %} ({{ member.login }}){% endif %}</option>
+                        {% endfor %}
+                      </select>
+                      {% endif %}
                       <label for="confirm-email-field">
                           {{ _('Чтобы подтвердить, введите') }}
                           <code class="confirm-delete-email">{{ current_user.email }}</code>
@@ -815,12 +839,13 @@
                               <span>{{ _('Удалить аккаунт') }}</span>
                           </button>
                       </div>
-                      <p class="confirm-delete-hint" id="confirm-delete-hint">{{ _('Кнопка станет активной, когда адрес совпадёт.') }}</p>
+                      <p class="confirm-delete-hint" id="confirm-delete-hint">{{ _('Выберите ответственного и введите адрес точно как указано выше.') if email_recipients else _('Кнопка станет активной, когда адрес совпадёт.') }}</p>
                   </div>
                   <input type="hidden" id="current_user_email" value="{{ current_user.email }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               </form>
           </div>
+          {% endif %}
       </div>
       {% else %}
       <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Пароль выдаёт и сбрасывает ответственный за кабинет вашей организации. Если вы забыли пароль, обратитесь к нему.') }}</p>

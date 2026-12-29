@@ -129,8 +129,7 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       {% endif %}
       <a
         href="{{ url_for('views.export', plan_id=plan.id, format='xlsx') }}"
-        class="element"
-        id=""
+        class="element plan-export"
       >
         <img src="{{ url_for('static', filename='img/icon-excel.svg') }}" />
         <span class="element-text">Экспорт в Excel</span>
@@ -146,14 +145,17 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
   <div class="menu-conteiner">
     <div class="menu-conteiner-btns">
       {% set can_edit_rate = is_owner and not is_disabled %}
-      <{{ 'button type="button" id="usdRateButton"' | safe if can_edit_rate else 'div' }} class="plan-rate{% if can_edit_rate %} plan-rate-edit{% endif %}">
-        <span class="plan-rate-value"><span id="plan-usd-rate">{{ plan.usd_rate|comma_decimal(4) if plan.usd_rate else '—' }}</span> <small>{{ byn_sign() }}</small></span>
+      <{{ 'button type="button" id="usdRateButton" aria-description="Изменить курс"' | safe if can_edit_rate else 'div' }} class="plan-rate plan-rate-usd{% if can_edit_rate %} plan-rate-edit{% endif %}">
+        <span class="plan-rate-value"><span id="plan-usd-rate">{{ plan.usd_rate|comma_decimal(4) if plan.usd_rate else '—' }}</span> {{ byn_sign() }}</span>
         <span class="plan-rate-label">Курс доллара<span id="plan-usd-rate-date">{% if plan.usd_rate_date %} на {{ plan.usd_rate_date.strftime('%d.%m.%Y') }}{% endif %}</span></span>
-        {% if can_edit_rate %}<span class="plan-rate-label plan-rate-hint">Изменить курс</span>{% endif %}
+        {% if can_edit_rate %}
+          {{ icons.icon_edit(cls='plan-rate-icon', size=14) }}
+          <span class="plan-rate-hint" aria-hidden="true">Изменить</span>
+        {% endif %}
       </{{ 'button' if can_edit_rate else 'div' }}>
       <div class="plan-rate">
         <span class="plan-rate-value">{% if plan.cost_per_toe_usd %}{{ plan.cost_per_toe_usd|comma_decimal(2) }}{% else %}—{% endif %} <small>$</small></span>
-        <span class="plan-rate-label">Стоимость 1 т у.т.</span>
+        <span class="plan-rate-label">Стоимость<br>1 т у.т.</span>
       </div>
     </div>
     <div class="menu-conteiner-title">
@@ -1527,20 +1529,18 @@ show_checkboxes %}
             >{{ (plan.share_energy or 0)|comma_decimal(2) }}</a
           >
         </div>
-        <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_calendar() }}</div>
-          <a class="plan-info"
-            >{{ plan.begin_time.strftime('%d-%m-%Y') if plan.begin_time else '--
-            -- --'}}</a
-          >
+        {% for date, label, icon in [(plan.begin_time, _('-- -- --'), icons.icon_calendar),
+                                     (plan.sent_time, _('-- -- --'), icons.icon_send)] %}
+        {% set date_title = _('Дата создания') if loop.first else _('Дата отправки') %}
+        <div class="plan-cont-column-footer-element" title="{{ date_title }}">
+          <div class="date-icon black">{{ icon() }}</div>
+          {% if date %}
+          <time class="plan-info" datetime="{{ date.isoformat() }}" aria-label="{{ date_title }} {{ date.strftime('%d-%m-%Y') }}">{{ date.strftime('%d-%m-%Y') }}</time>
+          {% else %}
+          <span class="plan-info plan-date-placeholder" aria-label="{{ date_title }}">{{ label }}</span>
+          {% endif %}
         </div>
-        <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_send() }}</div>
-          <a class="plan-info"
-            >{{ plan.sent_time.strftime('%d-%m-%Y') if plan.sent_time else '--
-            -- --' }}</a
-          >
-        </div>
+        {% endfor %}
       </div>
     </div>
     <div class="plan-cont-column">
@@ -1780,6 +1780,22 @@ selected_status='all', selected_year='all') %}
       <div class="dropdown-item" data-value="5">г. Минск</div>
       <div class="dropdown-item" data-value="6">Минск</div>
       <div class="dropdown-item" data-value="7">Могилев</div>
+    </div>
+  </div>
+  <div id="plan-sent-sort" class="custom-dropdown">
+    <button type="button" class="dropdown-toggle" aria-haspopup="menu" aria-expanded="false"
+            aria-controls="plan-sort-options" title="{{ _('Сортировка по дате отправки') }}"
+            aria-labelledby="plan-sort-title plan-sort-value">
+      <span class="selected-option" id="plan-sort-value" data-default="{{ _('Дата отправки') }}">{{ _('Дата отправки') }}</span>
+      {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
+    </button>
+    <span id="plan-sort-title" hidden>{{ _('Сортировка по дате отправки') }}</span>
+    <div id="plan-sort-options" class="dropdown-menu-filter" role="menu" aria-labelledby="plan-sort-title">
+      {% for order, text in [('', _('По умолчанию')), ('desc', _('Сначала новые')), ('asc', _('Сначала старые'))] %}
+      <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" class="dropdown-item" data-value="{{ order }}">
+        {{ text }}
+      </button>
+      {% endfor %}
     </div>
   </div>
 </div>

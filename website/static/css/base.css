@@ -2259,7 +2259,7 @@ label.notice-title {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--space-12);
+  gap: var(--space-6);
   min-width: 232px;
 }
 @media (max-width: 768px) {
@@ -5349,6 +5349,22 @@ input::placeholder {
     grid-template-columns: 1fr;
   }
 }
+.export-documents {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: fit-content;
+  margin-bottom: var(--space-16);
+  font-size: 14px;
+  cursor: pointer;
+}
+.export-documents input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--green-main);
+  cursor: pointer;
+}
 .export-choose-area {
   display: flex;
   gap: var(--space-24);
@@ -5700,6 +5716,29 @@ input[type="checkbox"]:focus {
   align-items: center;
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+.filters-area:has(#plan-sent-sort) {
+  flex-wrap: wrap;
+}
+:where(#plan-sort-options) button.dropdown-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  outline-offset: -2px;
+}
+#email-successor {
+  box-sizing: border-box;
+  padding-inline: var(--space-12);
+  margin-bottom: var(--space-12);
+  max-width: 100%;
+}
+.plan-date-placeholder {
+  color: var(--text-subtitle2, #64748b);
+  font-size: 12px;
 }
 .filters-area::-webkit-scrollbar {
   display: none;
@@ -8078,7 +8117,7 @@ input[type="checkbox"]:focus {
 }
 .plan-menu {
   display: flex;
-  gap: var(--space-16);
+  gap: var(--space-10);
   padding: 0;
   width: 100%;
   overflow-x: auto;
@@ -8087,36 +8126,37 @@ input[type="checkbox"]:focus {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: var(--space-10);
+  gap: var(--space-6);
   background: var(--white);
-  border-radius: var(--card-radius);
-  border: 1px solid var(--border-color);
-  padding: var(--space-12) var(--space-16);
+  border-radius: 12px;
+  border: 1px solid #dce4ea;
+  padding: var(--space-8) var(--space-10);
   transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 .menu-conteiner-btns {
   display: flex;
-  gap: var(--space-12);
+  flex: 1;
+  gap: var(--space-8);
   justify-content: center;
 }
 .menu-conteiner-title {
   text-align: center;
   font-size: 11px;
   font-weight: 500;
-  color: var(--group-header-color);
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  padding-top: var(--space-8);
+  color: #52677c;
+  padding-top: var(--space-4);
+  line-height: 14px;
   border-top: 1px solid #eff2f5;
 }
 .menu-conteiner .element {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-8) var(--space-16);
-  border: 1px solid #e2e6ea;
-  border-radius: 13px;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-12);
+  border: 1px solid transparent;
+  border-radius: 10px;
   cursor: pointer;
   font-size: 13px;
   font-weight: 480;
@@ -8143,9 +8183,22 @@ input[type="checkbox"]:focus {
   color: #1976d2;
 }
 .menu-conteiner .element.add {
-  background: #eefeff;
-  border-color: #bdfff4;
-  color: #1cb0a4;
+  background: #e7f9fa;
+  border-color: #95dce0;
+  color: #00778a;
+}
+.menu-conteiner .element.add:hover:not(.non) {
+  background: #d7f5f7;
+  border-color: var(--green-main);
+}
+.menu-conteiner .element.plan-export {
+  background: #f4faf7;
+  border-color: #d6eae0;
+  color: #216443;
+}
+.menu-conteiner .element.plan-export:hover {
+  background: #e7f6ed;
+  border-color: #a4d5ba;
 }
 .menu-conteiner .element.add.highlight {
   background: var(--green-light-back);
@@ -8154,125 +8207,136 @@ input[type="checkbox"]:focus {
   border-width: 2px;
   animation: pulse-to-click 1.5s ease-in-out 3;
 }
-.menu-conteiner .element.del {
-  color: #b91c1c;
-}
 .menu-conteiner .element.del:hover {
+  color: #b91c1c;
   background: #fef2f2;
   border-color: #fecaca;
 }
-.menu-conteiner .element.edit {
-  color: #2c6e2c;
-}
 .menu-conteiner .element.edit:hover {
+  color: #2c6e2c;
   background: #f0fdf4;
   border-color: #bbf7d0;
 }
 .menu-conteiner .element.non {
   cursor: not-allowed;
-  opacity: 0.5;
-  background: #f9fafb;
-  border-color: #e5e7eb;
+  color: #8593a2;
+  background: transparent;
+  border-color: transparent;
   pointer-events: none;
-  filter: grayscale(0.1);
+}
+.menu-conteiner .element.non img {
+  opacity: 0.44;
 }
 .menu-conteiner .element svg,
 .menu-conteiner .element img {
-  width: 33px;
-  height: 33px;
+  width: 24px;
+  height: 24px;
   transition: opacity 0.2s;
 }
 .menu-conteiner .element:hover img {
   opacity: 1;
 }
-.menu-conteiner .element.add img {
-  opacity: 0.8;
-}
-.menu-conteiner form,
-.menu-conteiner button.element {
+.menu-conteiner form {
   margin: 0;
   padding: 0;
   background: var(--transparent);
   border: none;
 }
 .menu-conteiner button.element {
+  margin: 0;
   width: auto;
   background: #f8f9fc;
-  border: 1px solid #e2e6ea;
-  padding: var(--space-8) var(--space-16);
   font-family: inherit;
 }
 .menu-conteiner a.element {
   text-decoration: none;
 }
+.element-text {
+  min-width: 74px;
+  font-size: 12.5px;
+  line-height: 15px;
+  font-weight: 600;
+  color: inherit;
+  text-align: center;
+}
 /* Курс и стоимость 1 т у.т. — плитки рядом, как соседние кнопки. Курс
    нажимается (если план можно менять), стоимость — просто значение. */
-.menu-conteiner-btns:has(.plan-rate) {
-  flex: 1;
-}
 .plan-rate {
   display: grid;
-  flex: 1 1 auto;
+  flex: 1 0 124px;
+  box-sizing: border-box;
   align-content: center;
   justify-items: center;
-  gap: var(--space-6);
-  min-width: 118px;
-  padding: var(--space-8) var(--space-12);
+  text-align: center;
+  gap: 2px;
+  min-width: max-content;
+  padding: var(--space-4) var(--space-10);
   border: 1px solid transparent;
-  border-radius: 13px;
-  background: #f8f9fc;
+  border-radius: 10px;
+  background: transparent;
   font-family: inherit;
   white-space: nowrap;
 }
 .plan-rate-value {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 20px;
-  color: #1a2634;
+  line-height: 18px;
+  color: #203449;
   font-variant-numeric: tabular-nums;
 }
-.plan-rate-value small {
-  font-size: 14px;
-  font-weight: 500;
-  color: #64748b;
-}
 .plan-rate-label {
-  grid-area: 2 / 1;
   font-size: 11px;
   font-weight: 500;
   line-height: 14px;
-  color: #64748b;
-  transition: opacity 0.15s ease;
+  color: #52677c;
+}
+.plan-rate-usd {
+  background: #f4fafc;
+}
+.plan-rate-usd .plan-rate-value {
+  font-size: 14px;
+}
+#plan-usd-rate-date {
+  display: block;
+  color: var(--green-main);
 }
 .plan-rate-edit {
-  border-color: #8fd3dc;
-  background: #eefeff;
+  position: relative;
   cursor: pointer;
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
+.plan-rate-edit .plan-rate-value {
+  padding-inline: 12px;
+}
+.plan-rate-edit .plan-rate-label,
+.plan-rate-hint {
+  grid-area: 2 / 1;
+  align-self: center;
+}
 .plan-rate-hint {
   color: var(--green-main);
+  font-size: 12px;
+  font-weight: 600;
+}
+.plan-rate-icon,
+.plan-rate-hint {
   opacity: 0;
 }
-@media (max-width: 1100px) {
-  .plan-rate {
-    flex: 0 1 auto;
-    min-width: 0;
-    padding: var(--space-8);
-  }
+.plan-rate-icon {
+  position: absolute;
+  top: 6px;
+  right: 5px;
+  color: var(--green-main);
 }
-/* На сенсорных экранах наведения нет — там плитка подсвечена всегда. */
-@media (hover: hover) {
-  .plan-rate-edit:not(:hover, :focus-visible) {
-    border-color: #e2e6ea;
-    background: var(--white);
-  }
-  .plan-rate-edit:is(:hover, :focus-visible) .plan-rate-label {
-    opacity: 0;
-  }
-  .plan-rate-edit:is(:hover, :focus-visible) .plan-rate-hint {
-    opacity: 1;
-  }
+.plan-rate-edit:is(:hover, :focus-visible) {
+  border-color: #8fd3dc;
+  background: #eefeff;
+}
+.plan-rate-edit:is(:hover, :focus-visible) .plan-rate-label {
+  opacity: 0;
+}
+.plan-rate-edit:is(:hover, :focus-visible) :is(.plan-rate-icon, .plan-rate-hint) {
+  opacity: 1;
 }
 .plan-rate-edit:focus-visible {
   outline: 2px solid var(--green-main);
@@ -8330,12 +8394,191 @@ input[type="checkbox"]:focus {
   gap: var(--space-8);
   min-width: 0;
 }
-.usd-rate-date-field .app-input {
+#usd-date-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   padding-inline: var(--space-12);
   font-variant-numeric: tabular-nums;
+}
+#usd-date-toggle svg,
+#usd-date-toggle:hover {
+  color: var(--green-main);
+}
+#usd-date-toggle:has(+ :popover-open) {
+  border-color: var(--green-main);
+  box-shadow: 0 0 0 3px #00798f1a;
+}
+#usd-calendar {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(320px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  padding: var(--space-12);
+  border: 1px solid #e2e8ed;
+  border-radius: 16px;
+  background: var(--white);
+  color: #1d2939;
+  box-shadow: 0 10px 32px #18394a26, 0 2px 6px #18394a0d;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#usd-calendar button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.usd-calendar-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 76px 32px;
+  gap: 4px;
+  color: var(--green-main);
+}
+#usd-calendar .usd-calendar-picker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f3f6f8;
+  padding-inline: 9px;
+  color: #1d2939;
+  font-weight: 600;
+}
+#usd-calendar .usd-calendar-picker[aria-expanded="true"] {
+  background: #eef7f9;
+  color: var(--green-main);
+  box-shadow: inset 0 0 0 1px #8fd3dc;
+}
+.usd-calendar-picker[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+#usd-calendar-options {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 5px);
+  left: 36px;
+  right: 116px;
+  max-height: min(216px, 100dvh - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #b7d7dc transparent;
+  padding: 5px;
+  background: var(--white);
+  color: #1d2939;
+  border: 1px solid #e2e8ed;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px #18394a24;
+}
+#usd-calendar-options[aria-labelledby="usd-calendar-year-label"] {
+  left: auto;
+  right: 36px;
+  width: 92px;
+}
+#usd-calendar #usd-calendar-options button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 8px;
+  outline-offset: -2px;
+}
+#usd-calendar #usd-calendar-options [aria-selected="true"] {
+  color: var(--green-main);
+  background: #def2f5;
+  font-weight: 600;
+}
+#usd-calendar-options [aria-selected="true"]::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+@media (max-width: 340px) {
+  #usd-calendar-options {
+    right: auto;
+    width: 128px;
+  }
+  #usd-calendar .usd-calendar-picker {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+}
+.usd-calendar-week,
+.usd-calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+.usd-calendar-week {
+  margin: 14px 0 6px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
+.usd-calendar-days {
+  grid-template-rows: repeat(6, 34px);
+}
+#usd-calendar button:disabled {
+  opacity: 1;
+  color: #bdc6cf;
+  cursor: not-allowed;
+}
+#usd-calendar button[aria-current] {
+  box-shadow: inset 0 0 0 1px #8fd3dc;
+  color: var(--green-main);
+}
+#usd-calendar .usd-calendar-today {
+  width: 100%;
+  margin-top: 8px;
+  background: #eef7f9;
+  color: var(--green-main);
+  font-weight: 600;
+}
+#usd-calendar button:enabled:hover {
+  background: #def2f5;
+  color: var(--green-main);
+}
+#usd-calendar .usd-calendar-days button[aria-pressed="true"] {
+  background: linear-gradient(#0ba4b9, var(--green-main));
+  color: var(--white);
+  font-weight: 600;
+  box-shadow: 0 3px 8px #00798f38;
+}
+#usd-calendar :focus-visible {
+  outline: 2px solid var(--green-main);
+  outline-offset: 1px;
+}
+@media (max-width: 440px) {
+  #usdRateModal .modal-content {
+    box-sizing: border-box;
+    max-height: 96dvh;
+    overflow-y: auto;
+  }
+  #usdRateModal .modal-content::before {
+    display: none;
+  }
+  .usd-rate-by-date {
+    grid-template-columns: 1fr;
+  }
 }
 .usd-rate-source {
   margin: 0;
@@ -8754,19 +8997,6 @@ input[type="checkbox"]:focus {
   line-height: 1.45;
   color: #64748b;
 }
-.element-text {
-  font-weight: 600;
-  font-size: 13px;
-  color: #374151;
-  min-width: 80px;
-  text-align: center;
-}
-@media (max-width: 768px) {
-  .menu-conteiner .element {
-    padding: var(--space-6) var(--space-12);
-    font-size: 12px;
-  }
-}
 @keyframes pulse-to-click {
   0% {
     box-shadow: 0 0 0 0 rgba(0, 121, 143, 0.4);
@@ -8932,7 +9162,6 @@ input[type="checkbox"]:focus {
 @media (hover: hover) {
   .main-table td.cell-editable:hover {
     box-shadow: inset 0 0 0 1px var(--green-light);
-    border-radius: 4px;
     cursor: text;
   }
 }
@@ -9132,139 +9361,63 @@ textarea.cell-editor-input {
 .org-picker-list--radio .active-row {
   background-color: var(--active-row-color-apr) !important;
 }
-.vertical-text {
-  writing-mode: sideways-lr;
-  text-align: center;
-  vertical-align: middle;
-  padding: var(--space-8) var(--space-6);
-  box-sizing: border-box;
-  line-height: 1.3;
-  height: auto;
-  max-height: 150px;
-  width: 60px;
-  min-width: 60px;
-  max-width: 80px;
-  word-wrap: break-word;
-  word-break: break-word;
-  white-space: normal;
-  overflow: hidden;
-}
-.vertical-text a {
-  display: block;
-  width: 100%;
-  white-space: normal;
-  word-break: break-word;
-  line-height: 1.3;
-  text-decoration: none;
-  color: inherit;
-}
-.vertical-text:hover {
-  white-space: normal;
-  word-wrap: break-word;
-  overflow: visible;
-  z-index: 2;
-}
-/* Шапка таблиц частей 2 и 3 закреплена, поэтому она невысокая: мелкий текст
-   и узкие отступы, названия столбцов при этом полные. */
-#eventTable .main-table-titels th,
-#eventTable .main-table-titels th a {
-  font-size: 11px;
-  line-height: 1.2;
-}
-#eventTable .main-table-titels th {
-  padding: 5px var(--space-4);
-}
-#eventTable .main-table-titels th a svg {
-  display: none;
-}
-/* 112px — «республиканский» в одну строку без переноса. */
-#eventTable .vertical-text {
-  max-height: 112px;
-}
-#eventTable[data-event-type="saving"] .main-table-titels th,
-#eventTable[data-event-type="saving"] .main-table-titels th a {
+/* Компактная закреплённая шапка частей 2 и 3. */
+#eventTable thead th,
+#eventTable thead th a {
   font-size: 12px;
+  line-height: 1.15;
 }
-#eventTable[data-event-type="saving"] .vertical-text {
-  max-height: 122px;
+#eventTable thead th {
+  padding-block: 4px;
 }
-#eventTable thead .col-eff-curr,
-#eventTable thead .col-gosprogram {
-  min-width: 66px;
+#eventTable thead tr:last-child th {
+  box-sizing: border-box;
+  height: 26px;
 }
-/* «т у.т.» и «руб.»: над ними общий заголовок, ему нужна ширина. */
+/* Поворачиваем только подпись, чтобы Safari не растягивал столбец. */
+#eventTable .vertical-text {
+  width: 60px;
+}
+/* Четыре строки подписи и общие отступы шапки. */
+#eventTable .col-eff-curr,
+#eventTable .col-gosprogram {
+  box-sizing: border-box;
+  min-width: 94px;
+}
+#eventTable .vertical-text a {
+  display: block;
+  writing-mode: sideways-lr;
+  width: max-content;
+  height: 122px;
+  margin: 0 auto;
+  overflow-wrap: normal;
+  text-wrap: balance;
+}
+/* Для объединённых ячеек учитываем высоту соседних уровней шапки. */
+#eventTable .vertical-text[rowspan="2"] a {
+  height: 145px;
+}
+#eventTable .vertical-text[rowspan="3"] a {
+  height: 175px;
+}
+@supports not (writing-mode: sideways-lr) {
+  #eventTable .vertical-text a {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+}
+#eventTable thead tr:first-child th:nth-child(3) {
+  min-width: clamp(240px, 18vw, 600px);
+}
 #eventTable thead tr:nth-child(2) th:nth-child(-n + 2) {
-  min-width: 78px;
-}
-#eventTable[data-event-type="increase"] thead tr:nth-child(2) th:nth-child(-n + 2) {
   min-width: 90px;
 }
-/* Названия в три строки: срок внедрения и собственные средства. */
-#eventTable thead tr:first-child th:nth-child(7),
-#eventTable thead tr:nth-child(2) th:nth-child(4) {
-  min-width: 48px;
+#eventTable td[data-field="name"] {
+  overflow-wrap: anywhere;
 }
-/* 20 столбцов части 2 на экранах уже 1800px (ноутбук или масштаб браузера
-   80 % и больше): без этого таблица не помещалась по ширине, а шапка
-   занимала больше половины её высоты. */
-@media (max-width: 1800px) {
-  #eventTable td {
-    padding: var(--space-8) var(--space-6);
-    font-size: 12px;
-  }
-  #eventTable .vertical-text {
-    width: 40px;
-    min-width: 40px;
-  }
-  #eventTable thead tr:first-child th:nth-child(3) {
-    min-width: 200px;
-  }
-}
-/* Телефоны и планшеты: Safari считает ширину столбца по длине повёрнутого
-   текста и растягивает его в несколько раз. Поэтому поворачиваем не ячейку,
-   а подпись в ней, и задаём подписи размер (30px — две строки). */
-@media (max-width: 1024px) {
-  #eventTable .vertical-text {
-    writing-mode: horizontal-tb;
-  }
-  #eventTable .vertical-text a {
-    writing-mode: sideways-lr;
-    box-sizing: border-box;
-    width: 30px;
-    height: 101px;
-    margin: 0 auto;
-  }
-  #eventTable .vertical-text[rowspan="2"] a {
-    height: 125px;
-  }
-  #eventTable .vertical-text[rowspan="3"] a {
-    height: 177px;
-  }
-  #eventTable[data-event-type="saving"] .vertical-text a {
-    height: 111px;
-  }
-  #eventTable[data-event-type="saving"] .vertical-text[rowspan="2"] a {
-    height: 136px;
-  }
-  #eventTable[data-event-type="saving"] .vertical-text[rowspan="3"] a {
-    height: 192px;
-  }
-  /* Названия в три и четыре строки. */
-  #eventTable thead tr:first-child th:nth-child(7) a,
-  #eventTable thead tr:nth-child(2) th:nth-child(4) a {
-    width: 44px;
-  }
-  #eventTable thead .col-eff-curr a,
-  #eventTable thead .col-gosprogram a {
-    width: 58px;
-  }
-  /* До Safari 18.4 нет sideways-lr. */
-  @supports not (writing-mode: sideways-lr) {
-    #eventTable .vertical-text a {
-      writing-mode: vertical-rl;
-      transform: rotate(180deg);
-    }
-  }
+#eventTable td[data-field]:not([data-field="name"]),
+#eventTable .total-row td:not([colspan]) {
+  white-space: nowrap;
 }
 .group-header {
   cursor: pointer;
@@ -9291,20 +9444,6 @@ textarea.cell-editor-input {
 }
 .group-header-content svg {
   transition: transform 0.2s ease;
-}
-/* Заголовок раздела — как строка номеров в шапке: тот же текст и высота. */
-#eventTable .group-header td {
-  padding: 5px var(--space-12);
-  color: #1e293b;
-}
-#eventTable .group-header-content {
-  gap: var(--space-6);
-  font-size: 11px;
-  line-height: 14px;
-}
-#eventTable .group-header-content svg {
-  width: 14px;
-  height: 14px;
   flex-shrink: 0;
 }
 .group-header.active .group-header-content svg {
@@ -13847,9 +13986,6 @@ button.contact-method {
   .tickets-message {
     max-width: 70%;
   }
-  .element-text {
-    font-size: 10px;
-  }
   .pagination-container {
     gap: var(--space-8);
   }
@@ -14070,23 +14206,8 @@ button.contact-method {
     margin-top: 124px;
     margin-bottom: 100px;
   }
-  .vertical-text {
-    max-height: 100px;
-  }
   .menu-conteiner {
     margin-top: var(--space-16);
-    padding: var(--space-10) var(--space-12);
-  }
-  .menu-conteiner .element {
-    gap: var(--space-8);
-    padding: var(--space-4) var(--space-12);
-  }
-  .menu-conteiner .element img {
-    width: 32px;
-    height: 32px;
-  }
-  .element-text {
-    font-size: 12px;
   }
   .word-numb {
     font-size: 14px;
@@ -15482,7 +15603,13 @@ body.page-nav-loading #page-content .navigation-container {
 .news_card-skeleton .sk-news-stat { width: 42px; }
 .news_card-skeleton .sk-news-more { width: 64px; }
 /* ---------- Новогодний режим (static/js/snow.js; стили canvas — inline в скрипте) ---------- */
-.nav-menu-item.newyear-toggle > span:not(.newyear-switch) {
+html.hide-consultant [data-cma-open] {
+  display: none;
+}
+.nav-menu-item[data-hide-consultant] > svg {
+  flex-shrink: 0;
+}
+.nav-menu-item[data-newyear-toggle] > span:not(.newyear-switch) {
   white-space: nowrap;
 }
 .nav-menu-item.newyear-toggle .newyear-switch {

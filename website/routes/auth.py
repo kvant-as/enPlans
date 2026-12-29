@@ -356,10 +356,33 @@ def logout():
     flash('Выполнен выход из аккаунта', 'success')
     return clear_session_cookie(redirect(url_for('auth.login')))
 
+def has_own_drafts(user):
+    # При удалении создателя ORM каскадно удаляет его планы и вложения.
+    return Plan.query.filter_by(user_id=user.id, is_draft=True).first() is not None
+
+
+def email_successors(user, *, lock=False):
+    """Есть ли другие сотрудники и кому можно передать общую почту."""
+    if not user.organization_id or not user.email or user.is_admin:
+        return False, []
+    query = User.query.filter(
+        User.application_id == get_current_application_id(),
+        User.organization_id == user.organization_id,
+        User.id != user.id,
+        User.org_role.isnot(None),
+    ).order_by(User.id)
+    if lock:
+        query = query.populate_existing().with_for_update()
+    others = query.all()
+    return bool(others), [u for u in others if u.is_active and u.is_cabinet_owner and not u.email]
+
+
 @auth.route('/delete-profile', methods=['POST'])
 @login_required
 def delete_account():
-    user = current_user
+    user = User.query.filter_by(
+        id=current_user.id, application_id=get_current_application_id(), is_active=True
+    ).populate_existing().with_for_update().first_or_404()
     confirm_email = request.form.get('confirm_email')
 
     if not user.email:
@@ -388,23 +411,50 @@ def delete_account():
         from website.utils.notices import notice_mode
         email_wanted = notice_mode(user.organization_id, 'account_deleted') != 'off'
         
+        has_others, successors = email_successors(user, lock=True)
+        if has_others:
+            if has_own_drafts(user):
+                db.session.rollback()
+                flash('Удаление невозможно, пока у вас есть черновики планов.', 'error')
+                return redirect(url_for('views.profile'))
+            recipient_id = request.form.get('email_successor', type=int)
+            recipient = next((u for u in successors if u.id == recipient_id), None)
+            if not recipient:
+                db.session.rollback()
+                flash('Сначала назначьте и выберите другого ответственного за кабинет для передачи почты.', 'error')
+                return redirect(url_for('views.profile'))
+            # Освобождаем уникальный адрес внутри той же транзакции.
+            user.email = None
+            db.session.flush()
+            recipient.email = user_email
+            recipient.reset_password_token = None
+            recipient.reset_password_expires = None
+
+        elif request.form.get('email_successor'):
+            db.session.rollback()
+            flash('Список сотрудников изменился. Обновите профиль и повторите попытку.', 'error')
+            return redirect(url_for('views.profile'))
+
         db.session.delete(user)
         db.session.commit()
-        
-        if email_wanted:
+    except Exception:
+        db.session.rollback()
+        flash('Не удалось удалить аккаунт. Почта не передана.', 'error')
+        return redirect(url_for('views.profile'))
+
+    if email_wanted:
+        try:
             send_email(
                 recipient_email=user_email,
-                message='Ваш аккаунт был успешно удален.',
+                message=('Аккаунт прежнего владельца почты удалён. Почта организации передана другому ответственному за кабинет.'
+                         if has_others else 'Ваш аккаунт был успешно удалён.'),
                 email_type="notification"
             )
-        
-        flash('Ваш аккаунт успешно удален', 'success')
-        return redirect(url_for('auth.logout'))
-        
-    except Exception as e:
-        db.session.rollback()
-        flash('Произошла ошибка при удалении аккаунта', 'error')
-        return redirect(url_for('views.profile'))
+        except Exception:
+            current_app.logger.warning('Не удалось отправить уведомление об удалении аккаунта')
+    logout_user()
+    flash('Аккаунт удалён. Почта организации передана.' if has_others else 'Аккаунт удалён.', 'success')
+    return clear_session_cookie(redirect(url_for('auth.login')))
     
 @auth.route('/forgot-password', methods=['GET', 'POST'])
 def forgot_password():

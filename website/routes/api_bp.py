@@ -66,7 +66,7 @@ def api_get_plans():
 
         plans, total_count, status_counts = get_filtered_plans(
             current_user, status_filter, year_filter, search_name, search_ynp, region_id,
-            search_approver_org, page, per_page
+            search_approver_org, page, per_page, sent_sort=request.args.get('sent_sort', '')
         )
         
         # Единое отображение карточки плана для всех типов пользователей

@@ -30,6 +30,11 @@
       </div>
     </div>
 
+    <label class="export-documents">
+      <input type="checkbox" id="export-documents" name="include_documents" value="1" form="exportForm">
+      <span>{{ _('Скачать отчёт вместе с ТЭО и файлами плана (ZIP)') }}</span>
+    </label>
+
     <div class="header-content">
       <div class="header-content-left">
         {{ component.filters_section(
@@ -74,8 +79,8 @@
 </div>
 
 <script>
-  window.initialStatus = '{{ initial_status }}';
-  window.initialYear = '{{ initial_year }}';
+  window.initialStatus = {{ selected_status | tojson }};
+  window.initialYear = {{ selected_year | tojson }};
   window.isExportPage = true;
   window.preselectPlanId = {{ preselect_plan_id | tojson }};
   window.preselectFormat = {{ preselect_format | tojson }};

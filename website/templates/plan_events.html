@@ -918,10 +918,35 @@
                 </div>
                 <div class="usd-rate-by-date">
                     <div class="usd-rate-date-field">
-                        <label for="usd-rate-date">{{ _('Дата курса') }}</label>
-                        <input type="date" id="usd-rate-date" name="rate_date" class="app-input"
+                        <label for="usd-date-toggle">{{ _('Дата курса') }}</label>
+                        <input type="date" id="usd-rate-date" name="rate_date" hidden
                             min="{{ rate_date_min }}" max="{{ rate_date_max }}"
-                            value="{{ plan.usd_rate_date or rate_date_max }}" aria-describedby="usd-rate-source" />
+                            value="{{ plan.usd_rate_date or rate_date_max }}" />
+                        <button type="button" class="app-input" id="usd-date-toggle" popovertarget="usd-calendar"
+                                aria-describedby="usd-rate-source">
+                            <span></span>{{ icons.icon_calendar(size=18) }}
+                        </button>
+                        <div id="usd-calendar" popover role="dialog" aria-label="{{ _('Дата курса') }}">
+                            <div class="usd-calendar-nav">
+                                <button type="button" aria-label="{{ _('Предыдущий месяц') }}">{{ icons.icon_chevron_left(size=18) }}</button>
+                                {% for part, title in [('month', _('Месяц')), ('year', _('Год'))] %}
+                                <button type="button" class="usd-calendar-picker" id="usd-calendar-{{ part }}"
+                                        aria-haspopup="listbox" aria-expanded="false" aria-controls="usd-calendar-options"
+                                        aria-labelledby="usd-calendar-{{ part }}-label usd-calendar-{{ part }}-value">
+                                    <span hidden id="usd-calendar-{{ part }}-label">{{ title }}</span>
+                                    <span id="usd-calendar-{{ part }}-value"></span>
+                                    {{ icons.icon_chevron_down(size=15) }}
+                                </button>
+                                {% endfor %}
+                                <button type="button" aria-label="{{ _('Следующий месяц') }}">{{ icons.icon_chevron_right(size=18) }}</button>
+                                <div id="usd-calendar-options" role="listbox" hidden></div>
+                            </div>
+                            <div class="usd-calendar-week" aria-hidden="true">
+                                {% for day in ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] %}<span>{{ _(day) }}</span>{% endfor %}
+                            </div>
+                            <div class="usd-calendar-days"></div>
+                            <button type="button" class="usd-calendar-today">{{ _('Сегодня') }}</button>
+                        </div>
                         <p class="usd-rate-source" id="usd-rate-source">{{ _('Официальный курс Национального банка') }}</p>
                     </div>
                     <div class="usd-rate-auto" id="usdRateAutoPane" aria-live="polite">
