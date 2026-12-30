@@ -19,10 +19,8 @@
                 {{ icons.icon_user() }}
               </div>
               <div class="selected-role-info">
-                <div  class="selected-role-title">
-                  <span>Ваш профиль </span>
-                  <span>{{ entity_types[draft.entity_type].title }}</span>
-                </div>
+                <div class="selected-role-label">{{ _('Ваш профиль') }}</div>
+                <div class="selected-role-title">{{ entity_types[draft.entity_type].title }}</div>
                 <div class="selected-role-subtitle">{{ entity_types[draft.entity_type].subtitle }}</div>
               </div>
             </div>

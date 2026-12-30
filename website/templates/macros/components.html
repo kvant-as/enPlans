@@ -1,4 +1,4 @@
-{% import 'macros/svg_icons.html' as icons %}
+{% import 'macros/icons.html' as icons %}
 {#  Заголовок страницы («Планы мероприятий…», «Личный кабинет» и т.д.):
     иконка раздела в плашке + название. Класс name оставлен ради общих
     правил отступов/темы для .personal-acc-conteiner .name. #}
@@ -7,6 +7,49 @@
   {% if icon %}<span class="page-title-icon" aria-hidden="true">{{ icon }}</span>{% endif %}
   <span class="page-title-text">{{ text }}</span>
 </h1>
+{% endmacro %}
+{#  Графический знак белорусского рубля. Рисунком, потому что в шрифтах его
+    нет; размер и цвет берёт у текста рядом. #}
+{% macro byn_sign() -%}
+<svg class="byn-sign" viewBox="458 224 285 352" fill="none" stroke="currentColor" stroke-width="39" role="img" aria-label="белорусских рублей"><path d="M704 243.5H527.5V556.5H635A88.5 84 0 0 0 635 388.5H527.5M458 472.5H636"/></svg>
+{%- endmacro %}
+{#  Группа объёмных столбиков для окна «Какое у вас потребление?».
+    columns — (ряд, место, высота) от дальних к ближним. Столбик вырастает из
+    основания: clipPath скрывает то, что ниже него. #}
+{% macro usage_columns(name, columns) %}
+<svg class="usage-columns" viewBox="14 8 132 128" aria-hidden="true">
+  <path class="usage-ground" d="M80 64L139 97.5L80 131L21 97.5z"/>
+  {% for row, place, height in columns %}
+  {% set x = 80 + (row - place) * 17 %}
+  {% set y = 84 + (row + place) * 9.8 %}
+  {% set top = y - height %}
+  <clipPath id="usage-{{ name }}-{{ loop.index }}"><path d="M{{ x - 15 }} 0H{{ x + 15 }}V{{ y }}L{{ x }} {{ y + 8.6 }}L{{ x - 15 }} {{ y }}z"/></clipPath>
+  <g clip-path="url(#usage-{{ name }}-{{ loop.index }})">
+    <g class="usage-column" style="--h: {{ height }}px; --i: {{ loop.index0 }}">
+      <path class="is-left" d="M{{ x - 15 }} {{ top }}L{{ x }} {{ top + 8.6 }}V{{ y + 8.6 }}L{{ x - 15 }} {{ y }}z"/>
+      <path class="is-right" d="M{{ x + 15 }} {{ top }}L{{ x }} {{ top + 8.6 }}V{{ y + 8.6 }}L{{ x + 15 }} {{ y }}z"/>
+      <path class="is-top" d="M{{ x }} {{ top - 8.6 }}L{{ x + 15 }} {{ top }}L{{ x }} {{ top + 8.6 }}L{{ x - 15 }} {{ top }}z"/>
+    </g>
+  </g>
+  {% endfor %}
+</svg>
+{% endmacro %}
+{#  3D-таблица с переворачивающимися ячейками — пока сервер пересчитывает
+    или создаёт план. Галочка появляется с классом is-done у .usd-recalc. #}
+{% macro recalc_scene() %}
+<div class="usd-recalc-scene" aria-hidden="true">
+    <div class="usd-recalc-table">
+        <span class="usd-recalc-shadow"></span>
+        <span class="usd-recalc-base" style="--z: -9px"></span>
+        <span class="usd-recalc-base" style="--z: -6px"></span>
+        <span class="usd-recalc-base" style="--z: -3px"></span>
+        <div class="usd-recalc-sheet">
+            {% for i in range(4) %}<i class="is-head"></i>{% endfor %}
+            {% for i in range(16) %}<i style="--i: {{ i // 4 + i % 4 }}"></i>{% endfor %}
+        </div>
+    </div>
+    <svg class="usd-recalc-check" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M14 25l7 7 14-15"/></svg>
+</div>
 {% endmacro %}
 {% macro plan_menu(plan,
 current_user, section, increase_events=None, econom_events=None,
@@ -86,8 +129,7 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       {% endif %}
       <a
         href="{{ url_for('views.export', plan_id=plan.id, format='xlsx') }}"
-        class="element"
-        id=""
+        class="element plan-export"
       >
         <img src="{{ url_for('static', filename='img/icon-excel.svg') }}" />
         <span class="element-text">Экспорт в Excel</span>
@@ -98,23 +140,43 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
     </div>
   </div>
 
+  {% if section in ('event-saving', 'event-increase') %}
+  {#  По этим значениям считается эффект мероприятий в рублях. #}
+  <div class="menu-conteiner">
+    <div class="menu-conteiner-btns">
+      {% set can_edit_rate = is_owner and not is_disabled %}
+      <{{ 'button type="button" id="usdRateButton" aria-description="Изменить курс"' | safe if can_edit_rate else 'div' }} class="plan-rate plan-rate-usd{% if can_edit_rate %} plan-rate-edit{% endif %}">
+        <span class="plan-rate-value"><span id="plan-usd-rate">{{ plan.usd_rate|comma_decimal(4) if plan.usd_rate else '—' }}</span> {{ byn_sign() }}</span>
+        <span class="plan-rate-label">Курс доллара<span id="plan-usd-rate-date">{% if plan.usd_rate_date %} на {{ plan.usd_rate_date.strftime('%d.%m.%Y') }}{% endif %}</span></span>
+        {% if can_edit_rate %}
+          {{ icons.icon_edit(cls='plan-rate-icon', size=14) }}
+          <span class="plan-rate-hint" aria-hidden="true">Изменить</span>
+        {% endif %}
+      </{{ 'button' if can_edit_rate else 'div' }}>
+      <div class="plan-rate">
+        <span class="plan-rate-value">{% if plan.cost_per_toe_usd %}{{ plan.cost_per_toe_usd|comma_decimal(2) }}{% else %}—{% endif %} <small>$</small></span>
+        <span class="plan-rate-label">Стоимость<br>1 т у.т.</span>
+      </div>
+    </div>
+    <div class="menu-conteiner-title">
+      <span>Расчёт</span>
+    </div>
+  </div>
+  {% endif %}
+
   {% if show_control and (current_user.organization.is_region_management or
   current_user.is_admin) %}
+  {# Переключатели включает PlanStatControl.js, когда статистика загрузится. #}
   <div class="menu-conteiner stat-log-menu">
-    <div class="menu-conteiner-btns">
-      <div class="element stat-log-toggle" id="statLogToggleBtn">
-        <span class="element-text">Информация</span>
-        <span class="toggle-status status-off" id="statLogStatus">Выкл</span>
-      </div>
-      <div
-        class="element stat-indicator-toggle-btn"
-        id="statIndicatorToggleBtn"
-      >
-        <span class="element-text">Индикаторы</span>
-        <span class="toggle-status status-off" id="statIndicatorStatus"
-          >Выкл</span
-        >
-      </div>
+    <div class="stat-switches">
+      <label class="stat-switch-row">
+        <span>Информация</span>
+        <input type="checkbox" role="switch" class="notice-switch" id="statLogToggleBtn" disabled />
+      </label>
+      <label class="stat-switch-row">
+        <span>Индикаторы <small id="statIndicatorEmpty" hidden>нет данных</small></span>
+        <input type="checkbox" role="switch" class="notice-switch" id="statIndicatorToggleBtn" disabled />
+      </label>
     </div>
     <div class="menu-conteiner-title">
       <span>Данные из статистики</span>
@@ -258,6 +320,10 @@ is_disabled = plan.is_sent or plan.is_approved or plan.pending_signer_user_id or
       {% endif %}
     </button>
 
+    {% if plan.organization %}
+    <span class="plan-header-org" title="{{ plan.organization.full_name }}">{{ plan.organization.short_name or plan.organization.full_name }}</span>
+    {% endif %}
+
     <span class="plan-year-chip">
       {{ icons.icon_calendar() }}
       <span>{{ plan.year }} {{ _('год') }}</span>
@@ -287,7 +353,7 @@ show_plan_info=True, back_url='/plans', back_text=None, plan_text=None) %}
     </button>
 
     <a class="plan-info">
-      <span class="plan-text"
+      <span
         >{{ plan_text if plan_text else _('План мероприятий по энергосбережению
         на') }}</span
       >
@@ -476,7 +542,7 @@ plan=None, current_user=None) %}
       data-tooltip="{{ _('Подписи') }}"
     >
       <div class="nav-icon-wrapper">
-        {{ icons.icon_check() }} {% if active_plan_tab == 'signatures' %}
+        {{ icons.icon_signature() }} {% if active_plan_tab == 'signatures' %}
         <div class="active-indicator"></div>
         {% endif %}
       </div>
@@ -1425,13 +1491,20 @@ show_checkboxes %}
           </div>
         {% endif %}
         {{ status_plan(plan, current_user) }}
+        {% if plan.stat_marks %}
+        <span class="plan-stat-marks">
+          {% for code, loaded, label in plan.stat_marks %}
+          <span class="plan-stat-mark {% if loaded %}plan-stat-mark-{{ code }}{% endif %}" role="img" aria-label="{{ label }}" title="{{ label }}"></span>
+          {% endfor %}
+        </span>
+        {% endif %}
       </div>
 
       <div class="plan-cont-column-footer">
         <div class="plan-cont-column-footer-element">
           <div class="date-icon black">{{ icons.icon_bulb() }}</div>
           <a class="data-plan" title="Целевой показатель энергосбережения (%)"
-            >{{ plan.energy_saving or '0.0' }}</a
+            >{{ (plan.energy_saving or '0.0')|comma_decimal }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">
@@ -1439,7 +1512,7 @@ show_checkboxes %}
           <a
             class="data-plan"
             title="Целевой показатель по экономии ТЭР (т у.т.)"
-            >{{ plan.saving_fuel or '0.0' }}</a
+            >{{ (plan.saving_fuel or '0.0')|comma_decimal }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">
@@ -1447,29 +1520,27 @@ show_checkboxes %}
           <a
             class="data-plan"
             title="Целевой показатель по доле местных ТЭР в КПТ (%)"
-            >{{ plan.share_fuel or '0.0' }}</a
+            >{{ (plan.share_fuel or 0)|comma_decimal(2) }}</a
           >
         </div>
         <div class="plan-cont-column-footer-element">
           <div class="date-icon black">{{ icons.icon_wind() }}</div>
           <a class="data-plan" title="Целевой показатель по доле ВИЭ в КПТ"
-            >{{ plan.share_energy or '0.0' }}</a
+            >{{ (plan.share_energy or 0)|comma_decimal(2) }}</a
           >
         </div>
-        <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_calendar() }}</div>
-          <a class="plan-info"
-            >{{ plan.begin_time.strftime('%d-%m-%Y') if plan.begin_time else '--
-            -- --'}}</a
-          >
+        {% for date, label, icon in [(plan.begin_time, _('-- -- --'), icons.icon_calendar),
+                                     (plan.sent_time, _('-- -- --'), icons.icon_send)] %}
+        {% set date_title = _('Дата создания') if loop.first else _('Дата отправки') %}
+        <div class="plan-cont-column-footer-element" title="{{ date_title }}">
+          <div class="date-icon black">{{ icon() }}</div>
+          {% if date %}
+          <time class="plan-info" datetime="{{ date.isoformat() }}" aria-label="{{ date_title }} {{ date.strftime('%d-%m-%Y') }}">{{ date.strftime('%d-%m-%Y') }}</time>
+          {% else %}
+          <span class="plan-info plan-date-placeholder" aria-label="{{ date_title }}">{{ label }}</span>
+          {% endif %}
         </div>
-        <div class="plan-cont-column-footer-element">
-          <div class="date-icon black">{{ icons.icon_send() }}</div>
-          <a class="plan-info"
-            >{{ plan.sent_time.strftime('%d-%m-%Y') if plan.sent_time else '--
-            -- --' }}</a
-          >
-        </div>
+        {% endfor %}
       </div>
     </div>
     <div class="plan-cont-column">
@@ -1709,6 +1780,22 @@ selected_status='all', selected_year='all') %}
       <div class="dropdown-item" data-value="5">г. Минск</div>
       <div class="dropdown-item" data-value="6">Минск</div>
       <div class="dropdown-item" data-value="7">Могилев</div>
+    </div>
+  </div>
+  <div id="plan-sent-sort" class="custom-dropdown">
+    <button type="button" class="dropdown-toggle" aria-haspopup="menu" aria-expanded="false"
+            aria-controls="plan-sort-options" title="{{ _('Сортировка по дате отправки') }}"
+            aria-labelledby="plan-sort-title plan-sort-value">
+      <span class="selected-option" id="plan-sort-value" data-default="{{ _('Дата отправки') }}">{{ _('Дата отправки') }}</span>
+      {{ icons.icon_chevron_down(cls='dropdown-arrow', size=20) }}
+    </button>
+    <span id="plan-sort-title" hidden>{{ _('Сортировка по дате отправки') }}</span>
+    <div id="plan-sort-options" class="dropdown-menu-filter" role="menu" aria-labelledby="plan-sort-title">
+      {% for order, text in [('', _('По умолчанию')), ('desc', _('Сначала новые')), ('asc', _('Сначала старые'))] %}
+      <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" class="dropdown-item" data-value="{{ order }}">
+        {{ text }}
+      </button>
+      {% endfor %}
     </div>
   </div>
 </div>
@@ -2007,6 +2094,25 @@ selected_status='all', selected_year='all') %}
 </div>
 {% endmacro %}
 
+{#  Объёмная сцена «ключ входит в порт» (стили — base.css, .ecp-key3d).
+    Каждая деталь — коробка из шести граней: перед, зад, лево, право, верх, низ. #}
+{% macro ecp_key_box(name) %}
+<span class="ecp-box ecp-box--{{ name }}"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+{% endmacro %}
+
+{% macro ecp_key_scene() %}
+<div class="ecp-key3d" aria-hidden="true">
+  <div class="ecp-key3d-world">
+    <span class="ecp-key3d-shadow"></span>
+    {{ ecp_key_box('port') }}
+    <div class="ecp-key-stick">
+      {{ ecp_key_box('plug') }}
+      {{ ecp_key_box('body') }}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
 {#  Окно "проверка ЭЦП": выбор способа подписания (аппаратный ключ —
     пока выключен, или файл сертификата — проверяется на сервере, см.
     website/ecp.py), после чего модалка закрывается и вызывает callback
@@ -2017,98 +2123,91 @@ selected_status='all', selected_year='all') %}
 <div id="{{ modal_id }}" class="modal ecp-modal">
   <div class="modal-content ecp-modal-content" style="width: 480px; max-width: 92vw;">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Проверка ЭЦП') }}</a>
+      <h1 id="modal-title">{{ _('Проверка ЭЦП') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
 
     <div class="ecp-modal-slides">
-      <div class="ecp-modal-slide active" data-ecp-slide="choice">
-        <p class="ecp-modal-hint">{{ _('Выберите способ подписания') }}</p>
+      <div class="ecp-modal-slide ecp-modal-slide--form active" data-ecp-slide="choice">
         <div class="ecp-method-list">
-          <button type="button" class="ecp-method-card" data-ecp-method="key" disabled>
-            <span class="ecp-method-icon">{{ icons.icon_login() }}</span>
-            <span class="ecp-method-body">
-              <span class="ecp-method-title">{{ _('Аппаратный ключ ЭЦП') }}</span>
-              <span class="ecp-method-desc">{{ _('Подпись с помощью USB-ключа') }}</span>
-            </span>
-            <span class="ecp-method-badge">{{ _('Скоро') }}</span>
-          </button>
           <button type="button" class="ecp-method-card" data-ecp-method="cert">
             <span class="ecp-method-icon">{{ icons.icon_file_text() }}</span>
             <span class="ecp-method-body">
-              <span class="ecp-method-title">{{ _('Сертификат ЭЦП') }}</span>
-              <span class="ecp-method-desc">{{ _('Файл сертификата (.cer)') }}</span>
+              <span class="ecp-method-title">{{ _('Сертификат') }}</span>
+              <span class="ecp-method-desc">{{ _('Файл .cer') }}</span>
             </span>
+            {{ icons.icon_chevron_right(cls='ecp-method-arrow') }}
+          </button>
+          <button type="button" class="ecp-method-card" data-ecp-method="key" disabled>
+            <span class="ecp-method-icon">{{ icons.icon_usb_key() }}</span>
+            <span class="ecp-method-body">
+              <span class="ecp-method-title">{{ _('Аппаратный ключ') }}</span>
+              <span class="ecp-method-desc">{{ _('USB-ключ') }}</span>
+            </span>
+            <span class="ecp-method-badge">{{ _('Скоро') }}</span>
           </button>
         </div>
+        <p class="ecp-choice-hint">{{ _('Выберите способ подписания') }}</p>
       </div>
 
       <div class="ecp-modal-slide" data-ecp-slide="key">
-        <div class="ecp-key-animation">
-          <div class="ecp-key-port"></div>
-          <div class="ecp-key-stick">
-            <span class="ecp-key-stick-light"></span>
-          </div>
-        </div>
+        {{ ecp_key_scene() }}
         <p class="ecp-key-status" data-ecp-key-status>{{ _('Подключите ключ ЭЦП к компьютеру…') }}</p>
+        <button type="button" class="svg-btn" data-glass="button" data-ecp-back-btn>
+          {{ icons.icon_arrow_left() }}
+          <span class="btn-text">{{ _('Назад') }}</span>
+        </button>
       </div>
 
-      <div class="ecp-modal-slide" data-ecp-slide="cert">
-        <p class="ecp-cert-privacy-note">
+      {#  Пока файла нет — зона выбора, потом карточка файла, на время
+          проверки — анимация ключа. Что показано, решает
+          EcpMockModal._setCertView (static/js/ecp-mock-modal.js). #}
+      <div class="ecp-modal-slide ecp-modal-slide--form" data-ecp-slide="cert">
+        <p class="ecp-label" data-ecp-cert-label>{{ _('Файл сертификата') }}</p>
+
+        <label class="ecp-drop" data-ecp-cert-drop>
+          {{ icons.icon_upload() }}
+          <span class="ecp-drop-text">{{ _('Перетащите файл сертификата или') }} <span class="ecp-drop-link">{{ _('выберите') }}</span></span>
+          <span class="ecp-method-desc">{{ _('Файл .cer') }}</span>
+          <input type="file" accept=".cer" data-ecp-cert-input />
+        </label>
+
+        <div class="ecp-file" data-ecp-cert-file hidden>
+          <span class="ecp-method-icon">{{ icons.icon_file_text() }}</span>
+          <span class="ecp-method-body">
+            <span class="ecp-method-title ecp-file-name" data-ecp-cert-name></span>
+            <span class="ecp-method-desc" data-ecp-cert-size></span>
+          </span>
+          <button type="button" class="ecp-file-remove" data-ecp-cert-remove aria-label="{{ _('Убрать файл') }}">{{ icons.icon_close() }}</button>
+        </div>
+
+        <div class="ecp-checking" data-ecp-cert-checking hidden>
+          {{ ecp_key_scene() }}
+          <p class="ecp-key-status" role="status" data-ecp-cert-status></p>
+        </div>
+
+        <div class="plan-send-warning ecp-error" role="alert" data-ecp-cert-error hidden>
+          {{ icons.icon_alert() }}
+          <div>
+            <p class="plan-send-warning-title" data-ecp-cert-error-title></p>
+            <p data-ecp-cert-error-text></p>
+          </div>
+        </div>
+
+        <p class="ecp-cert-privacy-note" data-ecp-cert-note>
           {{ icons.icon_lock() }}
-          {{ _('Сам файл не сохраняется. В системе остаются номер, владелец, УНП и срок действия сертификата.') }}
+          {{ _('Сам файл не сохраняется') }}
         </p>
 
-        <div class="drop-certificate-container" data-ecp-cert-drop-container>
-          <div class="drop-certificate-area" data-ecp-cert-drop>
-            <div class="drop-certificate-content">
-              <div class="drop-certificate-icon">{{ icons.icon_list_add() }}</div>
-              <p class="drop-certificate-text">
-                {{ _('Перетащите файл сертификата сюда или') }}
-                <label class="drop-certificate-label" data-ecp-cert-label>{{ _('нажмите для выбора') }}</label>
-              </p>
-              <p class="drop-certificate-hint">{{ _('Поддерживаются файлы .cer') }}</p>
-            </div>
-            <input type="file" accept=".cer" class="drop-certificate-input" data-ecp-cert-input />
-          </div>
-        </div>
-        {#  Статус — ВНЕ drop-certificate-container нарочно: контейнер
-            прячется целиком, пока показана анимация ключа (и во время
-            проверки, и в кадре ошибки), а статус-сообщение должно
-            оставаться видимым всё это время. #}
-        <div class="certificate-status" style="display:none;" data-ecp-cert-status></div>
-
-        {#  Пока сертификат проверяется — вместо drop-зоны показываем ту же
-            анимацию "ключ входит в компьютер", что и у способа "Аппаратный
-            ключ" (он сейчас заблокирован, но сама анимация переиспользуется
-            здесь как визуальное сопровождение проверки). При неудачной
-            проверке анимация не прячется, а застывает кадром ошибки
-            (is-error — см. ecp-mock-modal.js) — красная подсветка и крестик
-            поверх; "Попробовать ещё раз" сбрасывает её и возвращает drop-зону. #}
-        <div class="ecp-key-animation" data-ecp-cert-key-animation style="display:none;">
-          <div class="ecp-key-port"></div>
-          <div class="ecp-key-stick">
-            <span class="ecp-key-stick-light"></span>
-          </div>
-          <div class="ecp-key-error-badge" data-ecp-cert-error-badge>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-              <path d="M18 6 6 18M6 6l12 12"/>
-            </svg>
-          </div>
-        </div>
-
-        <div class="button-auth-area">
+        <div class="button-auth-area note-actions">
           <button type="button" class="main-btn main-btn-primary apple-button" disabled data-ecp-cert-check-btn>
             <span class="btn-spinner" aria-hidden="true"></span>
             {{ icons.icon_check() }}
             <span class="btn-text">{{ _('Проверить ЭЦП') }}</span>
           </button>
-          <button type="button" class="svg-btn" data-glass="button" style="display:none;" data-ecp-cert-retry-btn>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
-              <polyline points="21 3 21 9 15 9"/>
-            </svg>
-            <span class="btn-text">{{ _('Попробовать ещё раз') }}</span>
+          <button type="button" class="svg-btn" data-glass="button" data-ecp-back-btn>
+            {{ icons.icon_arrow_left() }}
+            <span class="btn-text">{{ _('Назад') }}</span>
           </button>
         </div>
       </div>
@@ -2119,11 +2218,6 @@ selected_status='all', selected_year='all') %}
         <p class="ecp-modal-hint" data-ecp-owner></p>
       </div>
     </div>
-
-    <button type="button" class="svg-btn ecp-modal-back" data-glass="button" style="display:none;" data-ecp-back-btn>
-      {{ icons.icon_arrow_left() }}
-      <span class="btn-text">{{ _('Назад') }}</span>
-    </button>
   </div>
 </div>
 {% endmacro %}

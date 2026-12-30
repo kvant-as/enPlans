@@ -14,10 +14,11 @@ from website.user import (
 )
 
 STEPS = {
-    'personal': 'Личные данные',
+    'personal': 'Личные',
+    'role': 'Роль',
     'profile': 'Профиль',
     'organization': 'Организация',
-    'ecp': 'Проверка ЭЦП',
+    'ecp': 'ЭЦП',
 }
 
 ENTITY_TYPES = {
@@ -32,6 +33,27 @@ ENTITY_TYPES = {
     'approver': {
         'title': 'Утверждающая организация',
         'subtitle': 'Проверяющее юридическое лицо, по результатам рассмотрения которого документ утверждается',
+    },
+}
+
+# Роль регистрирующегося внутри организации (коды — core.roles, названия те же,
+# что в cabinet_bp.ORG_ROLE_LABELS).
+ORG_ROLES = {
+    'executor': {
+        'title': 'Исполнитель',
+        'subtitle': 'Создаёт и заполняет планы, проверяет поступившие, направляет их на подпись',
+    },
+    'dept_head': {
+        'title': 'Руководитель структурного подразделения',
+        'subtitle': 'Выполняет функции исполнителя и может подписывать планы ЭЦП',
+    },
+    'org_head_deputy': {
+        'title': 'Заместитель руководителя организации',
+        'subtitle': 'Подписывает и утверждает планы, подготовленные сотрудниками',
+    },
+    'org_head': {
+        'title': 'Руководитель организации',
+        'subtitle': 'Подписывает и утверждает планы, обновляет данные организации из ЕГР',
     },
 }
 
@@ -73,6 +95,8 @@ def current_step(draft):
     """Первый незаполненный этап."""
     if not draft.get('telephone'):
         return 'personal'
+    if draft.get('org_role') not in ORG_ROLES:
+        return 'role'
     if not draft.get('entity_type'):
         return 'profile'
     if not draft.get('organization_id'):
@@ -105,6 +129,12 @@ def save_step(step, form):
         if error:
             return error
         draft.update(values)
+
+    elif step == 'role':
+        org_role = form.get('org_role')
+        if org_role not in ORG_ROLES:
+            return 'Выберите вашу роль в организации'
+        draft['org_role'] = org_role
 
     elif step == 'profile':
         entity_type = form.get('entity_type')

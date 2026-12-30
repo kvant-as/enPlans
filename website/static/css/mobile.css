@@ -78,7 +78,7 @@
   }
 
   .personal-acc-conteiner.signatured {
-    margin-top: 140px;
+    margin-top: 124px;
   }
 
   body:has(.header-cont) #flash-container {
@@ -238,8 +238,7 @@
 @media (max-width: 768px) and (prefers-reduced-motion: reduce) {
   body > .user-profile-panel,
   body > .user-profile-panel.show {
-    transition: none;
-    border-radius: 0;
+    transition: none !important;
   }
 }
 
@@ -262,15 +261,19 @@
     overflow: hidden;
   }
 
+  /* Меню — шторка снизу: разделы плитками, до них достаёт большой палец. */
   body > .user-profile-panel {
     position: fixed;
-    top: 0;
+    top: auto;
+    left: 0;
     right: 0;
     bottom: 0;
-    width: min(380px, 88vw);
+    width: 100%;
     min-width: 0;
-    max-width: none;
-    height: 100dvh;
+    max-width: 560px;
+    max-height: 88dvh;
+    margin: 0 auto;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
@@ -279,20 +282,34 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 0;
-    border-left: 1px solid var(--border-color);
-    border-radius: 0;
-    box-shadow: -12px 0 40px rgba(15, 23, 42, 0.18);
+    border-radius: 24px 24px 0 0;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
     z-index: 1101;
     opacity: 1;
     visibility: hidden;
-    transform: translateX(100%);
+    transform: translateY(100%);
     transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.32s;
   }
 
   body > .user-profile-panel.show {
     visibility: visible;
-    transform: translateX(0);
+    transform: translateY(0);
     transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s;
+  }
+
+  /* За эту ручку и заголовок шторку можно стянуть вниз (base.js). */
+  body > .user-profile-panel::before {
+    top: 10px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 4px;
+    background: #d3dae0;
+  }
+
+  body > .user-profile-panel.is-dragging {
+    transition: none;
   }
 
   body > .user-profile-panel .user-profile-panel-head {
@@ -300,7 +317,9 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-12);
-    padding: var(--space-20) var(--space-20) var(--space-8);
+    flex: none;
+    padding: 26px var(--space-20) var(--space-8);
+    touch-action: none;
   }
 
   .user-profile-panel-title {
@@ -335,9 +354,46 @@
   }
 
   body > .user-profile-panel .nav-menu-list {
-    flex: 1 1 auto;
-    gap: var(--space-2);
-    padding: var(--space-8) var(--space-12) var(--space-24);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12) calc(var(--space-16) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Без входа разделов четыре — два ряда по два. */
+  body > .user-profile-panel .nav-menu-list:not(:has(.account-info-item)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Во всю ширину: профиль, админ-панель, а под линией — режим и выход. */
+  body > .user-profile-panel .nav-menu-list > :is(hr, form, .account-info-item, .newyear-toggle, .green, [data-nav-href="/admin"]) {
+    grid-column: 1 / -1;
+  }
+
+  body > .user-profile-panel .account-info-item + hr {
+    display: none;
+  }
+
+  body > .user-profile-panel .nav-menu-list > [data-nav-href="/admin"] {
+    order: 1;
+  }
+
+  body > .user-profile-panel .nav-menu-list > hr {
+    order: 2;
+    width: 100%;
+  }
+
+  body > .user-profile-panel .nav-menu-list > .newyear-toggle {
+    order: 3;
+  }
+
+  body > .user-profile-panel .nav-menu-list > :is(form, .green) {
+    order: 4;
+  }
+
+  body > .user-profile-panel .nav-menu-list > .newyear-toggle,
+  body > .user-profile-panel .nav-menu-list > form {
+    margin-top: calc(-1 * var(--space-4));
   }
 
   body > .user-profile-panel .nav-menu-item {
@@ -352,7 +408,38 @@
     height: 20px;
   }
 
+  /* Плитки разделов. */
+  body > .user-profile-panel .nav-menu-list > .nav-menu-item:not(.account-info-item, .newyear-toggle, .green) {
+    justify-content: center;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    text-align: center;
+  }
+
+  body > .user-profile-panel .nav-menu-list > .nav-menu-item:not(.account-info-item, .newyear-toggle, .green, [data-nav-href="/admin"]) {
+    flex-direction: column;
+    gap: var(--space-8);
+    min-height: 80px;
+    padding: var(--space-10) var(--space-4);
+    font-size: 12.5px;
+  }
+
+  body > .user-profile-panel .nav-menu-list > .nav-menu-item:not(.account-info-item, .newyear-toggle, .green) svg {
+    width: 24px;
+    height: 24px;
+    color: var(--green-main);
+    transform: none;
+  }
+
+  body > .user-profile-panel .nav-menu-list > .nav-menu-item[aria-current]:not(.account-info-item) {
+    border-color: #b9e3ea;
+    background: var(--green-light-back, #e9fcff);
+    color: var(--green-main);
+    font-weight: 600;
+  }
+
   body > .user-profile-panel .account-info-item {
+    align-items: center;
     padding: var(--space-12);
     background: var(--background-grey);
   }
@@ -475,10 +562,43 @@
     max-width: 100%;
   }
 
+  /* Статусы планов — лента невысоких плашек «число название». Полоса с точками
+     оживает только от наведения мыши на план, поэтому на телефоне её нет. */
   .stats-track {
-    padding: var(--space-4) var(--space-4) var(--space-6);
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: var(--space-8);
+    gap: var(--space-8);
+    margin-bottom: var(--space-16);
+    padding-right: var(--space-4);
+  }
+
+  .stats-container .progress-line-container,
+  .stats-track .status-dot,
+  .stats-track .status-dot-spacer {
+    display: none;
+  }
+
+  .stats-track > .stat-and-dot > .stat {
+    flex-direction: row;
+    gap: var(--space-6);
+    box-sizing: border-box;
+    width: auto;
+    height: 36px;
+    padding: 0 var(--space-12);
+    border-radius: 30px;
+  }
+
+  /* рамка выбранной толще на 1px — отступ меньше на столько же, ширина не прыгает */
+  .stats-track > .stat-and-dot.active > .stat {
+    padding-inline: 11px;
+  }
+
+  .stats-track .stat > a:first-child {
+    font-size: 16px;
+    font-weight: 600;
+    text-shadow: none;
+  }
+
+  .stats-track .word-numb {
+    font-size: 13px;
   }
 
   .personal-acc-conteiner .header-content:not(:has(.filters-area)) {
@@ -493,15 +613,12 @@
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
+    margin-bottom: 0;
   }
 
   .personal-acc-conteiner .header-content:not(:has(.filters-area)) .header-content-right {
     flex: 0 0 auto;
     width: auto;
-  }
-
-  .stats-track > .stat-and-dot {
-    scroll-snap-align: start;
   }
 
   .header-content:has(.filters-area) {
@@ -550,17 +667,11 @@
   }
 
   .plan-header-bar {
-    max-width: calc(100vw - 16px);
-    overflow-x: auto;
-    scrollbar-width: none;
+    max-width: calc(100% - 8px);
   }
 
-  .plan-header-bar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .plan-header-bar > * {
-    flex-shrink: 0;
+  .plan-header-org {
+    max-width: none;
   }
 }
 
@@ -576,6 +687,12 @@
 }
 
 @media (max-width: 768px) {
+  /* Вход, регистрация, пароль и почта: на телефоне над формой только логотип.
+     Подсказку приглашённому сотруднику (complete_profile.html) оставляем. */
+  .auth-page:not(:has(#complete-profile-form)) .auth-subtitle {
+    display: none;
+  }
+
   /* Развёрнутый помощник на планшете — во весь экран поверх шапки. */
   .cma.is-expanded { z-index: 1200; }
 
@@ -586,16 +703,192 @@
 }
 
 @media (max-width: 480px) {
-  /* Виртуальный помощник (common_models.assistant) на телефоне — во весь
-     экран поверх шапки. */
-  .cma {
-    height: 100dvh;
+  /* Виртуальный помощник (common_models.assistant) на телефоне — шторка снизу,
+     как меню. Подложку, свайп и место под клавиатуру даёт base.js
+     (initChatSheet). !important — против inset: 0 !important в assistant.css. */
+  #cmAssistant {
+    inset: auto 0 var(--cma-keyboard, 0px) 0 !important;
+    height: min(90dvh, var(--cma-room, 100dvh));
+    border-radius: 24px 24px 0 0;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
     z-index: 1200;
+    font-size: 15px;
+    opacity: 1;
+    transform: translateY(100%);
+    transition: transform 0.2s ease-in;
   }
 
-  body:has(.cma.is-open) .fixed-header,
-  body:has(.cma.is-open) .header-cont {
-    visibility: hidden;
+  #cmAssistant.is-open {
+    transform: none;
+    transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+    animation: chatSheetIn 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  #cmAssistant.is-dragging {
+    transition: none;
+    animation: none;
+  }
+
+  body:has(.cma.is-open.is-expanded) .fixed-header,
+  body:has(.cma.is-open.is-expanded) .header-cont {
+    visibility: visible;
+  }
+
+  #cmAssistant :is(.cma-head, .cma-info-head) {
+    position: relative;
+    padding: 24px var(--space-10) var(--space-10) var(--space-20);
+    border-bottom: 1px solid var(--cma-border);
+    background: var(--cma-surface);
+    color: var(--cma-text);
+  }
+
+  #cmAssistant .cma-head {
+    touch-action: none;
+  }
+
+  #cmAssistant .cma-head::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 4px;
+    background: #d3dae0;
+  }
+
+  #cmAssistant .cma-status {
+    color: var(--cma-muted);
+    opacity: 1;
+  }
+
+  #cmAssistant .cma-icon-btn {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+
+  #cmAssistant .cma-icon-btn:hover {
+    background: #f1f5f9;
+  }
+
+  #cmAssistant .cma-icon-btn:focus-visible {
+    outline-color: var(--cma-accent);
+  }
+
+  /* «Назад» — стрелкой в шапке: в новом чате к темам, иначе к списку чатов. */
+  #cmAssistant .cma-head:has(> [data-cma-tolist]:not([hidden])),
+  #cmAssistant .cma-info-head {
+    padding-left: var(--space-8);
+  }
+
+  #cmAssistant:has([data-cma-page="chat"]:not([hidden]) > .cma-back:not([hidden])) .cma-head {
+    padding-left: 60px;
+  }
+
+  #cmAssistant:has([data-cma-page="chat"]:not([hidden]) > .cma-back:not([hidden])) [data-cma-tolist] {
+    display: none;
+  }
+
+  #cmAssistant .cma-back:not([hidden]) {
+    position: absolute;
+    top: 25px;
+    left: var(--space-8);
+    z-index: 1;
+    justify-content: center;
+    gap: 0;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border-radius: 8px;
+    color: var(--cma-text);
+    font-size: 0;
+  }
+
+  #cmAssistant .cma-back svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  #cmAssistant .cma-body {
+    background: var(--cma-surface);
+    overscroll-behavior: contain;
+  }
+
+  #cmAssistant .cma-bubble {
+    padding: 11px 14px;
+    border-radius: 18px;
+  }
+
+  #cmAssistant .cma-msg--bot:not(.cma-msg--notice) .cma-bubble {
+    border-color: transparent;
+    border-bottom-left-radius: 6px;
+    background: #f3f6f8;
+  }
+
+  #cmAssistant .cma-msg--user .cma-bubble {
+    border-color: var(--cma-accent);
+    border-bottom-right-radius: 6px;
+    background: var(--cma-accent);
+    color: var(--cma-on-accent);
+  }
+
+  #cmAssistant .cma-msg--user :is(.cma-bubble a, .cma-bubble strong) {
+    color: inherit;
+  }
+
+  #cmAssistant .cma-msg--user .cma-time {
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  #cmAssistant .cma-help-link:not([hidden]) {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--space-12);
+    padding: var(--space-10);
+    border-radius: 12px;
+    background: var(--cma-bubble-user);
+  }
+
+  #cmAssistant .cma-topic {
+    min-height: 48px;
+    border-radius: 14px;
+  }
+
+  #cmAssistant .cma-foot {
+    border-top: 0;
+  }
+
+  /* 16px — иначе iPhone приближает страницу при нажатии на поле. */
+  #cmAssistant .cma-input {
+    min-height: 44px;
+    padding: 10px var(--space-16);
+    border-radius: 22px;
+    background: var(--cma-surface-alt);
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  #cmAssistant .cma-send {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+
+  @keyframes chatSheetIn {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #cmAssistant,
+    #cmAssistant.is-open {
+      transition: none;
+      animation: none;
+    }
   }
 
   .auth-tab {
@@ -619,12 +912,13 @@
     flex: 1 1 0;
   }
 
-  .personal-acc-conteiner .header-content:not(:has(.filters-area)) {
+  /* Большая кнопка — под заголовком во всю ширину; «⋮» остаётся в его строке. */
+  .personal-acc-conteiner .header-content:not(:has(.filters-area)):has(.main-btn) {
     flex-wrap: wrap;
   }
 
-  .personal-acc-conteiner .header-content:not(:has(.filters-area)) .header-content-left,
-  .personal-acc-conteiner .header-content:not(:has(.filters-area)) .header-content-right {
+  .personal-acc-conteiner .header-content:not(:has(.filters-area)):has(.main-btn) .header-content-left,
+  .personal-acc-conteiner .header-content:not(:has(.filters-area)):has(.main-btn) .header-content-right {
     flex: 1 1 100%;
     align-items: center;
   }
@@ -713,8 +1007,8 @@
     white-space: nowrap;
   }
 
-  .plan-menu .menu-conteiner .element:not(.add):not(.non):not(.active),
-  .plan-menu .menu-conteiner .element:not(.add):not(.non):not(.active):hover {
+  .plan-menu .menu-conteiner .element:not(.add):not(.non):not(.active):not(.plan-export),
+  .plan-menu .menu-conteiner .element:not(.add):not(.non):not(.active):not(.plan-export):hover {
     border: 1px solid #e5e9ef;
     background: #ffffff;
   }
@@ -728,6 +1022,18 @@
   .plan-menu .menu-conteiner .element svg {
     width: 18px;
     height: 18px;
+  }
+
+  .plan-menu .plan-rate {
+    flex: 0 1 auto;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-6) var(--space-10);
+  }
+
+  .plan-menu .plan-rate-value,
+  .plan-menu .plan-rate-value small {
+    font-size: 14px;
   }
 
   .plan-menu .element-text {
@@ -754,5 +1060,204 @@
     line-height: 1.3;
     margin-bottom: var(--space-24);
     overflow-wrap: anywhere;
+  }
+}
+
+/* Кнопка чата и её подсказка — под любым открытым окном (у .modal 1000). */
+button.cma-launcher,
+.cma-peek.cma-peek {
+  z-index: 990;
+}
+
+/* На телефоне круглой кнопки чата нет — она закрывает карточки. Чат открывается
+   из меню профиля, подвала и «Помощи»; пузырь с новым ответом остаётся и встаёт
+   на место кнопки, без хвостика к ней. */
+@media (max-width: 768px) {
+  button.cma-launcher {
+    display: none;
+  }
+
+  .cma-peek.cma-peek {
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cma-peek .cma-peek-body::after {
+    content: none;
+  }
+}
+
+/* Окна подтверждения на телефоне — у нижнего края, под большим пальцем. */
+@media (max-width: 768px) {
+  .modal.modal-confirm {
+    z-index: 1050;
+    align-items: flex-end;
+    box-sizing: border-box;
+    padding: var(--space-12);
+    padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .modal.modal-confirm .modal-content {
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: 520px !important;
+    max-height: 100%;
+    transform: translateY(100%);
+  }
+
+  .modal.modal-confirm.active .modal-content {
+    transform: none;
+  }
+
+  .modal.modal-confirm .modal-buttons-area > .no-submit-button {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .modal.modal-confirm .modal-content {
+    transform: none;
+    transition: opacity 0.2s ease;
+  }
+}
+
+/* Узкий телефон: таймеру в шапке не хватает места рядом с логотипом. */
+@media (max-width: 355px) {
+  #sessionClock {
+    padding-left: var(--space-6);
+    padding-right: var(--space-6);
+  }
+
+  #sessionClock svg {
+    display: none;
+  }
+}
+
+/* Строка плана под шапкой: «назад», год и статус не прокручиваются вбок —
+   длинный статус сокращается, а не выталкивает соседей. */
+@media (max-width: 1080px) {
+  .plan-header-bar > * {
+    flex-shrink: 0;
+  }
+
+  .plan-header-bar > .plan-back-header-status {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  /* Сначала сокращается название, и только потом статус. */
+  .plan-header-bar > .plan-header-org {
+    flex-shrink: 99999;
+    min-width: 0;
+  }
+
+  .plan-header-bar .status-plan {
+    max-width: 100%;
+    /* box-sizing: border-box; */
+  }
+
+  .plan-header-bar .status-plan svg {
+    flex-shrink: 0;
+  }
+
+  .plan-header-bar .status-plan span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .plan-header-bar .plan-back-header-status {
+    display: flex;
+  }
+}
+
+/* Справа остаётся место для выбора версии. */
+@media (min-width: 769px) and (max-width: 1080px) {
+  .plan-header-bar-wrap:has(.plan-version-switcher) .plan-header-bar {
+    max-width: calc(100% - 240px);
+  }
+}
+
+/* Название организации — второй строкой, выбор версии — справа от него. */
+@media (max-width: 768px) {
+  .plan-header-bar-wrap:has(.plan-version-switcher) .plan-header-bar {
+    width: calc(100% - 8px);
+    flex-wrap: wrap;
+    row-gap: var(--space-4);
+  }
+
+  .plan-header-bar-wrap:has(.plan-version-switcher) .plan-header-org {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    padding: 0 var(--space-8);
+    line-height: 24px;
+    text-align: left;
+  }
+
+  .plan-header-bar-wrap:has(.plan-version-switcher) .plan-back-header-status {
+    flex: 1 1 0;
+  }
+
+  body:has(.plan-version-switcher) .personal-acc-conteiner {
+    margin-top: 152px;
+  }
+
+  body:has(.plan-version-switcher) .personal-plan-conteiner {
+    margin-top: 138px;
+  }
+
+  .plan-header-bar-wrap:has(.plan-version-switcher) .plan-header-org {
+    flex-basis: calc(100% - 150px);
+    margin-right: 150px;
+  }
+
+  .plan-header-bar-wrap:has(.plan-version-switcher):has(.status-historical) .plan-header-org {
+    flex-basis: calc(100% - 206px);
+    margin-right: 206px;
+  }
+
+  .plan-version-switcher.signer-picker {
+    top: auto;
+    right: 8px;
+    bottom: 4px;
+    transform: none;
+  }
+
+  .plan-version-switcher .signer-picker-toggle {
+    min-height: 0;
+    height: 26px;
+    padding: 0 var(--space-8);
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .plan-header-bar-wrap .plan-header-bar {
+    width: calc(100% - 8px);
+    flex-wrap: wrap;
+    row-gap: var(--space-4);
+  }
+
+  .plan-header-bar-wrap .plan-header-org {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    padding: 0 var(--space-8);
+    line-height: 24px;
+    text-align: left;
+  }
+
+  .plan-header-bar-wrap .plan-back-header-status {
+    flex: 1 1 0;
+  }
+
+  body:has(.plan-header-bar-wrap) .personal-acc-conteiner {
+    margin-top: 152px;
+  }
+
+  body:has(.plan-header-bar-wrap) .personal-plan-conteiner {
+    margin-top: 145px;
   }
 }

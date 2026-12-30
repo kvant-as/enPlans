@@ -1,4 +1,6 @@
-(function () {
+// Именно на DOMContentLoaded: по нему page-nav.js узнаёт, что скрипт надо
+// запустить снова, когда на страницу вернулись без перезагрузки.
+document.addEventListener('DOMContentLoaded', function () {
     const dataEl = document.getElementById('cabinetData');
     if (!dataEl) return;
     const data = JSON.parse(dataEl.textContent || '{}');
@@ -25,6 +27,35 @@
             return d;
         }));
     }
+
+    // Вкладка «Уведомления»: сохраняем сразу, при ошибке возвращаем как было.
+    document.querySelectorAll('#emailNotices .notice-row[data-notice]').forEach((row) => {
+        const toggle = row.querySelector('.notice-switch');
+        const modeBox = row.querySelector('.notice-mode');
+        const radios = Array.from(row.querySelectorAll('input[type="radio"]'));
+        const read = () => (!toggle.checked ? 'off' : (radios.find((r) => r.checked)?.value || 'on'));
+        let saved = read();
+
+        function show(mode) {
+            toggle.checked = mode !== 'off';
+            if (!modeBox) return;
+            modeBox.hidden = mode === 'off';
+            if (mode === 'off') return;
+            radios.forEach((r) => { r.checked = r.value === mode; });
+            modeBox.querySelectorAll('[data-mode-hint]').forEach((h) => { h.hidden = h.dataset.modeHint !== mode; });
+        }
+
+        row.addEventListener('change', () => {
+            const mode = read();
+            const inputs = [toggle, ...radios];
+            show(mode);
+            inputs.forEach((i) => { i.disabled = true; });
+            request('/cabinet/email-notices', { code: row.dataset.notice, mode })
+                .then(() => { saved = mode; })
+                .catch((e) => { show(saved); notify(e.message, 'error'); })
+                .finally(() => { inputs.forEach((i) => { i.disabled = false; }); });
+        });
+    });
 
     function reloadOnTab() {
         const url = new URL(window.location.href);
@@ -591,4 +622,4 @@
                 .catch((err) => notify(err.message, 'error'));
         });
     });
-})();
+});

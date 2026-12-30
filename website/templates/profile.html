@@ -37,6 +37,10 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span>{{ _('Сотрудники') }}</span>
       </button>
+      <button type="button" class="profile-tab" data-tab="notices" role="tab" aria-selected="false">
+        {{ icons.icon_mail() }}
+        <span>{{ _('Уведомления') }}</span>
+      </button>
       {% endif %}
       {% if current_user.is_admin %}
       <button type="button" class="profile-tab" data-tab="admins" role="tab" aria-selected="false">
@@ -98,7 +102,7 @@
         <div class="app-group">
           <label>{{ _('Логин') }}</label>
           <div class="input-with-icon">
-            {{ icons.icon_user() }}
+            {{ icons.icon_username() }}
             <input type="text" value="{{ current_user.login or '' }}" placeholder="—" class="app-input" />
           </div>
         </div>
@@ -123,7 +127,7 @@
       <div class="app-group">
         <label>{{ _('Должность') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_user() }}
+          {{ icons.icon_id_card() }}
           <input
             type="text"
             value="{{ current_user.post or '' }}"
@@ -412,12 +416,8 @@
       </div>
       <script>
         // Раскрытие карточки сотрудника — блок «Что может эта роль».
-        // Обработчики делегированы на document — при повторном заходе на
-        // профиль через AJAX-навигацию (page-nav.js) второй раз не вешаем,
-        // иначе клик раскроет и тут же свернёт карточку.
+        // Обработчики на document при уходе со страницы снимает page-nav.js.
         (function () {
-          if (window.__roleCardsBound) return;
-          window.__roleCardsBound = true;
           function toggle(card) {
             var open = !card.classList.contains('is-open');
             card.classList.toggle('is-open', open);
@@ -471,6 +471,7 @@
 
     {% if cabinet_data %}
     {% include 'profile_cabinet.html' %}
+    {% include 'profile_notices.html' %}
     {% endif %}
 
     {% if current_user.is_admin %}
@@ -517,7 +518,7 @@
       <div id="inviteAdminModal" class="modal">
         <div class="modal-content invite-modal">
           <div class="modal-header">
-            <a id="modal-title">{{ _('Пригласить администратора') }}</a>
+            <h1 id="modal-title">{{ _('Пригласить администратора') }}</h1>
             {{ icons.icon_close(cls='close') }}
           </div>
           <form action="{{ url_for('views.invite_admin') }}" method="POST" id="inviteAdminForm" novalidate>
@@ -755,7 +756,7 @@
         <div class="header-content-left">
           <a class="name" style="padding-bottom: 0">{{ _('Пароль') }}</a>
         </div>
-        {% if current_user.email %}
+        {% if can_reset_by_email %}
         <div class="header-content-right">
           <div class="dropdown-menu-container">
             <button type="button" class="svg-btn dots-btn" id="dots-profile-password" data-tooltip="Действия с паролем">
@@ -774,9 +775,16 @@
         </div>
         {% endif %}
       </div>
-      {% if current_user.email %}
-      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Изменение пароля происходит по ссылке, отправленной на вашу почту.') }}</p>
+      {% if can_reset_by_email %}
+      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Ссылка для смены пароля придёт на почту организации.') }}</p>
 
+      {% elif current_user.is_admin or current_user.has_auditor_access or not current_user.org_role %}
+      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Сменить пароль по почте может только администратор организации, к аккаунту которого привязана общая почта.') }}</p>
+      {% else %}
+      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Чтобы сменить пароль, обратитесь к администратору организации (ответственному за кабинет).') }}</p>
+      {% endif %}
+
+      {% if current_user.email %}
       <hr/>
       <div class="header-content">
         <div class="header-content-left">
@@ -792,12 +800,39 @@
       <div class="danger-zone">
           <div class="org-roles-note">
             <p>
-              {{ _('Удаление аккаунта необратимо. Все ваши данные будут удалены.') }}
+              {% if current_user.is_admin %}
+                {{ _('Администратор системы не может удалить свой аккаунт самостоятельно.') }}
+              {% elif current_user.has_auditor_access %}
+                {{ _('Пользователь с правами аудитора не может удалить свой аккаунт самостоятельно.') }}
+              {% elif deletion_blocked_by_drafts %}
+                {{ _('Вы не можете удалить аккаунт, пока у вас есть черновики планов. Общая почта организации останется привязана к вашему аккаунту.') }}
+              {% elif has_other_accounts and not email_recipients %}
+                {{ _('Перед удалением аккаунта назначьте другого активного сотрудника ответственным за кабинет на вкладке «Сотрудники». Если вкладка недоступна, обратитесь к ответственному за кабинет.') }}
+              {% else %}
+                {{ _('Удаление аккаунта необратимо. Вы потеряете доступ к своему профилю.') }}
+                {% if has_other_accounts %}
+                  {{ _('Остальные сотрудники сохранят свои учётные записи. Общая почта организации перейдёт выбранному ответственному. Он сможет входить по этому адресу и получать ссылки для сброса пароля. Адрес для уведомлений не изменится.') }}
+                {% else %}
+                  {{ _('Созданные вами черновики и их вложения будут удалены вместе с аккаунтом.') }}
+                {% endif %}
+              {% endif %}
             </p>
           </div>
+          {% if not current_user.is_admin and not current_user.has_auditor_access and not deletion_blocked_by_drafts and (not has_other_accounts or email_recipients) %}
           <div class="danger-zone-actions">
               <form id="deleteProfile_form" action="{{ url_for('auth.delete_account') }}" method="POST">
                   <div class="confirm-delete-area">
+                      {% if email_recipients %}
+                      <label for="email-successor">{{ _('Кому передать почту организации') }}</label>
+                      <select id="email-successor" name="email_successor" class="app-input" required>
+                        {% if email_recipients|length > 1 %}
+                        <option value="">{{ _('Выберите ответственного за кабинет') }}</option>
+                        {% endif %}
+                        {% for member in email_recipients %}
+                        <option value="{{ member.id }}">{{ member.full_name or member.login }}{% if member.full_name and member.login %} ({{ member.login }}){% endif %}</option>
+                        {% endfor %}
+                      </select>
+                      {% endif %}
                       <label for="confirm-email-field">
                           {{ _('Чтобы подтвердить, введите') }}
                           <code class="confirm-delete-email">{{ current_user.email }}</code>
@@ -814,15 +849,14 @@
                               <span>{{ _('Удалить аккаунт') }}</span>
                           </button>
                       </div>
-                      <p class="confirm-delete-hint" id="confirm-delete-hint">{{ _('Кнопка станет активной, когда адрес совпадёт.') }}</p>
+                      <p class="confirm-delete-hint" id="confirm-delete-hint">{{ _('Выберите ответственного и введите адрес точно как указано выше.') if email_recipients else _('Кнопка станет активной, когда адрес совпадёт.') }}</p>
                   </div>
                   <input type="hidden" id="current_user_email" value="{{ current_user.email }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               </form>
           </div>
+          {% endif %}
       </div>
-      {% else %}
-      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Пароль выдаёт и сбрасывает ответственный за кабинет вашей организации. Если вы забыли пароль, обратитесь к нему.') }}</p>
       {% endif %}
 
       <!-- <hr/>

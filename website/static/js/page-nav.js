@@ -11,7 +11,7 @@
      DOMContentLoaded-обработчики, которые они вешают, вызываются сразу
      после них (как при обычной загрузке);
    - обработчики, навешанные на document/window скриптами страницы,
-     снимаются при уходе с неё (AbortController), чтобы не копились;
+     снимаются при уходе с неё (page-scope.js), чтобы не копились;
    - затем повторно вызываются инициализаторы из base.js/plan.js, которые
      при обычной загрузке срабатывают на DOMContentLoaded;
    - сверху страницы идёт линия загрузки (progress).
@@ -54,7 +54,7 @@
     const LOADING_DELAY = 150;
 
     let inflight = null;   // AbortController текущего fetch
-    let pageScope = null;  // AbortController обработчиков текущей AJAX-страницы
+    let pageScope = PageScope.first;  // AbortController обработчиков текущей страницы
     let renderedPath = normPath(window.location.pathname);
 
     function normPath(path) {
@@ -231,42 +231,26 @@
     // (и load) копятся и вызываются после всех скриптов.
     function captureListeners(signal) {
         const pending = [];
-        function patch(target, lateEvent) {
-            const orig = EventTarget.prototype.addEventListener;
-            target.addEventListener = function (type, listener, options) {
-                if (type === lateEvent) {
-                    pending.push(listener);
-                    return;
-                }
-                let opts = typeof options === 'boolean' ? { capture: options } : Object.assign({}, options);
-                if (!opts.signal) opts.signal = signal;
-                return orig.call(this, type, listener, opts);
-            };
-        }
-        patch(document, 'DOMContentLoaded');
-        patch(window, 'load');
+        const release = PageScope.capture(signal, (listener) => pending.push(listener));
         return {
             flush() {
                 pending.splice(0).forEach((listener) => {
                     try {
-                        if (typeof listener === 'function') listener.call(document, new Event('DOMContentLoaded'));
-                        else if (listener && typeof listener.handleEvent === 'function') listener.handleEvent(new Event('DOMContentLoaded'));
+                        PageScope.run(listener, document, new Event('DOMContentLoaded'));
                     } catch (e) {
                         console.error('[page-nav] page init failed:', e);
                     }
                 });
             },
-            release() {
-                delete document.addEventListener;
-                delete window.addEventListener;
-            }
+            release,
         };
     }
 
     // Внешний скрипт, который уже выполнялся. Библиотеки (teo-viewer,
     // mammoth, ecp-mock-modal, indicator-calc) только объявляют классы и
     // функции — второй раз их не запускаем. Скрипты с инициализацией на
-    // DOMContentLoaded (event-calc, PlanStatControl) запускаем снова, но
+    // DOMContentLoaded (event-calc, PlanStatControl, cabinet) запускаем снова
+    // — без DOMContentLoaded кнопки страницы после возврата не заработают, но
     // `class X {` на верхнем уровне меняем на `X = class X {`: повторное
     // объявление класса — SyntaxError, а присваивание — нет.
     async function rerunLoadedScript(old) {
@@ -387,7 +371,7 @@
         if (typeof destroyPlansListPage === 'function') destroyPlansListPage();
         if (typeof destroyPlanPageContent === 'function') destroyPlanPageContent();
         if (typeof destroyAuthPage === 'function') destroyAuthPage();
-        if (pageScope) pageScope.abort();
+        pageScope.abort();
         pageScope = new AbortController();
 
         const insertedIds = [];

@@ -62,19 +62,19 @@
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable vertical-text">
-              <a>Код основных направлений энергосбережения {{ icons.icon_sort() }}</a>
+              <a>Код основных направлений энергосбережения </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable">
-              <a>Наименование мероприятия {{ icons.icon_sort() }}</a>
+              <a>Наименование мероприятия </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable vertical-text">
-              <a>Единица измерения {{ icons.icon_sort() }}</a>
+              <a>Единица измерения </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable vertical-text">
-              <a>Объем внедрения {{ icons.icon_sort() }}</a>
+              <a>Объем внедрения </a>
               <div class="resizer"></div>
             </th>
             <th colspan="2" class="resizable">
@@ -82,23 +82,23 @@
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable vertical-text">
-              <a>Ожидаемый срок внедрения мероприятия, квартал {{ icons.icon_sort() }}</a>
+              <a>Ожидаемый срок внедрения мероприятия, квартал </a>
               <div class="resizer"></div>
             </th>
-            <th rowspan="3" class="resizable vertical-text" style="min-width: 110px">
-              <a>{{ eff_curr_label }} {{ icons.icon_sort() }}</a>
-              <div class="resizer"></div>
-            </th>
-            <th rowspan="3" class="resizable vertical-text">
-              <a>Срок окупаемости, лет {{ icons.icon_sort() }}</a>
+            <th rowspan="3" class="resizable vertical-text col-eff-curr">
+              <a>{{ eff_curr_label }} </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable vertical-text">
-              <a>Общий объем финансирования, руб. {{ icons.icon_sort() }}</a>
+              <a>Срок окупаемости, лет </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="3" class="resizable vertical-text">
-              <a>Обьем финансирования в текущем году, руб {{ icons.icon_sort() }}</a>
+              <a>Общий объем финансирования, руб. </a>
+              <div class="resizer"></div>
+            </th>
+            <th rowspan="3" class="resizable vertical-text">
+              <a>Объем финансирования в текущем году, руб. </a>
               <div class="resizer"></div>
             </th>
             <th colspan="7" class="resizable">
@@ -110,11 +110,11 @@
           </tr>
           <tr>
             <th rowspan="2" class="resizable vertical-text">
-              <a>т у.т. {{ icons.icon_sort() }}</a>
+              <a>т у.т. </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="2" class="resizable vertical-text">
-              <a>руб. {{ icons.icon_sort() }}</a>
+              <a>руб. </a>
               <div class="resizer"></div>
             </th>
             <th colspan="4" class="resizable">
@@ -122,33 +122,33 @@
               <div class="resizer"></div>
             </th>
             <th rowspan="2" class="resizable vertical-text">
-              <a>собственные средства организации {{ icons.icon_sort() }}</a>
+              <a>собственные средства организации </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="2" class="resizable vertical-text">
-              <a>кредиты банков, займы {{ icons.icon_sort() }}</a>
+              <a>кредиты банков, займы </a>
               <div class="resizer"></div>
             </th>
             <th rowspan="2" class="resizable vertical-text">
-              <a>Иные {{ icons.icon_sort() }}</a>
+              <a>Иные </a>
               <div class="resizer"></div>
             </th>
           </tr>
           <tr>
-            <th class="resizable vertical-text" style = "min-width: 100px;">
-              <a>республиканский бюджет на финансирование госпрограммы {{ icons.icon_sort() }}</a>
+            <th class="resizable vertical-text col-gosprogram">
+              <a>республиканский бюджет на финансирование госпрограммы </a>
               <div class="resizer"></div>
             </th>
             <th class="resizable vertical-text">
-              <a>республиканский бюджет {{ icons.icon_sort() }}</a>
+              <a>республиканский бюджет </a>
               <div class="resizer"></div>
             </th>
             <th class="resizable vertical-text">
-              <a>местный бюджет {{ icons.icon_sort() }}</a>
+              <a>местный бюджет </a>
               <div class="resizer"></div>
             </th>
             <th class="resizable vertical-text">
-              <a>другие {{ icons.icon_sort() }}</a>
+              <a>другие </a>
               <div class="resizer"></div>
             </th>
           </tr>
@@ -237,6 +237,31 @@
     {{ affects.bg_effect() }}
   {% endif %}
 </div>
+
+{# Поле «[20] ТЭО»: список файлов и область загрузки (event-calc.js, TeoField). #}
+{% macro teo_field(prefix) %}
+<div class="teo-field" id="{{ prefix }}-teo-field" data-max-files="{{ teo_max_files }}" data-max-mb="{{ config.TEO_MAX_FILE_SIZE // 1048576 }}">
+    <input type="file" name="teo_file" id="{{ prefix }}-teo-file-input" class="teo-file-input" accept=".doc,.docx,.pdf" multiple>
+    <div class="teo-file-list"></div>
+    <label for="{{ prefix }}-teo-file-input" class="teo-dropzone">
+        <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
+        <span class="teo-dropzone-text">
+            <span class="teo-dropzone-title">{{ _('Прикрепить файлы ТЭО') }}</span>
+            <span class="teo-dropzone-hint">DOC, DOCX, PDF. {{ _('До') }} {{ teo_max_files }} {{ _('файлов по') }} {{ config.TEO_MAX_FILE_SIZE // 1048576 }} {{ _('МБ') }}</span>
+        </span>
+    </label>
+    <template>
+        <div class="teo-file-card">
+            <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
+            <div class="teo-file-card-info">
+                <span class="teo-file-card-name"></span>
+                <span class="teo-file-card-status"></span>
+            </div>
+            <button type="button" class="teo-file-card-action teo-file-card-action-danger">{{ icons.icon_trash() }}</button>
+        </div>
+    </template>
+</div>
+{% endmacro %}
 
 <div id="AddEventModal" class="modal">
     <div class="modal-content event-modal-content">
@@ -334,7 +359,7 @@
                         <label>[5] {{ _('Объем внедрения') }}</label>
                         <div class="input-with-icon">
                             {{ icons.icon_pie() }}
-                            <input type="number" id="add-volume-input" name="Volume" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                            <input type="text" inputmode="numeric" id="add-volume-input" name="Volume" class="app-numeric-input-integer" value="0" required>
                         </div>
                     </div>
                     <div class="row-app-group">
@@ -358,7 +383,8 @@
                             <label>[8] {{ _('Ожидаемый срок внедрения мероприятия, квартал') }}</label>
                             <div class="input-with-icon quarter-selector-wrapper">
                                 {{ icons.icon_calendar() }}
-                                <input type="text" name="ExpectedQuarter" id="expected-quarter-input" class="app-input quarter-input" placeholder="Выберите квартал" readonly required>
+                                <div id="expected-quarter-input" class="app-input quarter-input" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-controls="quarter-popup" data-placeholder="{{ _('Выберите квартал') }}"></div>
+                                <input type="hidden" name="ExpectedQuarter">
                                 <div class="quarter-popup" id="quarter-popup">
                                     <div class="quarter-grid">
                                         <button type="button" class="quarter-btn" data-value="1">1</button>
@@ -388,16 +414,21 @@
                     </div>
                     <div class="currency-info">
                         <div class="currency-info-content">
-                            <div class="currency-item">
-                                <span class="currency-label">1 USD:</span>
-                                <span class="currency-value" id="usd-rate-display">--</span>
-                                <span class="currency-unit">BYN</span>
-                            </div>
+                            {#  Включает initUsdRateModal, если курс этого плана можно менять. #}
+                            <button type="button" class="currency-item currency-edit" disabled>
+                                <span class="currency-edit-value">
+                                    <span class="currency-label">1 $:</span>
+                                    <span class="currency-value" id="usd-rate-display">--</span>
+                                    <span class="currency-unit">{{ component.byn_sign() }}</span>
+                                    {{ icons.icon_edit(size=14, cls='currency-edit-icon') }}
+                                </span>
+                                <span class="currency-edit-hint">{{ _('Сменить курс доллара') }}</span>
+                            </button>
                             <div class="currency-divider"></div>
                             <div class="currency-item">
                                 <span class="currency-label">1 т у.т.:</span>
                                 <span class="currency-value" id="cost-per-toe-display">--</span>
-                                <span class="currency-unit">USD</span>
+                                <span class="currency-unit">$</span>
                             </div>
                             <div class="currency-divider"></div>
                             <div class="auto-hint">
@@ -443,14 +474,14 @@
                             <label>[12] {{ _('Объем финансирования в текущем году, руб.') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="text" name="VolumeFinCurrentYear" class="app-input" value="0" readonly>
+                                <input type="text" name="VolumeFinCurrentYear" data-number class="app-input" value="0" readonly>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[13] {{ _('республиканский бюджет на финансирование госпрограммы') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetState" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetState" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div>
@@ -459,14 +490,14 @@
                             <label>[14] {{ _('республиканский бюджет') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetRep" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetRep" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[15] {{ _('местный бюджет') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetLoc" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetLoc" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div> 
@@ -475,14 +506,14 @@
                             <label>[16] {{ _('другие бюджетные средства') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="BudgetOther" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="BudgetOther" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[17] {{ _('собственные средства организации') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="MoneyOwn" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="MoneyOwn" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div>
@@ -491,42 +522,21 @@
                             <label>[18] {{ _('кредиты банков, займы') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="MoneyLoan" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="MoneyLoan" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                         <div class="app-group">
                             <label>[19] {{ _('Иные') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="MoneyOther" class="app-numeric-input-integer" value="0" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="MoneyOther" class="app-numeric-input-integer" value="0" required>
                             </div>
                         </div>
                     </div>
                     <div class="row-app-group">
                         <div class="app-group">
                             <label>[20] {{ _('ТЭО') }}</label>
-                            <div class="teo-field">
-                                <input type="file" name="teo_file" id="add-teo-file-input" class="teo-file-input" accept=".doc,.docx,.pdf">
-
-                                <label for="add-teo-file-input" class="teo-dropzone" id="add-teo-dropzone">
-                                    <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
-                                    <span class="teo-dropzone-text">
-                                        <span class="teo-dropzone-title">{{ _('Прикрепить файл ТЭО') }}</span>
-                                        <span class="teo-dropzone-hint">DOC · DOCX · PDF</span>
-                                    </span>
-                                </label>
-
-                                <div class="teo-file-card" id="add-teo-file-card" style="display: none;">
-                                    <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
-                                    <div class="teo-file-card-info">
-                                        <span class="teo-file-card-name" id="add-teo-filename"></span>
-                                        <span class="teo-file-card-status">{{ _('Выбран, будет загружен') }}</span>
-                                    </div>
-                                    <button type="button" class="teo-file-card-action teo-file-card-action-danger" id="add-teo-clear-btn" title="{{ _('Убрать выбранный файл') }}">
-                                        {{ icons.icon_trash() }}
-                                    </button>
-                                </div>
-                            </div>
+                            {{ teo_field('add') }}
                         </div>
                     </div>
                     <div class="row-app-group">
@@ -562,6 +572,40 @@
                 </div>
             </form>
         </div>
+    </div>
+</div>
+
+{#  Список направлений для смены кода (графа 2): открывается под полем окна
+    ниже и под ячейкой таблицы, см. DirectionPicker в plan.js. #}
+<div id="directionPicker" class="direction-picker" hidden>
+    <div class="input-with-icon">
+        {{ icons.icon_search() }}
+        <input type="text" class="app-input" role="combobox" aria-expanded="true" aria-controls="directionPickerList" aria-label="{{ _('Поиск направления') }}" placeholder="{{ _('Код или наименование') }}" autocomplete="off">
+    </div>
+    <div class="modal-table-conteiner direction-picker-list">
+        <table class="modal-table-main" role="presentation">
+            <thead class="modal-table-main-titles" aria-hidden="true">
+                <tr>
+                    <th>{{ _('Код') }}</th>
+                    <th>{{ _('Наименование') }}</th>
+                    <th>{{ _('Ед. изм.') }}</th>
+                    <th>{{ _('Эко.') }}</th>
+                    <th>{{ _('Увел.') }}</th>
+                </tr>
+            </thead>
+            <tbody id="directionPickerList" role="listbox" aria-label="{{ _('Код основных направлений энергосбережения') }}">
+                {% for row in directions %}
+                <tr class="direction-option" id="direction-option-{{ row.id }}" role="option" tabindex="-1" data-id="{{ row.id }}" data-code="{{ row.code }}" data-name="{{ row.name }}" data-double="{{ 'true' if row.is_econom and row.is_increase else 'false' }}">
+                    <td>{{ row.code }}</td>
+                    <td>{{ row.name }}</td>
+                    <td>{{ row.unit.name }}</td>
+                    <td><input type="checkbox" disabled aria-label="{{ _('Экономия') }}" {% if row.is_econom %}checked{% endif %}></td>
+                    <td><input type="checkbox" disabled aria-label="{{ _('Увеличение') }}" {% if row.is_increase %}checked{% endif %}></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="direction-picker-empty" hidden>{{ _('Ничего не найдено. Попробуйте другой код или слово.') }}</p>
     </div>
 </div>
 
@@ -607,6 +651,19 @@
                         </div>
                         <div class="name-section-title">Заполнение мероприятия</div>
                         <div class="app-group">
+                            <label id="edit-direction-label">[2] {{ _('Код основных направлений энергосбережения') }}</label>
+                            <div class="input-with-icon">
+                                {{ icons.icon_layers() }}
+                                <button type="button" class="app-input direction-field" id="edit-direction-field" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="edit-direction-label edit-direction-code edit-direction-name">
+                                    <span class="direction-option-code" id="edit-direction-code"></span>
+                                    <span id="edit-direction-name"></span>
+                                    {{ icons.icon_chevron_down() }}
+                                </button>
+                                <input type="hidden" id="edit-direction-id" name="id_direction">
+                            </div>
+                            <p class="direction-field-hint" id="edit-direction-hint" hidden></p>
+                        </div>
+                        <div class="app-group">
                             <label>[3] {{ _('Наименование мероприятия') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_calendar() }}
@@ -617,7 +674,7 @@
                             <label>[5] {{ _('Объем внедрения') }}</label>
                             <div class="input-with-icon">
                                 {{ icons.icon_pie() }}
-                                <input type="number" name="Volume" step="1" placeholder="Объем" class="app-numeric-input-integer" id="change-Volume-edit-model" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                <input type="text" inputmode="numeric" name="Volume" placeholder="Объем" class="app-numeric-input-integer" id="change-Volume-edit-model" required>
                             </div>
                         </div>
                         <div class="row-app-group">
@@ -644,7 +701,8 @@
                                 <label>[8] {{ _('Ожидаемый срок внедрения мероприятия, квартал') }}</label>
                                 <div class="input-with-icon quarter-selector-wrapper">
                                     {{ icons.icon_calendar() }}
-                                    <input type="text" name="ExpectedQuarter" id="edit-expected-quarter-input" class="app-input quarter-input" placeholder="Выберите квартал" readonly required>
+                                    <div id="edit-expected-quarter-input" class="app-input quarter-input" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-controls="edit-quarter-popup" data-placeholder="{{ _('Выберите квартал') }}"></div>
+                                    <input type="hidden" name="ExpectedQuarter">
                                     <div class="quarter-popup" id="edit-quarter-popup">
                                         <div class="quarter-grid">
                                             <button type="button" class="quarter-btn" data-value="1">1</button>
@@ -674,16 +732,21 @@
                         </div>
                         <div class="currency-info">
                             <div class="currency-info-content">
-                                <div class="currency-item">
-                                    <span class="currency-label">1 USD:</span>
-                                    <span class="currency-value" id="edit-usd-rate-display">--</span>
-                                    <span class="currency-unit">BYN</span>
-                                </div>
+                                {#  Включает initUsdRateModal, если курс этого плана можно менять. #}
+                                <button type="button" class="currency-item currency-edit" disabled>
+                                    <span class="currency-edit-value">
+                                        <span class="currency-label">1 $:</span>
+                                        <span class="currency-value" id="edit-usd-rate-display">--</span>
+                                        <span class="currency-unit">{{ component.byn_sign() }}</span>
+                                        {{ icons.icon_edit(size=14, cls='currency-edit-icon') }}
+                                    </span>
+                                    <span class="currency-edit-hint">{{ _('Сменить курс доллара') }}</span>
+                                </button>
                                 <div class="currency-divider"></div>
                                 <div class="currency-item">
                                     <span class="currency-label">1 т у.т.:</span>
                                     <span class="currency-value" id="edit-cost-per-toe-display">--</span>
-                                    <span class="currency-unit">USD</span>
+                                    <span class="currency-unit">$</span>
                                 </div>
                                 <div class="currency-divider"></div>
                                 <div class="auto-hint">
@@ -696,6 +759,10 @@
                             <button type="button" class="svg-btn blue" data-glass="button" id="step1-next-btn">
                                 <span class="btn-text">{{ _('Далее') }}</span>
                                 {{ icons.icon_arrow_right() }}
+                            </button>
+                            <button type="submit" class="main-btn main-btn-primary apple-button" id="edit-step1-save">
+                                {{ icons.icon_list_add() }}
+                                <span class="btn-text">{{ _('Сохранить') }}</span>
                             </button>
                         </div>
                     </div>
@@ -725,14 +792,14 @@
                                 <label>[12] {{ _('Объем финансирования в текущем году, руб.') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="text" id="change-VolumeFinCurrentYear-edit-model" name="VolumeFinCurrentYear" placeholder="0" class="app-input" readonly>
+                                    <input type="text" id="change-VolumeFinCurrentYear-edit-model" data-number name="VolumeFinCurrentYear" placeholder="0" class="app-input" readonly>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[13] {{ _('республиканский бюджет на финансирование госпрограммы') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetState-edit-model" name="BudgetState" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetState-edit-model" name="BudgetState" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div>
@@ -741,14 +808,14 @@
                                 <label>[14] {{ _('республиканский бюджет') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetRep-edit-model" name="BudgetRep" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetRep-edit-model" name="BudgetRep" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[15] {{ _('местный бюджет') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetLoc-edit-model" name="BudgetLoc" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetLoc-edit-model" name="BudgetLoc" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div> 
@@ -757,14 +824,14 @@
                                 <label>[16] {{ _('другие бюджетные средства') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-BudgetOther-edit-model" name="BudgetOther" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-BudgetOther-edit-model" name="BudgetOther" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[17] {{ _('собственные средства организации') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-MoneyOwn-edit-model" name="MoneyOwn" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-MoneyOwn-edit-model" name="MoneyOwn" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div>
@@ -773,56 +840,21 @@
                                 <label>[18] {{ _('кредиты банков, займы') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-MoneyLoan-edit-model" name="MoneyLoan" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-MoneyLoan-edit-model" name="MoneyLoan" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                             <div class="app-group">
                                 <label>[19] {{ _('Иные') }}</label>
                                 <div class="input-with-icon">
                                     {{ icons.icon_pie() }}
-                                    <input type="number" id="change-MoneyOther-edit-model" name="MoneyOther" placeholder="0" class="app-numeric-input-integer" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                                    <input type="text" inputmode="numeric" id="change-MoneyOther-edit-model" name="MoneyOther" placeholder="0" class="app-numeric-input-integer" required>
                                 </div>
                             </div>
                         </div>
                         <div class="row-app-group">
                             <div class="app-group">
                                 <label>[20] {{ _('ТЭО') }}</label>
-                                <div class="teo-field" id="edit-teo-upload-group">
-                                    <input type="file" name="teo_file" id="edit-teo-file-input" class="teo-file-input" accept=".doc,.docx,.pdf">
-
-                                    <label for="edit-teo-file-input" class="teo-dropzone" id="edit-teo-dropzone">
-                                        <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
-                                        <span class="teo-dropzone-text">
-                                            <span class="teo-dropzone-title">{{ _('Прикрепить файл ТЭО') }}</span>
-                                            <span class="teo-dropzone-hint">DOC · DOCX · PDF</span>
-                                        </span>
-                                    </label>
-
-                                    <div class="teo-file-card" id="edit-teo-file-card" style="display: none;">
-                                        <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
-                                        <div class="teo-file-card-info">
-                                            <a href="#" class="teo-file-card-name" id="edit-teo-current-link" target="_blank"></a>
-                                            <span class="teo-file-card-status">{{ _('Прикреплён') }}</span>
-                                        </div>
-                                        <div class="teo-file-card-actions">
-                                            <label for="edit-teo-file-input" class="teo-file-card-action" title="{{ _('Заменить файл') }}">
-                                                {{ icons.icon_paperclip() }}
-                                            </label>
-                                            <button type="button" class="teo-file-card-action teo-file-card-action-danger" id="edit-teo-remove-btn" title="{{ _('Удалить файл ТЭО') }}">
-                                                {{ icons.icon_trash() }}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="row-app-group">
-                            <div class="app-group" style="display: none;">
-                                <label>id</label>
-                                <div class="input-with-icon">
-                                    {{ icons.icon_bulb() }}
-                                    <input class="app-input" id="change-id_direction-edit-model" name="id_direction" data-action="selected-direction" readonly>
-                                </div>
+                                {{ teo_field('edit') }}
                             </div>
                         </div>
                         <div class="currency-info">
@@ -871,6 +903,93 @@
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<div id="usdRateModal" class="modal">
+    <div class="modal-content" style="width: 460px; max-width: 92vw;">
+        <div class="modal-header">
+            <h1>{{ _('Курс доллара США') }}</h1>
+            {{ icons.icon_close(cls='close') }}
+        </div>
+        <form id="usdRateForm" action="{{ url_for('plan_bp.change_usd_rate', token=plan.token) }}" method="POST" novalidate>
+            <div class="usd-rate-modes" role="group" aria-label="{{ _('Как задать курс') }}">
+                <button type="button" id="usdRateByDate" aria-pressed="true">{{ _('На дату') }}</button>
+                {% if config.MANUAL_USD_RATE %}
+                <button type="button" id="usdRateManual" aria-pressed="false">{{ _('Ввести вручную') }}</button>
+                {% else %}
+                <button type="button" id="usdRateManual" aria-pressed="false" disabled title="{{ _('Ввод вручную временно недоступен') }}">{{ icons.icon_lock(size=14) }}{{ _('Ввести вручную') }}</button>
+                {% endif %}
+            </div>
+            <div class="usd-rate-panes">
+                <div class="usd-rate-manual">
+                    <label for="usd-rate-input">{{ _('Белорусских рублей за 1 $') }}</label>
+                    <div class="input-with-icon">
+                        {{ component.byn_sign() }}
+                        <input type="text" id="usd-rate-input" name="usd_rate" class="app-input" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="0,0000" aria-describedby="usd-rate-error"{% if not config.MANUAL_USD_RATE %} disabled{% endif %} />
+                    </div>
+                    <div class="error-message-modern" id="usd-rate-error" role="alert"></div>
+                </div>
+                <div class="usd-rate-by-date">
+                    <div class="usd-rate-date-field">
+                        <label for="usd-date-toggle">{{ _('Дата курса') }}</label>
+                        <input type="date" id="usd-rate-date" name="rate_date" hidden
+                            min="{{ rate_date_min }}" max="{{ rate_date_max }}"
+                            value="{{ plan.usd_rate_date or rate_date_max }}" />
+                        <button type="button" class="app-input" id="usd-date-toggle" popovertarget="usd-calendar"
+                                aria-describedby="usd-rate-source">
+                            <span></span>{{ icons.icon_calendar(size=18) }}
+                        </button>
+                        <div id="usd-calendar" popover role="dialog" aria-label="{{ _('Дата курса') }}">
+                            <div class="usd-calendar-nav">
+                                <button type="button" aria-label="{{ _('Предыдущий месяц') }}">{{ icons.icon_chevron_left(size=18) }}</button>
+                                {% for part, title in [('month', _('Месяц')), ('year', _('Год'))] %}
+                                <button type="button" class="usd-calendar-picker" id="usd-calendar-{{ part }}"
+                                        aria-haspopup="listbox" aria-expanded="false" aria-controls="usd-calendar-options"
+                                        aria-labelledby="usd-calendar-{{ part }}-label usd-calendar-{{ part }}-value">
+                                    <span hidden id="usd-calendar-{{ part }}-label">{{ title }}</span>
+                                    <span id="usd-calendar-{{ part }}-value"></span>
+                                    {{ icons.icon_chevron_down(size=15) }}
+                                </button>
+                                {% endfor %}
+                                <button type="button" aria-label="{{ _('Следующий месяц') }}">{{ icons.icon_chevron_right(size=18) }}</button>
+                                <div id="usd-calendar-options" role="listbox" hidden></div>
+                            </div>
+                            <div class="usd-calendar-week" aria-hidden="true">
+                                {% for day in ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] %}<span>{{ _(day) }}</span>{% endfor %}
+                            </div>
+                            <div class="usd-calendar-days"></div>
+                            <button type="button" class="usd-calendar-today">{{ _('Сегодня') }}</button>
+                        </div>
+                        <p class="usd-rate-source" id="usd-rate-source">{{ _('Официальный курс Национального банка') }}</p>
+                    </div>
+                    <div class="usd-rate-auto" id="usdRateAutoPane" aria-live="polite">
+                        <div class="usd-coin-scene" aria-hidden="true">
+                            <div class="usd-coin">
+                                {% for z in range(-3, 4) %}<i style="--z: {{ z }}px"></i>{% endfor %}
+                                <b>$</b>
+                                <b class="is-back">{{ component.byn_sign() }}</b>
+                            </div>
+                        </div>
+                        <p class="usd-rate-auto-value"><span id="usd-rate-auto-value"></span> {{ component.byn_sign() }}</p>
+                        <p class="usd-rate-auto-note" id="usd-rate-auto-note"></p>
+                        <button type="button" class="usd-rate-retry" id="usdRateRetry">{{ _('Повторить') }}</button>
+                    </div>
+                </div>
+            </div>
+            <p class="usd-rate-hint">{{ _('По новому курсу пересчитаются мероприятия частей 2 и 3. Суммы, введённые вручную, не изменятся.') }}</p>
+            <div class="button-auth-area">
+                <button type="submit" class="main-btn main-btn-primary apple-button">
+                    <span class="btn-text">{{ _('Пересчитать план') }}</span>
+                </button>
+            </div>
+        </form>
+        {#  Таблица, в которой по очереди переворачиваются ячейки, — пока
+            сервер пересчитывает мероприятия. #}
+        <div class="usd-recalc" id="usdRecalc" role="status">
+            {{ component.recalc_scene() }}
+            <p class="usd-recalc-title" id="usd-recalc-title">{{ _('Пересчитываем план') }}</p>
         </div>
     </div>
 </div>

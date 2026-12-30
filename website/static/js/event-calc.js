@@ -32,14 +32,13 @@ class EventModalManager {
             if (decimalPlaces === 1) return '0,0';
             return '0,00';
         }
-        if (decimalPlaces === 0) return Math.round(value).toString();
-        if (decimalPlaces === 1) return value.toFixed(1).replace('.', ',');
-        return value.toFixed(2).replace('.', ',');
+        if (decimalPlaces === 0) return groupDigits(Math.round(value));
+        return groupDigits(value.toFixed(decimalPlaces === 1 ? 1 : 2).replace('.', ','));
     }
 
     parseNumber(value) {
         if (!value) return 0;
-        const str = value.toString().trim();
+        const str = value.toString().replace(/\s/g, '');
         if (str === '') return 0;
         return parseFloat(str.replace(',', '.')) || 0;
     }
@@ -702,6 +701,7 @@ class EventModalManager {
         try {
             const response = await fetch(`/api/get-event/${idEvent}`);
             const data = await response.json();
+            if (this.getActiveRow()?.getAttribute('data-id') !== String(idEvent)) return;
 
             if (data.error) throw new Error(data.error);
 
@@ -710,7 +710,7 @@ class EventModalManager {
                 let value = data.EffCurrYear || 0;
                 value = parseFloat(value);
                 if (isNaN(value)) value = 0;
-                effCurrYearInput.value = value.toFixed(2).replace('.', ',');
+                effCurrYearInput.value = groupDigits(value.toFixed(2).replace('.', ','));
             }
 
             const form = document.getElementById('editEventeForm');
@@ -761,6 +761,9 @@ class EventModalManager {
             }),
             this.fetchPlanRates()
         ]).then(([eventData, rates]) => {
+            // Пока шёл ответ, могли выбрать другую строку — её данные
+            // нельзя затирать запоздавшими.
+            if (this.getActiveRow()?.getAttribute('data-id') !== idEvent) return;
             console.log('editEventModal: данные получены');
             if (eventData.error) {
                 console.log('editEventModal: eventData.error:', eventData.error);
@@ -779,101 +782,10 @@ class EventModalManager {
             
             this.setEventFields(eventData);
             this.setFormAction(idEvent);
-            
-            const effRubInput = document.getElementById('change-EffRub-edit-model');
-            const budgetFields = ['BudgetState', 'BudgetRep', 'BudgetLoc', 'BudgetOther', 'MoneyOwn', 'MoneyLoan', 'MoneyOther'];
-            const VolumeFinCurrentYearInput = document.getElementById('change-VolumeFinCurrentYear-edit-model');
-            const ObchVolumeFinInput = document.getElementById('change-ObchVolumeFin-edit-model');
-            const paybackInput = document.getElementById('change-Payback-edit-model');
-            
-            if (isDoubleEffect && !isIncrease) {
-                if (effRubInput) {
-                    effRubInput.readOnly = true;
-                    effRubInput.disabled = false;
-                    console.log('editEventModal: EffRub установлен readonly');
-                }
-                
-                budgetFields.forEach(fieldName => {
-                    const input = document.getElementById(`change-${fieldName}-edit-model`);
-                    if (input) {
-                        input.value = '0';
-                        input.readOnly = true;
-                        input.disabled = true;
-                    } else {
-                        console.log(`editEventModal: поле change-${fieldName}-edit-model не найдено`);
-                    }
-                });
-                
-                if (VolumeFinCurrentYearInput) {
-                    VolumeFinCurrentYearInput.value = '0';
-                    VolumeFinCurrentYearInput.readOnly = true;
-                }
-                if (paybackInput) {
-                    paybackInput.value = '0,0';
-                    paybackInput.readOnly = true;
-                }
-                if (ObchVolumeFinInput) {
-                    ObchVolumeFinInput.value = '0';
-                    ObchVolumeFinInput.readOnly = true;
-                }
-                
-                this.disableNextButton(false);
-                return;
-            }
-            
-            if (isIncrease) {
-                if (effRubInput) {
-                    effRubInput.readOnly = false;
-                    effRubInput.disabled = false;
-                }
-                
-                budgetFields.forEach(fieldName => {
-                    const input = document.getElementById(`change-${fieldName}-edit-model`);
-                    if (input) {
-                        input.readOnly = false;
-                        input.disabled = false;
-                    }
-                });
-                
-                if (ObchVolumeFinInput) {
-                    ObchVolumeFinInput.readOnly = false;
-                    ObchVolumeFinInput.disabled = false;
-                }
-                
-            } else {
-                // [3] Код 1013 в Части 2 — графы 7 и 10 заполняются юрлицом
-                // напрямую, не по формуле.
-                const isManualEffRub = this._currentDirectionCode === '1013';
+            this.initDirectionField(eventData);
+            this.applyDirectionRules();
+            this.rememberRateFields(idEvent);
 
-                if (effRubInput) {
-                    effRubInput.readOnly = !isManualEffRub;
-                    effRubInput.disabled = false;
-                }
-
-                budgetFields.forEach(fieldName => {
-                    const input = document.getElementById(`change-${fieldName}-edit-model`);
-                    if (input) {
-                        input.readOnly = false;
-                        input.disabled = false;
-                    }
-                });
-
-                if (ObchVolumeFinInput) {
-                    ObchVolumeFinInput.readOnly = false;
-                    ObchVolumeFinInput.disabled = false;
-                }
-            }
-
-            if (VolumeFinCurrentYearInput) {
-                VolumeFinCurrentYearInput.readOnly = true;
-            }
-
-            // [3]/[4] Графа 10 — вручную для кода 1013 (Часть 2) и для всей
-            // Части 3; в остальных случаях Часть 2 считает её автоматически.
-            if (paybackInput) {
-                paybackInput.readOnly = !(isIncrease || this._currentDirectionCode === '1013');
-            }
-            
             this.disableNextButton(false);
             if (this.planUsdRate !== null && this.costPerToeUsd !== null) {
                 this.initEditCalculations();
@@ -884,6 +796,65 @@ class EventModalManager {
         }).catch(error => {
             alert('Ошибка при загрузке данных мероприятия: ' + error.message);
             this.disableNextButton(false);
+        });
+    }
+
+    // Графа 2: код можно сменить, остальные значения строки остаются.
+    initDirectionField(data) {
+        const field = document.getElementById('edit-direction-field');
+        const input = document.getElementById('edit-direction-id');
+        const show = ({ id, code, name }) => {
+            input.value = id;
+            document.getElementById('edit-direction-code').textContent = code;
+            document.getElementById('edit-direction-name').textContent = name;
+            field.title = name || '';
+        };
+        show({ id: data.id_direction, code: data.direction_code, name: data.direction_name });
+
+        field.onclick = () => {
+            if (DirectionPicker.current?.anchor === field) {
+                DirectionPicker.current.close();
+                return;
+            }
+            new DirectionPicker(field, input.value, (direction) => {
+                show(direction);
+                this._currentDirectionCode = direction.code;
+                this._isDoubleEffect = direction.isDouble;
+                this.applyDirectionRules();
+                this.updateEditCalculations?.();
+            });
+        };
+    }
+
+    // Какие графы закрыты при выбранном направлении. На сервере эти правила —
+    // в event_locked_fields.
+    applyDirectionRules() {
+        const isIncrease = this._currentEventType === 'increase';
+        const noFinance = this._isDoubleEffect && !isIncrease;
+        const isManualCode = this._currentDirectionCode === '1013' && !isIncrease;
+
+        this.lockEditFields('rub', ['EffRub', 'Payback'], !isIncrease && !isManualCode);
+        this.lockEditFields('finance', ['ObchVolumeFin', 'BudgetState', 'BudgetRep', 'BudgetLoc', 'BudgetOther',
+            'MoneyOwn', 'MoneyLoan', 'MoneyOther'], noFinance, '0');
+
+        const hint = document.getElementById('edit-direction-hint');
+        hint.textContent = noFinance ? 'Финансирование и срок окупаемости по этому коду указывают в части 3, здесь графы 10–19 равны нулю.'
+            : isManualCode ? 'По этому коду графы 7 и 10 заполняют вручную.' : '';
+        hint.hidden = !hint.textContent;
+    }
+
+    // Введённое в графы запоминаем: если вернуть прежний код, заполнять их
+    // заново не нужно.
+    lockEditFields(group, names, locked, lockedValue = null) {
+        const state = this._editLocks = this._editLocks || {};
+        const { locked: wasLocked, typed } = state[group] || {};
+        const inputs = names.map((name) => document.getElementById(`change-${name}-edit-model`));
+        state[group] = { locked, typed: wasLocked === false && locked ? inputs.map((input) => input.value) : typed };
+
+        inputs.forEach((input, i) => {
+            if (wasLocked && !locked && typed) input.value = typed[i];
+            if (locked && lockedValue !== null) input.value = lockedValue;
+            input.readOnly = locked;
         });
     }
 
@@ -914,16 +885,15 @@ class EventModalManager {
     }
 
     disableNextButton(disabled) {
-        const nextButton = document.getElementById('step1-next-btn');
-        if (nextButton) {
-            nextButton.disabled = disabled;
-        }
+        document.querySelectorAll('#EditEventModal #step1-next-btn, #edit-step1-save').forEach((button) => {
+            button.disabled = disabled;
+        });
     }
 
     setEventFields(data) {
         const fields = {
             'change-name-edit-model': data.name || '',
-            'change-Volume-edit-model': data.Volume || '',
+            'change-Volume-edit-model': groupDigits(data.Volume || ''),
             // Раньше при отсутствии значения подставлялась пустая строка, а
             // оба поля обязательны — форму было невозможно отправить, пока
             // пользователь не введёт их вручную. Остальные числовые поля
@@ -932,15 +902,15 @@ class EventModalManager {
             'change-EffRub-edit-model': data.EffRub ? this.formatNumber(parseFloat(data.EffRub), 0) : '0',
             'change-EffCurrYear-edit-model': data.EffCurrYear ? this.formatNumber(parseFloat(data.EffCurrYear), 2) : '0,00',
             'change-Payback-edit-model': data.Payback ? this.formatNumber(parseFloat(data.Payback), 1) : '0,0',
-            'change-ObchVolumeFin-edit-model': data.ObchVolumeFin || '0',
+            'change-ObchVolumeFin-edit-model': groupDigits(data.ObchVolumeFin || '0'),
             'change-VolumeFinCurrentYear-edit-model': data.VolumeFinCurrentYear ? this.formatNumber(parseFloat(data.VolumeFinCurrentYear), 0) : '0',
-            'change-BudgetState-edit-model': data.BudgetState || '0',
-            'change-BudgetRep-edit-model': data.BudgetRep || '0',
-            'change-BudgetLoc-edit-model': data.BudgetLoc || '0',
-            'change-BudgetOther-edit-model': data.BudgetOther || '0',
-            'change-MoneyOwn-edit-model': data.MoneyOwn || '0',
-            'change-MoneyLoan-edit-model': data.MoneyLoan || '0',
-            'change-MoneyOther-edit-model': data.MoneyOther || '0'
+            'change-BudgetState-edit-model': groupDigits(data.BudgetState || '0'),
+            'change-BudgetRep-edit-model': groupDigits(data.BudgetRep || '0'),
+            'change-BudgetLoc-edit-model': groupDigits(data.BudgetLoc || '0'),
+            'change-BudgetOther-edit-model': groupDigits(data.BudgetOther || '0'),
+            'change-MoneyOwn-edit-model': groupDigits(data.MoneyOwn || '0'),
+            'change-MoneyLoan-edit-model': groupDigits(data.MoneyLoan || '0'),
+            'change-MoneyOther-edit-model': groupDigits(data.MoneyOther || '0')
         };
 
         Object.entries(fields).forEach(([id, value]) => {
@@ -951,10 +921,6 @@ class EventModalManager {
         });
 
         if (data.ExpectedQuarter) {
-            const input = document.getElementById('edit-expected-quarter-input');
-            if (input) {
-                input.value = data.ExpectedQuarter;
-            }
             if (window.editQuarterSelector) {
                 window.editQuarterSelector.setValue(data.ExpectedQuarter);
             }
@@ -973,7 +939,7 @@ class EventModalManager {
             }
         }
 
-        applyTeoEditState(data, data.id);
+        window.editTeoField?.set(data.teo_files || [], data.id);
 
         // setEventFields подставляет Volume программно — events input/change
         // на поле при этом не срабатывают, поэтому ограничение квартала
@@ -1055,6 +1021,37 @@ class EventModalManager {
         }
     }
 
+    // Графы 7 и 10 в том виде, в каком они пришли с сервера.
+    rememberRateFields(idEvent) {
+        this._idEvent = idEvent;
+        this._rateFields = ['change-EffRub-edit-model', 'change-Payback-edit-model']
+            .map((id) => document.getElementById(id))
+            .filter(Boolean)
+            .map((input) => ({ input, loaded: input.value }));
+    }
+
+    // Курс сменили, пока открыто мероприятие. Сервер уже пересчитал графы 7
+    // и 10: берём новые значения, если пользователь не исправил их сам.
+    async applyNewRate() {
+        if (!this._idEvent) return;
+        await this.fetchPlanRates();
+        try {
+            const data = await fetch(`/api/get-event/${this._idEvent}`).then((r) => r.json());
+            if (data.error) return;
+            const values = [
+                this.formatNumber(parseFloat(data.EffRub || 0), 0),
+                this.formatNumber(parseFloat(data.Payback || 0), 1),
+            ];
+            this._rateFields.forEach((field, i) => {
+                if (field.input.value !== field.loaded) return;
+                field.input.value = field.loaded = values[i];
+            });
+        } catch (e) {
+            console.error('[EventModalManager] applyNewRate', e);
+        }
+        if (this.planUsdRate !== null && this.costPerToeUsd !== null) this.initEditCalculations();
+    }
+
     initEditCalculations() {
         const self = this;
         
@@ -1063,7 +1060,10 @@ class EventModalManager {
             self.validateEditObchVolumeFin();
         };
 
-        const updateEditCalculations = () => {
+        const updateEditCalculations = this.updateEditCalculations = () => {
+            // Обработчики прежних открытий окна остаются на полях — считать
+            // должен только последний, со своим мероприятием и курсом.
+            if (window.editEventManager && window.editEventManager !== self) return;
             let eventType = self._currentEventType;
             if (!eventType) {
                 const eventTypeInput = document.getElementById('edit-event-type');
@@ -1249,18 +1249,30 @@ class QuarterSelector {
         this.defaultValue = options.defaultValue || '1-4';
         this.onSelect = options.onSelect || null;
         
-        this.input = document.getElementById(this.inputId);
+        // field — видимый div, input — скрытое поле, которое уходит в форму.
+        this.field = document.getElementById(this.inputId);
         this.popup = document.getElementById(this.popupId);
         
-        if (!this.input || !this.popup) {
+        if (!this.field || !this.popup) {
             return;
         }
+        this.input = this.field.parentElement.querySelector('input[name="ExpectedQuarter"]');
         
         this.init();
     }
     
     init() {
-        this.input.addEventListener('click', this.togglePopup.bind(this));
+        this.field.addEventListener('click', this.togglePopup.bind(this));
+        this.field.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            this.togglePopup(e);
+        });
+        // Скрытое поле form.reset() не очищает.
+        this.input.form.addEventListener('reset', () => {
+            this.setSingleQuarterOnly(false);
+            this.setValue(this.defaultValue);
+        });
         
         const buttons = this.popup.querySelectorAll('.quarter-btn');
         buttons.forEach(btn => {
@@ -1269,36 +1281,30 @@ class QuarterSelector {
         
         document.addEventListener('click', this.handleOutsideClick.bind(this));
         
-        if (this.defaultValue) {
-            this.input.value = this.defaultValue;
-            this.highlightSelected(this.defaultValue);
-        }
+        if (this.defaultValue) this.setValue(this.defaultValue);
     }
     
     togglePopup(e) {
         e.stopPropagation();
-        if (this.popup.classList.contains('show')) {
-            this.popup.classList.remove('show');
-        } else {
-            this.popup.classList.add('show');
-        }
+        this.setOpen(!this.popup.classList.contains('show'));
+    }
+
+    setOpen(open) {
+        this.popup.classList.toggle('show', open);
+        this.field.setAttribute('aria-expanded', String(open));
     }
     
     handleOutsideClick(e) {
-        const wrapper = this.input.closest('.quarter-selector-wrapper');
-        if (!wrapper.contains(e.target)) {
-            this.popup.classList.remove('show');
-        }
+        const wrapper = this.field.closest('.quarter-selector-wrapper');
+        if (!wrapper.contains(e.target)) this.setOpen(false);
     }
     
     selectQuarter(e) {
         const btn = e.currentTarget;
         const value = btn.dataset.value;
         
-        this.input.value = value;
-        this.popup.classList.remove('show');
-        
-        this.highlightSelected(value);
+        this.setValue(value);
+        this.setOpen(false);
         
         if (this.onSelect && typeof this.onSelect === 'function') {
             this.onSelect(value);
@@ -1317,6 +1323,7 @@ class QuarterSelector {
     
     setValue(value) {
         this.input.value = value;
+        this.field.textContent = value;
         this.highlightSelected(value);
     }
 
@@ -1345,13 +1352,12 @@ class QuarterSelector {
         });
 
         if (restrict && currentIsRange) {
-            this.input.value = '';
-            this.highlightSelected('');
+            this.setValue('');
         }
     }
     
     destroy() {
-        this.input.removeEventListener('click', this.togglePopup);
+        this.field.removeEventListener('click', this.togglePopup);
         document.removeEventListener('click', this.handleOutsideClick);
     }
 }
@@ -1363,6 +1369,7 @@ function Edit_Period_modal() {
 
 function Edit_Evente_modal() {
     const manager = new EventModalManager();
+    window.editEventManager = manager;
     manager.editEventModal();
 }
 
@@ -1433,6 +1440,8 @@ function validateAndEnableButton() {
                 return false;
             });
             editButton.disabled = !allFilled;
+            const saveButton = document.getElementById('edit-step1-save');
+            if (saveButton && !saveButton.form.dataset.saving) saveButton.disabled = !allFilled;
         }
     }
 }
@@ -1490,7 +1499,7 @@ function initVolumeQuarterRestriction() {
         const apply = () => {
             const selector = getSelector();
             if (!selector) return;
-            selector.setSingleQuarterOnly(parseInt(input.value, 10) === 1);
+            selector.setSingleQuarterOnly(parseInt(input.value.replace(/\s/g, ''), 10) === 1);
         };
 
         input.addEventListener('input', apply);
@@ -1502,143 +1511,108 @@ function initVolumeQuarterRestriction() {
     bind('change-Volume-edit-model', () => window.editQuarterSelector);
 }
 
-// Поле "[20] ТЭО" в модалках добавления/редактирования мероприятия —
-// карточка-дропзона (пусто) переключается на карточку выбранного/
-// прикреплённого файла. В редактировании карточка также показывает уже
-// сохранённый на сервере файл (ссылка открывает TeoViewer) с кнопками
-// "заменить" и "удалить".
-function initTeoFields() {
-    const addInput = document.getElementById('add-teo-file-input');
-    if (addInput) {
-        addInput.addEventListener('change', () => {
-            const file = addInput.files[0];
-            if (file) {
-                showTeoSelectedFile('add', file.name);
+// Поле "[20] ТЭО" в модалках добавления/редактирования мероприятия: список
+// файлов и область загрузки под ним. saved — уже на сервере (клик открывает
+// TeoViewer, корзина удаляет сразу), picked — выбраны сейчас и уйдут вместе
+// с формой.
+class TeoField {
+    constructor(prefix) {
+        this.root = document.getElementById(`${prefix}-teo-field`);
+        this.input = this.root.querySelector('.teo-file-input');
+        this.maxFiles = Number(this.root.dataset.maxFiles);
+        this.maxMb = Number(this.root.dataset.maxMb);
+        this.set([], null);
+
+        this.input.addEventListener('change', () => this.pick([...this.input.files]));
+        this.input.form.addEventListener('reset', () => this.set([], null));
+    }
+
+    set(saved, eventId) {
+        this.saved = saved;
+        this.eventId = eventId;
+        this.picked = [];
+        this.update();
+    }
+
+    pick(files) {
+        const errors = [];
+        files.forEach((file) => {
+            const isSame = (f) => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified;
+            if (this.picked.some(isSame)) return;
+            if (!/\.(docx?|pdf)$/i.test(file.name)) {
+                errors.push(`«${file.name}»: подходят только DOC, DOCX и PDF`);
+            } else if (file.size > this.maxMb * 1024 * 1024) {
+                errors.push(`«${file.name}»: больше ${this.maxMb} МБ`);
+            } else if (this.saved.length + this.picked.length >= this.maxFiles) {
+                errors.push(`«${file.name}» не добавлен: можно не больше ${this.maxFiles} файлов`);
             } else {
-                showTeoEmpty('add');
+                this.picked.push(file);
             }
         });
+        this.update();
+        errors.forEach((text) => window.planEvents?.notify(text, false));
+    }
 
-        const addForm = document.getElementById('addEventForm');
-        if (addForm) {
-            addForm.addEventListener('reset', () => showTeoEmpty('add'));
+    // Диалог выбора заменяет прошлый набор файлов, поэтому в input каждый раз
+    // кладём полный список выбранных.
+    update() {
+        const transfer = new DataTransfer();
+        this.picked.forEach((file) => transfer.items.add(file));
+        this.input.files = transfer.files;
+
+        const list = this.root.querySelector('.teo-file-list');
+        list.replaceChildren(
+            ...this.saved.map((file) => this.card(file.name, 'Прикреплён', () => this.removeSaved(file), () => {
+                window.TeoViewer?.open(this.teoUrl(file), file.name);
+            })),
+            ...this.picked.map((file) => this.card(file.name, 'Загрузится при сохранении', () => {
+                this.picked = this.picked.filter((f) => f !== file);
+                this.update();
+            })),
+        );
+        this.root.querySelector('.teo-dropzone').hidden = this.saved.length + this.picked.length >= this.maxFiles;
+    }
+
+    card(name, status, onRemove, onOpen) {
+        const card = this.root.querySelector('template').content.firstElementChild.cloneNode(true);
+        let nameEl = card.querySelector('.teo-file-card-name');
+        if (onOpen) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = nameEl.className;
+            button.addEventListener('click', onOpen);
+            nameEl.replaceWith(button);
+            nameEl = button;
         }
+        nameEl.textContent = name;
+        nameEl.title = name;
+        card.querySelector('.teo-file-card-status').textContent = status;
+        const remove = card.querySelector('.teo-file-card-action-danger');
+        remove.title = 'Удалить файл';
+        remove.setAttribute('aria-label', `Удалить файл ${name}`);
+        remove.addEventListener('click', onRemove);
+        return card;
     }
 
-    const addClearBtn = document.getElementById('add-teo-clear-btn');
-    if (addClearBtn) {
-        addClearBtn.addEventListener('click', () => {
-            if (addInput) addInput.value = '';
-            showTeoEmpty('add');
-        });
+    teoUrl(file) {
+        return `/plans/plan/event/${this.eventId}/teo/${file.id}`;
     }
 
-    const editInput = document.getElementById('edit-teo-file-input');
-    if (editInput) {
-        editInput.addEventListener('change', () => {
-            const file = editInput.files[0];
-            if (file) showTeoSelectedFile('edit', file.name);
-        });
-    }
-
-    const removeBtn = document.getElementById('edit-teo-remove-btn');
-    if (removeBtn) {
-        removeBtn.addEventListener('click', async () => {
-            const eventId = removeBtn.dataset.eventId;
-            if (!eventId) return;
-            if (!confirm('Удалить прикреплённый файл ТЭО?')) return;
-
-            try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const response = await fetch(`/plans/plan/event/${eventId}/teo`, {
-                    method: 'DELETE',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRFToken': csrfMeta ? csrfMeta.content : ''
-                    }
-                });
-                const data = await response.json();
-                if (data.success) {
-                    applyTeoEditState({ has_teo: false }, null);
-                    if (window.planEvents) window.planEvents.refreshTable();
-                } else {
-                    alert(data.message || 'Не удалось удалить файл ТЭО');
-                }
-            } catch (e) {
-                console.error('[TEO] remove error', e);
-                alert('Не удалось удалить файл ТЭО');
-            }
-        });
+    async removeSaved(file) {
+        if (!confirm(`Удалить файл «${file.name}»?`)) return;
+        const eventId = this.eventId;
+        const data = await postAjax(this.teoUrl(file), new FormData(), { method: 'DELETE' });
+        window.planEvents?.notify(data.message, data.success);
+        if (!data.success) return;
+        if (this.eventId === eventId) {
+            this.saved = this.saved.filter((f) => f !== file);
+            this.update();
+        }
+        window.planEvents?.refreshTable();
     }
 }
 
-// Показывает карточку "пусто" (дропзона) для поля ТЭО модалки prefix
-// ('add' | 'edit').
-function showTeoEmpty(prefix) {
-    const dropzone = document.getElementById(`${prefix}-teo-dropzone`);
-    const card = document.getElementById(`${prefix}-teo-file-card`);
-    if (dropzone) dropzone.style.display = 'flex';
-    if (card) card.style.display = 'none';
-}
-
-// Показывает карточку с именем файла, который пользователь только что
-// выбрал в системном диалоге (ещё не отправлен на сервер — это произойдёт
-// при сабмите формы).
-function showTeoSelectedFile(prefix, filename) {
-    const dropzone = document.getElementById(`${prefix}-teo-dropzone`);
-    const card = document.getElementById(`${prefix}-teo-file-card`);
-    const nameEl = document.getElementById(`${prefix}-teo-filename`) || card?.querySelector('.teo-file-card-name');
-    const statusEl = card?.querySelector('.teo-file-card-status');
-
-    if (dropzone) dropzone.style.display = 'none';
-    if (card) card.style.display = 'flex';
-    if (nameEl) {
-        nameEl.textContent = filename;
-        if (nameEl.tagName === 'A') {
-            nameEl.removeAttribute('href');
-            nameEl.onclick = (e) => e.preventDefault();
-            nameEl.style.cursor = 'default';
-        }
-    }
-    if (statusEl) statusEl.textContent = 'Будет загружен при сохранении';
-}
-
-// Применяет состояние ТЭО (прикреплён/нет) к блоку поля [20] в модалке
-// редактирования — вызывается при открытии модалки (см. setEventFields)
-// и после удаления файла через кнопку-корзину.
-function applyTeoEditState(data, eventId) {
-    const fileInput = document.getElementById('edit-teo-file-input');
-    if (fileInput) fileInput.value = '';
-
-    if (data && data.has_teo && eventId) {
-        const card = document.getElementById('edit-teo-file-card');
-        const dropzone = document.getElementById('edit-teo-dropzone');
-        const link = document.getElementById('edit-teo-current-link');
-        const statusEl = card?.querySelector('.teo-file-card-status');
-        const removeBtn = document.getElementById('edit-teo-remove-btn');
-
-        if (dropzone) dropzone.style.display = 'none';
-        if (card) card.style.display = 'flex';
-        if (statusEl) statusEl.textContent = 'Прикреплён';
-        if (link) {
-            link.textContent = data.teo_original_name || 'ТЭО';
-            link.href = '#';
-            link.style.cursor = 'pointer';
-            link.onclick = (e) => {
-                e.preventDefault();
-                window.TeoViewer?.open(eventId, data.teo_original_name);
-            };
-        }
-        if (removeBtn) {
-            removeBtn.style.display = 'inline-flex';
-            removeBtn.dataset.eventId = eventId;
-        }
-    } else {
-        showTeoEmpty('edit');
-        const removeBtn = document.getElementById('edit-teo-remove-btn');
-        if (removeBtn) {
-            removeBtn.style.display = 'none';
-            removeBtn.dataset.eventId = '';
-        }
-    }
+function initTeoFields() {
+    if (document.getElementById('add-teo-field')) window.addTeoField = new TeoField('add');
+    if (document.getElementById('edit-teo-field')) window.editTeoField = new TeoField('edit');
 }

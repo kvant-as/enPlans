@@ -15,11 +15,10 @@ from flask_login import (
     current_user, login_required
 )
 
-from itsdangerous import URLSafeTimedSerializer
 from werkzeug.security import generate_password_hash
 
 from common_models import current_utc_time, db, UserAppActivity, get_current_application_id, Role
-from website.utils.currency_rates import fetch_usd_rate_from_any_source
+from website.utils.currency_rates import fetch_today_usd_rate, get_toe_cost
 from website.utils.plans import get_column_configs_for_plan, to_decimal_1, to_decimal_2, update_ChangeTimePlan
 from website.sessions import session_required, get_or_refresh_session, build_session_info, set_session_cookie
 from website.email import send_email
@@ -29,13 +28,35 @@ from website import db
 
 from functools import wraps
 
-from .auth import user_with_all_params
+from .auth import ADMIN_INVITE_PREFIX, can_reset_by_email, email_successors, has_own_drafts, user_with_all_params
 
 views = Blueprint('views', __name__)
 
 
 PLAN_YEAR_MIN = 2026
 PLAN_YEAR_MAX = 2040
+
+def can_view_plan(user, plan):
+    """Кто может открыть план — и его страницы, и выгрузку."""
+    return bool(
+        user.is_admin or
+        user.has_auditor_access or
+        # has_approver_access (утверждающая организация) исторически
+        # был пропущен здесь — её сотрудники не могли открыть ни один
+        # owner_only-роут (включая "Действия с планом"), хотя сами
+        # этапы step_type='approver' в маршруте для них создаются и
+        # предназначены именно им (см. "Шаг 2" внутреннего подписания).
+        user.has_approver_access or
+        user.is_reader or
+        plan.user_id == user.id or
+        # Любой сотрудник той же организации-разработчика — не только
+        # тот, кто создал план (см. "внутренние роли сотрудников":
+        # исполнитель/рук. подразделения/рук. организации работают над
+        # одним и тем же планом из разных аккаунтов). Раздача прав по
+        # конкретным действиям внутри этой организации — отдельно, по
+        # org_role, в конкретных местах, не здесь.
+        (plan.org_id is not None and plan.org_id == user.organization_id)
+    )
 
 def owner_only(f):
     @wraps(f)
@@ -52,27 +73,7 @@ def owner_only(f):
             flash('План не найден', 'error')
             return redirect(url_for('views.plans', user=current_user.id))
 
-        has_access = (
-            current_user.is_admin or
-            current_user.has_auditor_access or
-            # has_approver_access (утверждающая организация) исторически
-            # был пропущен здесь — её сотрудники не могли открыть ни один
-            # owner_only-роут (включая "Действия с планом"), хотя сами
-            # этапы step_type='approver' в маршруте для них создаются и
-            # предназначены именно им (см. "Шаг 2" внутреннего подписания).
-            current_user.has_approver_access or
-            current_user.is_reader or
-            plan.user_id == current_user.id or
-            # Любой сотрудник той же организации-разработчика — не только
-            # тот, кто создал план (см. "внутренние роли сотрудников":
-            # исполнитель/рук. подразделения/рук. организации работают над
-            # одним и тем же планом из разных аккаунтов). Раздача прав по
-            # конкретным действиям внутри этой организации — отдельно, по
-            # org_role, в конкретных местах, не здесь.
-            (plan.org_id is not None and plan.org_id == current_user.organization_id)
-        )
-
-        if not has_access:
+        if not can_view_plan(current_user, plan):
             flash('У вас нет доступа к этому плану', 'error')
             return redirect(url_for('views.plans', user=current_user.id))
 
@@ -200,6 +201,8 @@ def profile():
     cabinet_members = []
     cabinet_departments = []
     cabinet_data = None
+    email_notices = None
+    notices_email = None
     if current_user.is_cabinet_owner and current_user.organization_id and not current_user.is_admin:
         from .cabinet_bp import org_departments, org_members, serialize
         cabinet_members = org_members()
@@ -209,8 +212,17 @@ def profile():
             'departments': [{'id': d.id, 'name': d.name} for d in cabinet_departments],
             'me': current_user.id,
         }
+        from common_models.email_notices import organization_email
+        from website.utils.notices import notice_groups
+        email_notices = notice_groups(current_user.organization)
+        notices_email = organization_email(current_user.organization_id)
 
+    has_other_accounts, email_recipients = email_successors(current_user)
     response = make_response(render_template('profile.html',
+                        can_reset_by_email=can_reset_by_email(current_user),
+                        deletion_blocked_by_drafts=has_other_accounts and has_own_drafts(current_user),
+                        has_other_accounts=has_other_accounts,
+                        email_recipients=email_recipients,
                         can_change_modal=can_change_modal,
                         hide_header=False,
                         current_user=current_user,
@@ -220,6 +232,8 @@ def profile():
                         cabinet_members = cabinet_members,
                         cabinet_departments = cabinet_departments,
                         cabinet_data = cabinet_data,
+                        email_notices = email_notices,
+                        notices_email = notices_email,
                         admins = admins
                            ))
     return set_session_cookie(response, token)
@@ -281,8 +295,7 @@ def invite_admin():
         flash('Пользователь с таким email уже зарегистрирован', 'error')
         return redirect(url_for('views.profile', profileTabs='admins'))
 
-    serializer = URLSafeTimedSerializer(current_app.config['SECRET_KEY'])
-    token = serializer.dumps(email, salt='password-reset-salt')
+    token = ADMIN_INVITE_PREFIX + uuid.uuid4().hex
 
     new_admin = User(
         email=email,
@@ -604,11 +617,16 @@ def start_export():
         if not plan_ids:
             return jsonify({'success': False, 'error': 'Не выбраны планы'})
         
-        plan_ids = [int(pid) for pid in plan_ids]
+        plan_ids = list(dict.fromkeys(int(pid) for pid in plan_ids))
+        include_documents = request.form.get('include_documents') == '1'
         
         if export_format not in ['xlsx', 'xml', 'pdf']:
             return jsonify({'success': False, 'error': 'Неверный формат'})
-        
+
+        plans = Plan.query.filter(Plan.id.in_(plan_ids)).all()
+        if len(plans) != len(plan_ids) or not all(can_view_plan(current_user, plan) for plan in plans):
+            return jsonify({'success': False, 'error': 'У вас нет доступа к выбранному плану'}), 403
+
         task_id = str(uuid.uuid4())
         
         from ..export import create_export_archive_async
@@ -616,7 +634,8 @@ def start_export():
         
         thread = threading.Thread(
             target=create_export_archive_async,
-            args=(export_format, task_id, current_user.id, plan_ids, current_app._get_current_object())
+            args=(export_format, task_id, current_user.id, plan_ids, current_app._get_current_object()),
+            kwargs={'include_documents': include_documents},
         )
         thread.daemon = True
         thread.start()
@@ -630,14 +649,16 @@ def start_export():
 @login_required
 def export_status(task_id):
     from ..export import export_tasks
-    if task_id not in export_tasks:
+    task = export_tasks.get(task_id)
+    if not task or task['user_id'] != current_user.id:
         return jsonify({'success': False, 'error': 'Задача не найдена'})
-    
-    task = export_tasks[task_id]
+
     return jsonify({
         'success': True,
         'status': task['status'],
         'progress': task.get('progress', 0),
+        'done': task.get('done', 0),
+        'total': task.get('total', 0),
         'error': task.get('error', '')
     })
 
@@ -645,15 +666,14 @@ def export_status(task_id):
 @login_required
 def download_export(task_id):
     from ..export import export_tasks
-    if task_id not in export_tasks:
+    task = export_tasks.get(task_id)
+    if not task or task['user_id'] != current_user.id:
         flash('Файл не найден', 'error')
-        return redirect(request.referrer or url_for('views.export_page'))
-    
-    task = export_tasks[task_id]
-    
+        return redirect(url_for('views.export'))
+
     if task['status'] != 'completed':
         flash('Архив еще не готов', 'error')
-        return redirect(request.referrer or url_for('views.export_page'))
+        return redirect(url_for('views.export'))
     
     return send_file(
         task['file_path'],
@@ -723,38 +743,21 @@ def create_plan():
         # положительное, но дублируем на сервере на случай прямого запроса).
         if energy_saving > 0:
             energy_saving = to_decimal_1(0)
-        share_fuel = to_decimal_1(request.form.get('share_fuel'))
+        share_fuel = to_decimal_2(request.form.get('share_fuel'))
         saving_fuel = to_decimal_1(request.form.get('saving_fuel'))
-        share_energy = to_decimal_1(request.form.get('share_energy'))
+        share_energy = to_decimal_2(request.form.get('share_energy'))
 
         org_id = None
 
         if hasattr(current_user, 'organization') and current_user.organization:
             org_id = current_user.organization.id
 
-        def get_usd_rate_for_new_plan():
-            usd_rate, error = fetch_usd_rate_from_any_source()
-            
-            if usd_rate is None:
-                current_app.logger.error(f'Failed to fetch USD rate for new plan: {error}')
-                return None
-            
-            return usd_rate
-        
-        def get_cost_per_toe_for_new_plan(year):
-            if year == 2026:
-                return to_decimal_2('260.00')
-            elif year == 2027:
-                return to_decimal_2('270.00')
-            else:
-                flash(f'На {year} год стоимость 1 т у.т. ещё не утверждена. План не может быть создан', 'error')
-                return None
-
-        usd_rate_value = get_usd_rate_for_new_plan()
-        cost_per_toe_value = get_cost_per_toe_for_new_plan(year)
-        
+        cost_per_toe_value = get_toe_cost(year)
         if cost_per_toe_value is None:
+            flash(f'На {year} год стоимость 1 т у.т. ещё не утверждена. План не может быть создан', 'error')
             return redirect(url_for('views.create_plan'))
+
+        usd_rate_value, usd_rate_date = fetch_today_usd_rate()
 
         new_plan = Plan(
             org_id=org_id,
@@ -765,6 +768,7 @@ def create_plan():
             saving_fuel=saving_fuel,
             share_energy=share_energy,
             usd_rate=usd_rate_value,
+            usd_rate_date=usd_rate_date,
             cost_per_toe_usd=cost_per_toe_value,
         )
 
@@ -881,9 +885,9 @@ def edit_plan(token):
         energy_saving = to_decimal_1(request.form.get('energy_saving'))
         if energy_saving > 0:
             energy_saving = to_decimal_1(0)
-        share_fuel = to_decimal_1(request.form.get('share_fuel'))
+        share_fuel = to_decimal_2(request.form.get('share_fuel'))
         saving_fuel = to_decimal_1(request.form.get('saving_fuel'))
-        share_energy = to_decimal_1(request.form.get('share_energy'))
+        share_energy = to_decimal_2(request.form.get('share_energy'))
 
         current_plan.year = new_year
         current_plan.energy_saving = energy_saving

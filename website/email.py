@@ -19,12 +19,16 @@ SUBJECTS = {
     "notification": "Уведомление от EnPlans",
     "employee_invite": "Приглашение в организацию — EnPlans",
     "admin_invite": "Приглашение администратором — EnPlans",
+    "plan_sign": "План ждёт подписи — EnPlans",
+    "plan_rework": "Возврат на доработку — EnPlans",
+    "plan_progress": "Ход согласования плана — EnPlans",
+    "plan_incoming": "Новый план на рассмотрение — EnPlans",
 }
 
 
-def send_email(message, recipient_email, email_type="default"):
+def send_email(message, recipient_email, email_type="default", subject=None):
     html = build_html(message, email_type)
-    subject = SUBJECTS.get(email_type)
+    subject = subject or SUBJECTS.get(email_type)
 
     get_email_queue().add(
         to_email=recipient_email,

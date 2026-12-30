@@ -1,4 +1,4 @@
-{% import 'macros/svg_icons.html' as icons %}
+{% import 'macros/icons.html' as icons %}
 {% set role_labels = {
   'org_head': _('Руководитель организации'),
   'org_head_deputy': _('Заместитель руководителя организации'),
@@ -283,7 +283,7 @@
 <div id="cabinetPasswordModal" class="modal">
   <div class="modal-content cabinet-modal cabinet-modal-narrow">
     <div class="modal-header">
-      <a>{{ _('Сброс пароля') }}</a>
+      <h1>{{ _('Сброс пароля') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="cabinetPasswordForm" novalidate autocomplete="off">
@@ -311,7 +311,7 @@
 <div id="cabinetCredentialsModal" class="modal">
   <div class="modal-content cabinet-modal cabinet-modal-narrow">
     <div class="modal-header">
-      <a id="cabinetCredentialsTitle">{{ _('Данные для входа') }}</a>
+      <h1 id="cabinetCredentialsTitle">{{ _('Данные для входа') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <p class="cabinet-intro" id="cabinetCredentialsWho"></p>
@@ -335,15 +335,14 @@
       <button type="button" class="main-btn main-btn-primary apple-button" data-copy-both>
         {{ icons.icon_copy() }}<span class="btn-text">{{ _('Скопировать логин и пароль') }}</span>
       </button>
-      <button type="button" class="svg-btn" data-glass="button" data-cabinet-close><span class="btn-text">{{ _('Готово') }}</span></button>
     </div>
   </div>
 </div>
 
-<div id="cabinetConfirmModal" class="modal">
+<div id="cabinetConfirmModal" class="modal modal-confirm">
   <div class="modal-content cabinet-modal cabinet-modal-narrow">
     <div class="modal-header">
-      <a id="cabinetConfirmTitle"></a>
+      <h1 id="cabinetConfirmTitle"></h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <p class="cabinet-intro" id="cabinetConfirmText"></p>
@@ -355,4 +354,4 @@
 </div>
 
 <script type="application/json" id="cabinetData">{{ cabinet_data | tojson }}</script>
-<script src="{{ url_for('static', filename='js/cabinet.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='js/cabinet.js') }}?v=6"></script>

@@ -6,6 +6,7 @@
   {{ component.navigation_header('export', current_user) }}
   <div class="personal-acc-conteiner">
     <!-- {{ component.page_title(_('Экспорт данных'), icons.icon_download()) }} -->
+    <h1 class="name">{{ _('Выбор формата') }}</h1>
     <div class="export-choose-area">
       <div class="export-choose" data-format="xlsx">
         {{ icons.icon_file_xlsx() }}
@@ -28,6 +29,18 @@
           <a class="export-choose-text-dis">Структурированные данные для программ</a>
         </div>
       </div>
+    </div>
+
+    <h1 class="name">{{ _('Выбор вложений') }}</h1>
+    <div class="export-choose-area">
+      <label class="export-documents">
+        {{ icons.icon_paperclip() }}
+        <span class="export-choose-text">
+          <span class="export-choose-text-title">{{ _('Добавить вложения') }}</span>
+          <span class="export-choose-text-dis">{{ _('Скачать план вместе с ТЭО и файлами плана') }}</span>
+        </span>
+        <input type="checkbox" id="export-documents" name="include_documents" value="1" form="exportForm">
+      </label>
     </div>
 
     <div class="header-content">
@@ -74,8 +87,8 @@
 </div>
 
 <script>
-  window.initialStatus = '{{ initial_status }}';
-  window.initialYear = '{{ initial_year }}';
+  window.initialStatus = {{ selected_status | tojson }};
+  window.initialYear = {{ selected_year | tojson }};
   window.isExportPage = true;
   window.preselectPlanId = {{ preselect_plan_id | tojson }};
   window.preselectFormat = {{ preselect_format | tojson }};

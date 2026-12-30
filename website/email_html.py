@@ -1,5 +1,35 @@
+from html import escape
+
+
+def _event_content(data):
+    """Письмо о событии (website/utils/notices.py). Названия организаций и
+    замечания вводят люди, поэтому всё экранируется."""
+    p = 'margin: 0 0 12px 0; font-size: 15px; line-height: 1.5; color: #334155;'
+    parts = [f'<p style="{p}">Здравствуйте!</p>', f'<p style="{p}"><strong>{escape(data["text"])}</strong></p>']
+    for label, value in data.get('details') or ():
+        if value:
+            parts.append(f'<p style="margin: 0 0 6px 0; font-size: 14px; line-height: 1.5; color: #64748b;">{label}: {escape(value)}</p>')
+    if data.get('items'):
+        rows = ''.join(
+            '<li style="margin: 8px 0; font-size: 14px; line-height: 1.5; color: #334155;">'
+            + (f'<a href="{escape(url)}" style="color: #00798f;">{escape(text)}</a>' if url else escape(text)) + '</li>'
+            for text, url in data['items'])
+        parts.append(f'<ol style="margin: 16px 0; padding-left: 24px;">{rows}</ol>')
+        if data.get('more'):
+            parts.append(f'<p style="{p}">И ещё {data["more"]}. Полный список в разделе «Планы».</p>')
+    if data.get('url'):
+        parts.append(
+            '<div style="text-align: center; margin: 28px 0;">'
+            f'<a href="{escape(data["url"])}" style="display: inline-block; background: #00798f; color: white; padding: 12px 32px; text-decoration: none; border-radius: 10px; font-size: 15px; font-weight: 500;">{data["button"]}</a>'
+            '</div>')
+    parts.append('<p style="margin: 20px 0 0 0; font-size: 13px; color: #94a3b8;">Выбрать, какие письма получать, может ответственный за кабинет: «Профиль», вкладка «Уведомления».</p>')
+    return f'<div style="padding: 24px 32px;">{"".join(parts)}</div>'
+
+
 def build_html(message_body, email_type):
-    if email_type == "code":
+    if isinstance(message_body, dict):
+        content = _event_content(message_body)
+    elif email_type == "code":
         content = f"""
         <div style="padding: 24px 32px;">
             <p style="margin: 0 0 12px 0; font-size: 15px; line-height: 1.5; color: #334155;">Здравствуйте!</p>

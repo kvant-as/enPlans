@@ -55,9 +55,9 @@
             <input
               type="text"
               name="share_fuel"
-              value="{{ plan.share_fuel|comma_decimal  }}"
+              value="{{ plan.share_fuel|comma_decimal(2) }}"
               required
-              class="app-numeric-input-one-decimal"
+              class="app-numeric-input"
               required
             />
           </div>
@@ -84,8 +84,8 @@
             <input
               type="text"
               name="share_energy"
-              value="{{ plan.share_energy|comma_decimal  }}"
-              class="app-numeric-input-one-decimal"
+              value="{{ plan.share_energy|comma_decimal(2) }}"
+              class="app-numeric-input"
               required
             />
           </div>

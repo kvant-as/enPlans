@@ -66,6 +66,12 @@
       </form>
       {% endif %}
 
+      <button type="button" id="planFilesBtn" class="plan-action-tile" {% if not plan_files and not can_edit_files %}disabled{% endif %}>
+        {{ icons.icon_paperclip() }}
+        <span class="plan-action-tile-title">{{ _('Файлы плана') }}</span>
+        <span class="plan-action-tile-sub" data-empty="{{ _('Расчёты, приказы и обоснования к плану') if can_edit_files else _('Не прикреплены') }}"></span>
+      </button>
+
       <form action="{{ url_for('audit_bp.print_signatures', token=plan.token) }}" method="GET" target="_blank">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         <button type="submit" class="plan-action-tile" {% if not plan.sent_time %}disabled{% endif %}>
@@ -106,6 +112,13 @@
     {% if is_owner %}
     <div class="plan-actions-grid plan-actions-grid-status">
       {% if current_user.org_role in ('executor', 'dept_head') and current_user.organization and current_user.organization.is_regular %}
+      <dialog id="planControlProgress" class="export-progress-modal" aria-labelledby="planControlTitle" aria-describedby="planControlHint">
+        <div class="modal-content">
+          {{ component.recalc_scene() }}
+          <p class="export-title" id="planControlTitle">{{ _('Проверяем план') }}</p>
+          <p class="progress-text" id="planControlHint">{{ _('Сверяем показатели и проверяем мероприятия') }}</p>
+        </div>
+      </dialog>
       <form id="controlPlanForm" data-plan-type="{{ plan.plan_type }}" action="{{ url_for('plan_bp.api_change_plan_status', token=plan.token) }}" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         <input type="hidden" name="status" value="control" />
@@ -236,10 +249,10 @@
         <p class="plan-send-warning-title">{{ _('Некому рассмотреть план') }}</p>
         <p>
           {{ _('Решение по плану выносит исполнитель или руководитель структурного подразделения, а вы его подписываете. В вашей организации таких сотрудников нет.') }}
-          {% if current_user.org_role == 'org_head' %}
+          {% if current_user.is_cabinet_owner %}
           <a href="{{ url_for('views.profile') }}?profileTabs=org" class="plan-actions-staff-link">{{ _('Добавить сотрудника в профиле организации') }}</a>
           {% else %}
-          {{ _('Попросите руководителя организации добавить такого сотрудника в профиле.') }}
+          {{ _('Попросите ответственного за кабинет добавить такого сотрудника в профиле.') }}
           {% endif %}
         </p>
       </div>
@@ -467,6 +480,21 @@
             </div>
           </div>
         </div>
+
+        <div class="date-item" data-type="reviewed">
+          <div class="date-icon">{{ icons.icon_check() }}</div>
+          <div class="date-content">
+            <div class="date-info">
+              <span class="date-label">{{ _('Проверен') }}</span>
+              {% if plan.reviewed_at %}
+                <span class="date-day">{{ plan.reviewed_at.strftime('%d.%m.%Y') }}</span>
+                <span class="date-time">{{ plan.reviewed_at.strftime('%H:%M') }}</span>
+              {% else %}
+                <span class="date-empty">{{ _('Не проверен') }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -474,10 +502,10 @@
 
 {{ affects.bg_effect() }}
 
-<div id="cancelSendModal" class="modal">
+<div id="cancelSendModal" class="modal modal-confirm">
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Отменить отправку') }}</a>
+      <h1 id="modal-title">{{ _('Отменить отправку') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     {#  «Отменить отправку» — просто откат последнего действия («Подписать и
@@ -490,7 +518,7 @@
         {{ _('Отправка будет отменена, как будто её не было: план вернётся к вам на подпись по тому же маршруту, а в «Подписях» не останется никаких записей об этой отправке.') }}
       </p>
       <div class="button-auth-area">
-        <button type="submit" id="cancelSendSubmit" class="no-submit-button blue">
+        <button type="submit" id="cancelSendSubmit" class="no-submit-button red">
           {{ icons.icon_close() }}
           <span class="btn-text">{{ _('Отменить отправку') }}</span>
         </button>
@@ -502,10 +530,10 @@
   </div>
 </div>
 
-<div id="cancelCheckModal" class="modal">
+<div id="cancelCheckModal" class="modal modal-confirm">
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Отменить изменения') }}</a>
+      <h1 id="modal-title">{{ _('Отменить изменения') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="cancelCheckForm" action="{{ url_for('plan_bp.api_change_plan_status', token=plan.token) }}" method="POST" data-ajax-status-form data-close-modal="cancelCheckModal">
@@ -542,7 +570,7 @@
 <div id="stepSignerModal" class="modal">
   <div class="modal-content" style="width: 520px; max-width: 90vw; min-height: 480px">
     <div class="modal-header">
-      <a id="modal-title">{% if step_can_self_sign %}{{ _('Кто подписывает решение') }}{% else %}{{ _('Выберите руководителя для подписания решения') }}{% endif %}</a>
+      <h1 id="modal-title">{% if step_can_self_sign %}{{ _('Кто подписывает решение') }}{% else %}{{ _('Выберите руководителя для подписания решения') }}{% endif %}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="stepSignerForm" action="{{ url_for('plan_bp.step_submit_for_signature', token=plan.token) }}" method="POST">
@@ -597,7 +625,7 @@
 <div id="forwardSignerModal" class="modal">
   <div class="modal-content" style="width: 520px; max-width: 90vw; min-height: 480px">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Выберите руководителя организации') }}</a>
+      <h1 id="modal-title">{{ _('Выберите руководителя организации') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="forwardSignerForm" action="{{ url_for('plan_bp.step_forward_signature', token=plan.token) }}" method="POST">
@@ -645,7 +673,7 @@
 <div id="planForwardSignerModal" class="modal">
   <div class="modal-content" style="width: 520px; max-width: 90vw; min-height: 480px">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Выберите, кому направить план на подпись') }}</a>
+      <h1 id="modal-title">{{ _('Выберите, кому направить план на подпись') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="planForwardSignerForm" action="{{ url_for('plan_bp.forward_internal_signature', token=plan.token) }}" method="POST">
@@ -690,47 +718,52 @@
   </div>
 </div>
 
-<div id="stepReturnModal" class="modal">
+{# Поле «текст + файл» окон возврата: файл и счётчик стоят внизу самого поля.
+   prefix — начало id, по ним поле находит setupTicketStyleForm ниже. #}
+{% macro note_field(prefix, label, placeholder, attach_title, accept, file_required=False) %}
+      <div class="app-group">
+        <label for="{{ prefix }}Note">{{ label }} <span class="required-star">*</span></label>
+        <div class="note-field">
+          <textarea
+            name="note"
+            id="{{ prefix }}Note"
+            class="note-field-text"
+            rows="3"
+            maxlength="500"
+            required
+            placeholder="{{ placeholder }}"
+          ></textarea>
+          <div class="note-field-bar">
+            <label class="note-field-attach" id="{{ prefix }}AttachBtn" title="{{ attach_title }}">
+              {{ icons.icon_paperclip() }}
+              <span>{{ _('Прикрепить файл') }}{% if file_required %} <span class="required-star">*</span>{% endif %}</span>
+              <input type="file" name="attachment" id="{{ prefix }}AttachmentInput" accept="{{ accept }}" />
+            </label>
+            <div class="note-field-file" id="{{ prefix }}AttachPreview" style="display:none;">
+              {{ icons.icon_paperclip() }}
+              <span class="note-field-file-name" id="{{ prefix }}AttachPreviewName"></span>
+              <button type="button" class="note-field-file-remove" id="{{ prefix }}AttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
+            </div>
+            <span class="note-field-counter" id="{{ prefix }}CharCounter">0/500</span>
+          </div>
+        </div>
+      </div>
+{% endmacro %}
+
+<div id="stepReturnModal" class="modal modal-confirm">
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Вернуть на повторное рассмотрение') }}</a>
+      <h1 id="modal-title">{{ _('Вернуть на повторное рассмотрение') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="stepReturnForm" action="{{ url_for('plan_bp.step_internal_return', token=plan.token) }}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <div class="app-group">
-        <label>{{ _('Причина возврата') }} <span class="required-star">*</span></label>
-        <div class="chat-attach-preview" id="stepReturnAttachPreview" style="display:none;">
-          <span class="chat-attach-preview-icon">{{ icons.icon_paperclip() }}</span>
-          <span class="chat-attach-preview-name" id="stepReturnAttachPreviewName"></span>
-          <button type="button" class="chat-attach-remove" id="stepReturnAttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
-        </div>
-        <div class="bottom_tickets_arrea" data-glass="panel">
-          <div class="textarea-wrapper">
-            <textarea
-              name="note"
-              id="stepReturnNote"
-              class="sent-textarea"
-              rows="3"
-              maxlength="500"
-              required
-              placeholder="{{ _('Укажите, что нужно пересмотреть') }}"
-            ></textarea>
-            <span class="char-counter" id="stepReturnCharCounter">0/500</span>
-          </div>
-          <label class="chat-attach-btn" id="stepReturnAttachBtn" title="{{ _('Прикрепить файл (до 20 МБ)') }}">
-            {{ icons.icon_paperclip() }}
-            <input type="file" name="attachment" id="stepReturnAttachmentInput" class="chat-attach-input" accept=".pdf,.doc,.docx" />
-          </label>
-          <button type="submit" id="stepReturnSubmit" class="chat-btn" disabled>
-            <span class="btn-spinner" aria-hidden="true"></span>
-            {{ icons.icon_send() }}
-            <span class="btn-text">{{ _('Подтвердить возврат') }}</span>
-          </button>
-        </div>
-      </div>
-      <div class="button-auth-area">
-        <div></div>
+      {{ note_field('stepReturn', _('Причина возврата'), _('Укажите, что нужно пересмотреть'), _('Прикрепить файл (до 20 МБ)'), '.pdf,.doc,.docx') }}
+      <div class="button-auth-area note-actions">
+        <button type="submit" id="stepReturnSubmit" class="main-btn main-btn-primary apple-button" disabled>
+          {{ icons.icon_send() }}
+          <span class="btn-text">{{ _('Подтвердить возврат') }}</span>
+        </button>
         <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="stepReturnModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
@@ -739,47 +772,20 @@
   </div>
 </div>
 
-<div id="internalReturnModal" class="modal">
+<div id="internalReturnModal" class="modal modal-confirm">
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Вернуть на внутреннюю доработку') }}</a>
+      <h1 id="modal-title">{{ _('Вернуть на внутреннюю доработку') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="internalReturnForm" action="{{ url_for('plan_bp.internal_return', token=plan.token) }}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <div class="app-group">
-        <label>{{ _('Причина возврата') }} <span class="required-star">*</span></label>
-        <div class="chat-attach-preview" id="internalReturnAttachPreview" style="display:none;">
-          <span class="chat-attach-preview-icon">{{ icons.icon_paperclip() }}</span>
-          <span class="chat-attach-preview-name" id="internalReturnAttachPreviewName"></span>
-          <button type="button" class="chat-attach-remove" id="internalReturnAttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
-        </div>
-        <div class="bottom_tickets_arrea" data-glass="panel">
-          <div class="textarea-wrapper">
-            <textarea
-              name="note"
-              id="internalReturnNote"
-              class="sent-textarea"
-              rows="3"
-              maxlength="500"
-              required
-              placeholder="{{ _('Укажите, что нужно исправить') }}"
-            ></textarea>
-            <span class="char-counter" id="internalReturnCharCounter">0/500</span>
-          </div>
-          <label class="chat-attach-btn" id="internalReturnAttachBtn" title="{{ _('Прикрепить файл (до 20 МБ)') }}">
-            {{ icons.icon_paperclip() }}
-            <input type="file" name="attachment" id="internalReturnAttachmentInput" class="chat-attach-input" accept=".pdf,.doc,.docx" />
-          </label>
-          <button type="submit" id="internalReturnSubmit" class="chat-btn" disabled>
-            <span class="btn-spinner" aria-hidden="true"></span>
-            {{ icons.icon_send() }}
-            <span class="btn-text">{{ _('Подтвердить возврат') }}</span>
-          </button>
-        </div>
-      </div>
-      <div class="button-auth-area">
-        <div></div>
+      {{ note_field('internalReturn', _('Причина возврата'), _('Укажите, что нужно исправить'), _('Прикрепить файл (до 20 МБ)'), '.pdf,.doc,.docx') }}
+      <div class="button-auth-area note-actions">
+        <button type="submit" id="internalReturnSubmit" class="main-btn main-btn-primary apple-button" disabled>
+          {{ icons.icon_send() }}
+          <span class="btn-text">{{ _('Подтвердить возврат') }}</span>
+        </button>
         <button type="button" class="svg-btn" data-glass="button" data-close-modal-btn="internalReturnModal">
           <span class="btn-text">{{ _('Отмена') }}</span>
         </button>
@@ -792,10 +798,10 @@
     internalReturnModal, плюс выбор руководителя. Текст ошибки И файл
     обязательны (проверяются и здесь, и на сервере — step_submit_for_signature
     сам создаёт замечание этапа из этих полей). #}
-<div id="stepRejectModal" class="modal">
+<div id="stepRejectModal" class="modal modal-confirm">
   <div class="modal-content" style="width: 520px; max-width: 90vw">
     <div class="modal-header">
-      <a id="modal-title">{{ _('Не согласовать и отправить на подпись') }}</a>
+      <h1 id="modal-title">{{ _('Не согласовать и отправить на подпись') }}</h1>
       {{ icons.icon_close(cls='close') }}
     </div>
     <form id="stepRejectForm" action="{{ url_for('plan_bp.step_submit_for_signature', token=plan.token) }}" method="POST" enctype="multipart/form-data">
@@ -808,32 +814,7 @@
           <p>{{ _('Необходимо написать текст ошибки и прикрепить файл с замечаниями — оба поля обязательны.') }}</p>
         </div>
       </div>
-      <div class="app-group">
-        <label>{{ _('Текст ошибки') }} <span class="required-star">*</span></label>
-        <div class="chat-attach-preview" id="stepRejectAttachPreview" style="display:none;">
-          <span class="chat-attach-preview-icon">{{ icons.icon_paperclip() }}</span>
-          <span class="chat-attach-preview-name" id="stepRejectAttachPreviewName"></span>
-          <button type="button" class="chat-attach-remove" id="stepRejectAttachRemoveBtn" aria-label="{{ _('Убрать файл') }}">&times;</button>
-        </div>
-        <div class="bottom_tickets_arrea" data-glass="panel">
-          <div class="textarea-wrapper">
-            <textarea
-              name="note"
-              id="stepRejectNote"
-              class="sent-textarea"
-              rows="3"
-              maxlength="500"
-              required
-              placeholder="{{ _('Укажите, какие ошибки нужно исправить') }}"
-            ></textarea>
-            <span class="char-counter" id="stepRejectCharCounter">0/500</span>
-          </div>
-          <label class="chat-attach-btn" id="stepRejectAttachBtn" title="{{ _('Прикрепите файл с замечаниями (до 20 МБ) — обязательно') }}">
-            {{ icons.icon_paperclip() }}
-            <input type="file" name="attachment" id="stepRejectAttachmentInput" class="chat-attach-input" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" />
-          </label>
-        </div>
-      </div>
+      {{ note_field('stepReject', _('Текст ошибки'), _('Укажите, какие ошибки нужно исправить'), _('Прикрепите файл с замечаниями (до 20 МБ) — обязательно'), '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png', file_required=True) }}
       <div class="app-group">
         <label>{{ _('Руководитель для подписания') }} <span class="required-star">*</span></label>
         <div class="signer-picker" id="stepRejectSignerPicker">
@@ -867,8 +848,8 @@
         </div>
       </div>
       {% endif %}
-      <div class="button-auth-area">
-        <button type="submit" id="stepRejectSubmit" class="no-submit-button blue" disabled>
+      <div class="button-auth-area note-actions">
+        <button type="submit" id="stepRejectSubmit" class="main-btn main-btn-primary apple-button" disabled>
           {{ icons.icon_send() }}
           <span class="btn-text">{{ _('Отправить на подпись') }}</span>
         </button>
@@ -877,6 +858,47 @@
         </button>
       </div>
     </form>
+  </div>
+</div>
+
+{#  Файлы плана: разработчик прикрепляет и удаляет их, пока план можно
+    править, остальные только смотрят. Карточки рисует скрипт ниже. #}
+<div id="planFilesModal" class="modal modal-confirm" data-url="{{ url_for('plan_bp.upload_plan_files', token=plan.token) }}" data-files='{{ plan_files|tojson }}'>
+  <div class="modal-content" style="width: 520px; max-width: 90vw">
+    <div class="modal-header">
+      <h1 id="modal-title">{{ _('Файлы плана') }}</h1>
+      {{ icons.icon_close(cls='close') }}
+    </div>
+    {% if can_edit_files %}
+    <p class="plan-files-note">{{ _('Приложите документы к плану: расчёт переходящей экономии ТЭР, приказ о доведении заданий, обоснование изменения показателей, документы о реорганизации.') }}</p>
+    {% elif is_owner and not plan.is_historical %}
+    <p class="plan-files-note">{{ _('Прикреплять и удалять файлы может исполнитель или руководитель подразделения, пока план в редакции или возвращён на доработку.') }}</p>
+    {% endif %}
+    <div class="teo-field">
+      <div class="teo-file-list"></div>
+      {% if can_edit_files %}
+      <input type="file" id="planFilesInput" class="teo-file-input" accept=".doc,.docx,.pdf" multiple data-max-files="{{ max_plan_files }}" data-max-mb="{{ plan_file_max_mb }}">
+      <label for="planFilesInput" class="teo-dropzone">
+        <span class="teo-dropzone-icon">{{ icons.icon_paperclip() }}</span>
+        <span class="teo-dropzone-text">
+          <span class="teo-dropzone-title">{{ _('Прикрепить файлы') }}</span>
+          <span class="teo-dropzone-hint">DOC, DOCX, PDF. {{ _('До') }} {{ max_plan_files }} {{ _('файлов по') }} {{ plan_file_max_mb }}&nbsp;{{ _('МБ') }}</span>
+        </span>
+      </label>
+      {% endif %}
+      <template>
+        <div class="teo-file-card">
+          <span class="teo-file-card-icon">{{ icons.icon_file_text() }}</span>
+          <div class="teo-file-card-info">
+            <button type="button" class="teo-file-card-name"></button>
+            <span class="teo-file-card-status"></span>
+          </div>
+          {% if can_edit_files %}
+          <button type="button" class="teo-file-card-action teo-file-card-action-danger" title="{{ _('Удалить файл') }}">{{ icons.icon_trash() }}</button>
+          {% endif %}
+        </div>
+      </template>
+    </div>
   </div>
 </div>
 
@@ -921,6 +943,77 @@
     });
   });
 
+  // «Файлы плана»: файл загружается сразу после выбора, без «Сохранить».
+  document.addEventListener("DOMContentLoaded", function () {
+    const modal = document.getElementById("planFilesModal");
+    const openBtn = document.getElementById("planFilesBtn");
+    const input = document.getElementById("planFilesInput");
+    const url = modal.dataset.url;
+    const notify = (text, ok) => messageFlash.addMessage(text, ok ? "success" : "error");
+    let files = JSON.parse(modal.dataset.files);
+
+    handleModal(modal, openBtn, modal.querySelector(".close"));
+
+    function render() {
+      const template = modal.querySelector("template").content.firstElementChild;
+      modal.querySelector(".teo-file-list").replaceChildren(...files.map((file) => {
+        const card = template.cloneNode(true);
+        const name = card.querySelector(".teo-file-card-name");
+        name.textContent = name.title = file.name;
+        name.addEventListener("click", () => window.TeoViewer.open(`${url}/${file.id}`, file.name));
+        card.querySelector(".teo-file-card-status").textContent = `Прикреплён ${file.uploaded_at}`;
+        const removeBtn = card.querySelector(".teo-file-card-action-danger");
+        if (removeBtn) {
+          removeBtn.setAttribute("aria-label", `Удалить файл ${file.name}`);
+          removeBtn.addEventListener("click", () => removeFile(file));
+        }
+        return card;
+      }));
+      if (input) modal.querySelector(".teo-dropzone").hidden = files.length >= Number(input.dataset.maxFiles);
+      const sub = openBtn.querySelector(".plan-action-tile-sub");
+      sub.textContent = files.length ? `Прикреплено: ${files.length}` : sub.dataset.empty;
+    }
+
+    async function removeFile(file) {
+      if (!confirm(`Удалить файл «${file.name}»?`)) return;
+      const data = await postAjax(`${url}/${file.id}`, new FormData(), { method: "DELETE" });
+      notify(data.message, data.success);
+      if (!data.success) return;
+      files = data.files;
+      render();
+    }
+
+    input?.addEventListener("change", async () => {
+      const maxFiles = Number(input.dataset.maxFiles);
+      const maxMb = Number(input.dataset.maxMb);
+      const picked = [];
+      [...input.files].forEach((file) => {
+        if (!/\.(docx?|pdf)$/i.test(file.name)) notify(`«${file.name}»: подходят только DOC, DOCX и PDF`, false);
+        else if (file.size > maxMb * 1024 * 1024) notify(`«${file.name}»: больше ${maxMb} МБ`, false);
+        else if (files.length + picked.length >= maxFiles) notify(`«${file.name}» не добавлен: можно не больше ${maxFiles} файлов`, false);
+        else picked.push(file);
+      });
+      input.value = "";
+      if (!picked.length) return;
+
+      const hint = modal.querySelector(".teo-dropzone-hint");
+      const hintText = hint.textContent;
+      const formData = new FormData();
+      picked.forEach((file) => formData.append("files", file));
+      input.disabled = true;
+      hint.textContent = "Загрузка…";
+      const data = await postAjax(url, formData, { onProgress: (percent) => { hint.textContent = `Загрузка… ${percent}%`; } });
+      input.disabled = false;
+      hint.textContent = hintText;
+      notify(data.message, data.success);
+      if (!data.success) return;
+      files = data.files;
+      render();
+    });
+
+    render();
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     var modal = document.getElementById("cancelSendModal");
     var btn = document.getElementById("cancelSendBtn");
@@ -956,9 +1049,8 @@
   });
 
   // Общая разметка/логика для модалок "Вернуть на..." (internalReturnModal,
-  // stepReturnModal) — тот же визуальный стиль, что у формы отправки
-  // тикета (plan_review_footer): счётчик символов, автовысота, кнопка
-  // прикрепления файла с превью. В отличие от живого чата — без режима
+  // stepReturnModal, stepRejectModal), поле — макрос note_field: счётчик
+  // символов, автовысота, кнопка прикрепления файла с превью. В отличие от живого чата — без режима
   // редактирования (каждая отправка тут всегда новое сообщение) и без
   // AJAX (после возврата план меняет статус целиком, нужна перезагрузка).
   function setupTicketStyleForm(cfg) {
@@ -1005,12 +1097,14 @@
     const attachPreview = document.getElementById(cfg.attachPreviewId);
     const attachPreviewName = document.getElementById(cfg.attachPreviewNameId);
     const attachRemoveBtn = document.getElementById(cfg.attachRemoveBtnId);
+    const attachBtn = attachmentInput ? attachmentInput.closest("label") : null;
     const MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024;
 
     function clearAttachment() {
       if (attachmentInput) attachmentInput.value = "";
       if (attachPreview) attachPreview.style.display = "none";
       if (attachPreviewName) attachPreviewName.textContent = "";
+      if (attachBtn) attachBtn.style.display = "";
       updateButtonState();
     }
 
@@ -1028,8 +1122,12 @@
           clearAttachment();
           return;
         }
-        if (attachPreviewName) attachPreviewName.textContent = file.name;
+        if (attachPreviewName) {
+          attachPreviewName.textContent = file.name;
+          attachPreviewName.title = file.name;
+        }
         if (attachPreview) attachPreview.style.display = "flex";
+        if (attachBtn) attachBtn.style.display = "none";
         updateButtonState();
       });
     }
