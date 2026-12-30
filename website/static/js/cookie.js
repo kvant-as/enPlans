@@ -16,7 +16,7 @@ window.CookieConsent = (function () {
     const VERSION = 'v2';
     // Удаляются при отказе / отзыве согласия.
     // enplans-profile — прежнее имя enplans-info-modal, удаляется тоже.
-    const FUNCTIONAL_COOKIES = ['enplans-info-modal', 'enplans-profile', 'stat_indicators_enabled', 'stat_logs_visible'];
+    const FUNCTIONAL_COOKIES = ['enplans-info-modal', 'enplans-profile', 'stat_indicators_enabled', 'stat_logs_visible', 'stat_logs_large'];
 
     function readCookie(name) {
         const match = document.cookie.split('; ').find((part) => part.startsWith(name + '='));

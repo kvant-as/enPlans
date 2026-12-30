@@ -1,11 +1,10 @@
 // Просмотр файла ТЭО прямо на странице — боковая панель (drawer),
 // открывающаяся справа, по образцу панели просмотра файлов в Claude Code:
 // тёмный хедер с именем файла и бейджем формата, спиннер загрузки, затем
-// содержимое. .pdf показывается во встроенном iframe, .docx рендерится в
-// HTML на клиенте через mammoth.js (как настоящий документ, а не просто
-// ссылка на скачивание); для .doc (старый бинарный формат, который mammoth
-// не поддерживает) и на случай ошибки конвертации — понятное сообщение и
-// кнопка скачивания.
+// содержимое. .pdf показывается во встроенном iframe, .doc и .docx — там же:
+// сервер делает из них PDF (?preview=1, utils/office_pdf.py), поэтому страницы
+// выглядят как в Word. Если PDF сделать не вышло, .docx показываем упрощённо
+// через mammoth.js, а для остального — сообщение и кнопка скачивания.
 (function () {
     let requestToken = 0;
 
@@ -56,6 +55,13 @@
                     <iframe id="teoViewerFrame" class="teo-viewer-frame" style="display:none;"></iframe>
                     <div class="teo-viewer-docx-page" id="teoViewerDocx" style="display:none;"></div>
                     <div class="teo-viewer-fallback" id="teoViewerFallback" style="display:none;">
+                        <div class="teo-viewer-missing" id="teoViewerMissing" style="display:none;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="44" height="44" aria-hidden="true">
+                                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/>
+                                <path d="M14 3v5h5M10 12l4 4M14 12l-4 4"/>
+                            </svg>
+                            <h2>Файл не найден</h2>
+                        </div>
                         <p id="teoViewerFallbackText">Предпросмотр для этого формата файла недоступен в браузере.</p>
                         <a class="main-btn main-btn-primary apple-button" id="teoViewerFallbackDownload">Скачать файл</a>
                     </div>
@@ -94,6 +100,28 @@
         document.getElementById('teoViewerFrame').style.display = 'none';
         document.getElementById('teoViewerDocx').style.display = 'none';
         document.getElementById('teoViewerFallback').style.display = 'none';
+    }
+
+    // Файла на сервере нет: скачивать нечего, поэтому кнопки скачивания прячем.
+    function setMissing(missing) {
+        document.getElementById('teoViewerMissing').style.display = missing ? '' : 'none';
+        document.getElementById('teoViewerFallbackDownload').style.display = missing ? 'none' : '';
+        document.getElementById('teoViewerDownload').style.display = missing ? 'none' : '';
+    }
+
+    function showMissing(downloadUrl) {
+        showFallback('Возможно, его удалили или переместили. Попросите автора прикрепить файл ещё раз.', downloadUrl);
+        setMissing(true);
+    }
+
+    // Без проверки iframe показал бы внутри панели страницу 404 всего сайта.
+    // Для Word на этом же запросе сервер готовит PDF. 0 — нет связи.
+    async function checkStatus(url) {
+        try {
+            return (await fetch(url, { method: 'HEAD' })).status;
+        } catch (e) {
+            return 0;
+        }
     }
 
     function showFallback(message, downloadUrl) {
@@ -149,13 +177,13 @@
         frame.style.display = 'block';
     }
 
-    function open(eventId, originalName, explicitViewUrl) {
-        if (!eventId && !explicitViewUrl) return;
+    async function open(viewUrl, originalName) {
+        if (!viewUrl) return;
         const drawer = document.getElementById('teoViewerDrawer') || buildDrawer();
         const token = ++requestToken;
 
-        const viewUrl = explicitViewUrl || `/plans/plan/event/${eventId}/teo`;
-        const downloadUrl = `${viewUrl}${viewUrl.includes('?') ? '&' : '?'}download=1`;
+        const withParam = (param) => `${viewUrl}${viewUrl.includes('?') ? '&' : '?'}${param}`;
+        const downloadUrl = withParam('download=1');
         const ext = (originalName || '').split('.').pop().toLowerCase();
 
         document.getElementById('teoViewerTitle').textContent = originalName || 'ТЭО';
@@ -163,14 +191,26 @@
         document.getElementById('teoViewerDownload').href = downloadUrl;
 
         drawer.classList.add('active');
+        setMissing(false);
         showLoading();
+
+        const isWord = ext === 'doc' || ext === 'docx';
+        const previewUrl = isWord ? withParam('preview=1') : viewUrl;
+        const status = await checkStatus(previewUrl);
+        if (token !== requestToken) return;
+        if (status === 404) {
+            showMissing(downloadUrl);
+            return;
+        }
 
         if (ext === 'pdf') {
             renderPdf(viewUrl, downloadUrl, token);
+        } else if (isWord && status === 200) {
+            renderPdf(`${previewUrl}#navpanes=0&view=FitH`, downloadUrl, token);
         } else if (ext === 'docx') {
             renderDocx(viewUrl, downloadUrl, token);
         } else {
-            showFallback('Предпросмотр для формата .doc недоступен в браузере — откройте файл после скачивания.', downloadUrl);
+            showFallback('Предпросмотр этого файла недоступен в браузере — откройте его после скачивания.', downloadUrl);
         }
     }
 

@@ -209,12 +209,12 @@ def param():
     from ..registration import current_step, get_draft
     return redirect(url_for('auth.param_step', step=current_step(get_draft())))
 
-@auth.route('/param/<any(personal, profile, organization, ecp):step>', methods=['GET', 'POST'])
+@auth.route('/param/<any(personal, role, profile, organization, ecp):step>', methods=['GET', 'POST'])
 @login_or_registration_required
 def param_step(step):
     """Этапы регистрации, у каждого своя страница — см. website/registration.py."""
     from ..models import Organization
-    from ..registration import ENTITY_TYPES, STEPS, get_draft, is_open, next_step, save_step
+    from ..registration import ENTITY_TYPES, ORG_ROLES, STEPS, get_draft, is_open, next_step, save_step
 
     draft = get_draft()
     if not is_open(step, draft):
@@ -225,6 +225,7 @@ def param_step(step):
         organization_id = draft.get('organization_id')
         return render_template(
             f'param_{step}.html', step=step, steps=STEPS, draft=draft, entity_types=ENTITY_TYPES,
+            org_roles=ORG_ROLES,
             organization=db.session.get(Organization, organization_id) if organization_id else None,
         )
 
@@ -232,7 +233,7 @@ def param_step(step):
         from ..user import add_param
         return add_param(
             draft['first_name'], draft['last_name'], draft['patronymic_name'], draft['telephone'],
-            draft['organization_id'], draft['entity_type'], draft['post'],
+            draft['organization_id'], draft['entity_type'], draft['post'], draft['org_role'],
         )
 
     error = save_step(step, request.form)
@@ -355,10 +356,33 @@ def logout():
     flash('Выполнен выход из аккаунта', 'success')
     return clear_session_cookie(redirect(url_for('auth.login')))
 
+def has_own_drafts(user):
+    # При удалении создателя ORM каскадно удаляет его планы и вложения.
+    return Plan.query.filter_by(user_id=user.id, is_draft=True).first() is not None
+
+
+def email_successors(user, *, lock=False):
+    """Есть ли другие сотрудники и кому можно передать общую почту."""
+    if not user.organization_id or not user.email or user.is_admin:
+        return False, []
+    query = User.query.filter(
+        User.application_id == get_current_application_id(),
+        User.organization_id == user.organization_id,
+        User.id != user.id,
+        User.org_role.isnot(None),
+    ).order_by(User.id)
+    if lock:
+        query = query.populate_existing().with_for_update()
+    others = query.all()
+    return bool(others), [u for u in others if u.is_active and u.is_cabinet_owner and not u.email]
+
+
 @auth.route('/delete-profile', methods=['POST'])
 @login_required
 def delete_account():
-    user = current_user
+    user = User.query.filter_by(
+        id=current_user.id, application_id=get_current_application_id(), is_active=True
+    ).populate_existing().with_for_update().first_or_404()
     confirm_email = request.form.get('confirm_email')
 
     if not user.email:
@@ -384,103 +408,135 @@ def delete_account():
 
     try:
         user_email = user.email
+        from website.utils.notices import notice_mode
+        email_wanted = notice_mode(user.organization_id, 'account_deleted') != 'off'
         
+        has_others, successors = email_successors(user, lock=True)
+        if has_others:
+            if has_own_drafts(user):
+                db.session.rollback()
+                flash('Удаление невозможно, пока у вас есть черновики планов.', 'error')
+                return redirect(url_for('views.profile'))
+            recipient_id = request.form.get('email_successor', type=int)
+            recipient = next((u for u in successors if u.id == recipient_id), None)
+            if not recipient:
+                db.session.rollback()
+                flash('Сначала назначьте и выберите другого ответственного за кабинет для передачи почты.', 'error')
+                return redirect(url_for('views.profile'))
+            # Освобождаем уникальный адрес внутри той же транзакции.
+            user.email = None
+            db.session.flush()
+            recipient.email = user_email
+            recipient.reset_password_token = None
+            recipient.reset_password_expires = None
+
+        elif request.form.get('email_successor'):
+            db.session.rollback()
+            flash('Список сотрудников изменился. Обновите профиль и повторите попытку.', 'error')
+            return redirect(url_for('views.profile'))
+
         db.session.delete(user)
         db.session.commit()
-        
-        send_email(
-            recipient_email=user_email,
-            message='Ваш аккаунт был успешно удален.',
-            email_type="notification"
-        )
-        
-        flash('Ваш аккаунт успешно удален', 'success')
-        return redirect(url_for('auth.logout'))
-        
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        flash('Произошла ошибка при удалении аккаунта', 'error')
+        flash('Не удалось удалить аккаунт. Почта не передана.', 'error')
         return redirect(url_for('views.profile'))
+
+    if email_wanted:
+        try:
+            send_email(
+                recipient_email=user_email,
+                message=('Аккаунт прежнего владельца почты удалён. Почта организации передана другому ответственному за кабинет.'
+                         if has_others else 'Ваш аккаунт был успешно удалён.'),
+                email_type="notification"
+            )
+        except Exception:
+            current_app.logger.warning('Не удалось отправить уведомление об удалении аккаунта')
+    logout_user()
+    flash('Аккаунт удалён. Почта организации передана.' if has_others else 'Аккаунт удалён.', 'success')
+    return clear_session_cookie(redirect(url_for('auth.login')))
     
+ADMIN_INVITE_PREFIX = 'admin-invite.'
+
+
+def can_reset_by_email(user):
+    return bool(user and user.is_active and user.organization_id and user.email
+                and user.is_cabinet_owner and not user.is_admin)
+
+
 @auth.route('/forgot-password', methods=['GET', 'POST'])
 def forgot_password():
     if request.method == 'GET':
         return render_template('forgot_password.html')
-    
-    elif request.method == 'POST':
-        email = request.form.get('email')
-        user = User.query.filter(
-            func.lower(User.email) == func.lower(email),
-            User.application_id == get_current_application_id()
-        ).first()
 
-        if user and user.is_active is not False:
-            serializer = URLSafeTimedSerializer(current_app.config['SECRET_KEY'])
-            token = serializer.dumps(email, salt='password-reset-salt')
+    email = (request.form.get('email') or '').strip()
+    user = User.query.filter(
+        func.lower(User.email) == func.lower(email),
+        User.application_id == get_current_application_id()
+    ).first()
 
-            user.reset_password_token = token
-            user.reset_password_expires = datetime.utcnow() + timedelta(hours=1)
-            db.session.commit()
-            
-            reset_url = url_for('auth.reset_password', token=token, _external=True)
-            
-            send_email(reset_url, email, 'reset_link')
-     
-        flash('Если email зарегистрирован, на него будет отправлена ссылка для сброса пароля. Сотрудникам пароль сбрасывает ответственный за кабинет', 'success')
-        return redirect(url_for('auth.forgot_password'))
-    
+    if can_reset_by_email(user):
+        serializer = URLSafeTimedSerializer(current_app.config['SECRET_KEY'])
+        token = serializer.dumps(user.email, salt='password-reset-salt')
+        user.reset_password_token = token
+        user.reset_password_expires = datetime.utcnow() + timedelta(hours=1)
+        db.session.commit()
+
+        reset_url = url_for('auth.reset_password', token=token, _external=True)
+        send_email(reset_url, user.email, 'reset_link')
+
+    flash('Если адрес привязан к аккаунту администратора организации, на него придёт ссылка для смены пароля.', 'success')
+    return redirect(url_for('auth.forgot_password'))
+
+
 @auth.route('/reset-password/<token>', methods=['GET', 'POST'])
 def reset_password(token):
-    if request.method == 'GET':
-        user = User.query.filter_by(reset_password_token=token).first()
-        
-        if not user:
-            flash('Ссылка для сброса пароля недействительна', 'error')
-            return redirect(url_for('auth.forgot_password'))
-        
-        if user.reset_password_expires < datetime.utcnow():
-            flash('Ссылка для сброса пароля устарела. Запросите новую', 'error')
-            return redirect(url_for('auth.forgot_password'))
-        
-        return render_template('reset_password.html', token=token)
-    
-    elif request.method == 'POST':
-        password = request.form.get('password')
-        confirm_password = request.form.get('password1')
-        token_from_form = request.form.get('token')
-        
-        if token != token_from_form:
-            flash('Неверный токен сброса пароля', 'error')
-            return redirect(url_for('auth.forgot_password'))
-        
-        if password != confirm_password:
-            flash('Пароли не совпадают', 'error')
-            return redirect(url_for('auth.reset_password', token=token))
+    query = User.query.filter_by(reset_password_token=token, application_id=get_current_application_id())
+    if request.method == 'POST':
+        query = query.with_for_update()
+    user = query.first()
+    # Первичная установка пароля по приглашению системного администратора.
+    if token.startswith(ADMIN_INVITE_PREFIX):
+        allowed = user and user.is_active and user.is_admin
+    else:
+        allowed = can_reset_by_email(user)
+    if not allowed or not user.reset_password_expires:
+        flash('Ссылка для установки пароля недействительна', 'error')
+        return redirect(url_for('auth.login'))
+    if user.reset_password_expires < datetime.utcnow():
+        flash('Срок действия ссылки истёк', 'error')
+        return redirect(url_for('auth.login'))
 
-        user = User.query.filter_by(reset_password_token=token).first()
-        
-        if not user:
-            flash('Ссылка для сброса пароля недействительна', 'error')
-            return redirect(url_for('auth.forgot_password'))
-        
-        if user.reset_password_expires < datetime.utcnow():
-            flash('Ссылка для сброса пароля устарела, запросите новую', 'error')
-            return redirect(url_for('auth.forgot_password'))
-        try:
-            from werkzeug.security import generate_password_hash
-            user.password = generate_password_hash(password)
-            user.reset_password_token = None
-            user.reset_password_expires = None
-            db.session.commit()
-            
-            flash('Пароль успешно изменен. Теперь вы можете войти с новым паролем', 'success')
-            return redirect(url_for('auth.login'))
-            
-        except Exception as e:
-            db.session.rollback()
-            flash('Произошла ошибка при изменении пароля. Попробуйте еще раз', 'error')
-            return redirect(url_for('auth.reset_password', token=token))
-        
+    if request.method == 'GET':
+        return render_template('reset_password.html', token=token)
+
+    password = request.form.get('password')
+    confirm_password = request.form.get('password1')
+    token_from_form = request.form.get('token')
+
+    if token != token_from_form:
+        flash('Неверный токен сброса пароля', 'error')
+        return redirect(url_for('auth.forgot_password'))
+
+    if password != confirm_password:
+        flash('Пароли не совпадают', 'error')
+        return redirect(url_for('auth.reset_password', token=token))
+
+    try:
+        from werkzeug.security import generate_password_hash
+        user.password = generate_password_hash(password)
+        user.reset_password_token = None
+        user.reset_password_expires = None
+        db.session.commit()
+
+        flash('Пароль успешно изменен. Теперь вы можете войти с новым паролем', 'success')
+        return redirect(url_for('auth.login'))
+
+    except Exception as e:
+        db.session.rollback()
+        flash('Произошла ошибка при изменении пароля. Попробуйте еще раз', 'error')
+        return redirect(url_for('auth.reset_password', token=token))
+
 @auth.route('/change-email', methods=['GET', 'POST'])
 @login_required
 def change_email():
@@ -529,11 +585,13 @@ def change_email():
                 db.session.commit()
                 
                 try:
-                    send_email(
-                        recipient_email=old_email,
-                        message=f'Ваш email был изменен на {new_email}',
-                        email_type="notification"
-                    )
+                    from website.utils.notices import notice_mode
+                    if notice_mode(current_user.organization_id, 'email_changed') != 'off':
+                        send_email(
+                            recipient_email=old_email,
+                            message=f'Ваш email был изменен на {new_email}',
+                            email_type="notification"
+                        )
                 except Exception as e:
                     current_app.logger.warning(f"Could not send notification to old email: {str(e)}")
                 

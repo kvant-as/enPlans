@@ -956,57 +956,6 @@ def sync_directions_route():
         }), 500
 
 
-@db_bp.route('/upload-statistics', methods=['POST'])
-@csrf.exempt
-def upload_statistics_route():
-    """Загрузка статистики отдельным архивом (ZIP) из панели администратора.
-    Каждый файл внутри должен соблюдать формат имени, который разбирает
-    website.utils.stat_parse (окпо и год в имени, тип отчёта — по содержимому)."""
-    from flask_login import current_user
-    from website import db
-    from website.utils.stat_import import import_stat_archive
-
-    if not current_user.is_authenticated or not getattr(current_user, 'is_admin', False):
-        return jsonify({'success': False, 'message': 'Требуются права администратора'}), 403
-
-    archive = request.files.get('archive')
-    if not archive or not archive.filename:
-        return jsonify({'success': False, 'message': 'Не выбран архив'}), 400
-    if not archive.filename.lower().endswith('.zip'):
-        return jsonify({'success': False, 'message': 'Ожидается ZIP-архив'}), 400
-
-    try:
-        result = import_stat_archive(archive.stream, db, uploaded_by_id=current_user.id)
-    except ValueError as e:
-        return jsonify({'success': False, 'message': str(e)}), 400
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f'Ошибка при импорте архива статистики: {str(e)}')
-        return jsonify({'success': False, 'message': f'Ошибка: {str(e)}'}), 500
-
-    imported, skipped, errors = result['imported'], result['skipped'], result['errors']
-    logger.info(
-        f'Импорт статистики из архива {archive.filename}: '
-        f'{len(imported)} загружено, {len(skipped)} пропущено, {len(errors)} ошибок'
-    )
-
-    message = f'Загружено отчётов: {len(imported)}'
-    if skipped:
-        message += f', пропущено файлов: {len(skipped)}'
-    if errors:
-        message += f', ошибок: {len(errors)} — {"; ".join(errors[:3])}'
-        if len(errors) > 3:
-            message += '…'
-
-    return jsonify({
-        'success': not errors or bool(imported),
-        'message': message,
-        'imported': imported,
-        'skipped': skipped,
-        'errors': errors,
-    }), 200
-
-
 def _stat_upload_file(field='file'):
     """Общие проверки для загрузки файла статистики из админ-панели.
     Возвращает (file, None) или (None, response)."""
@@ -1022,62 +971,65 @@ def _stat_upload_file(field='file'):
     return file, None
 
 
-@db_bp.route('/upload-statistics/12-tek', methods=['POST'])
-@csrf.exempt
-def upload_12tek_route():
-    """Загрузка сводного файла 12-ТЭК (несколько организаций в одном файле,
-    ОКПО — в колонке слева от наименования). Данные организаций, которых
-    нет в справочнике, не загружаются."""
+def _upload_statistics(report_type):
+    """Загрузка сводного файла (много организаций в одном файле, ОКПО — в
+    колонке слева от наименования). Данные организаций, которых нет в
+    справочнике, не загружаются."""
     import io
     from flask_login import current_user
     from website import db
-    from website.utils.stat_import import import_12tek_file
-    from website.utils.stat_parse import StatParseError
+    from website.utils.stat_import import import_stat_file
+    from website.utils.stat_parse import TYPE_LABELS, StatParseError, period_label
 
     file, error = _stat_upload_file()
     if error:
         return error
 
+    label = TYPE_LABELS[report_type]
     try:
-        result = import_12tek_file(io.BytesIO(file.read()), db, uploaded_by_id=current_user.id)
+        result = import_stat_file(io.BytesIO(file.read()), report_type, db, uploaded_by_id=current_user.id)
     except StatParseError as e:
         return jsonify({'success': False, 'message': str(e)}), 400
     except Exception as e:
-        logger.error(f'Ошибка при импорте 12-ТЭК из {file.filename}: {str(e)}')
+        logger.error(f'Ошибка при импорте {label} из {file.filename}: {str(e)}')
         return jsonify({'success': False, 'message': f'Ошибка: {str(e)}'}), 500
 
-    imported, not_found, empty = result['imported'], result['not_found'], result['empty']
-    logger.info(
-        f'Импорт 12-ТЭК {file.filename} ({result["year"]}): загружено {len(imported)}, '
-        f'нет в справочнике {len(not_found)}, без данных {len(empty)}'
-    )
-
-    message = f'12-ТЭК за {result["year"]} год: загружено организаций — {len(imported)}'
+    imported, not_found = result['imported'], result['not_found']
+    message = f'{label} за {period_label(result["months"])} {result["year"]}: загружено организаций — {len(imported)}'
+    if result['kept']:
+        message += f', оставлен прежний отчёт за больший период — {len(result["kept"])}'
     if not_found:
         message += (f', не найдено в справочнике — {len(not_found)} '
                     f'(например: {"; ".join(f"{okpo} {name}" for okpo, name in not_found[:3])}'
                     f'{"…" if len(not_found) > 3 else ""})')
-    if empty:
-        message += f', без данных — {len(empty)}'
+    if result['empty']:
+        message += f', без данных — {len(result["empty"])}'
+    if imported and result['months'] < 12:
+        message += '. Отчёт не за полный год, поэтому с планами сравниваться не будет'
+    logger.info(f'Импорт {file.filename}: {message}')
 
     return jsonify({
         'success': bool(imported),
         'message': message,
         'year': result['year'],
+        'months': result['months'],
         'imported': imported,
+        'kept': result['kept'],
         'not_found': [{'okpo': o, 'name': n} for o, n in not_found],
-        'empty': empty,
+        'empty': result['empty'],
     }), 200
+
+
+@db_bp.route('/upload-statistics/12-tek', methods=['POST'])
+@csrf.exempt
+def upload_12tek_route():
+    return _upload_statistics('12-tek')
 
 
 @db_bp.route('/upload-statistics/4-tek', methods=['POST'])
 @csrf.exempt
 def upload_4tek_route():
-    """Заготовка под загрузку 4-ТЭК — формат файла ещё не согласован."""
-    file, error = _stat_upload_file()
-    if error:
-        return error
-    return jsonify({'success': False, 'message': 'Загрузка 4-ТЭК пока не поддерживается'}), 200
+    return _upload_statistics('4-tek')
 
 
 _TRANSLIT_MAP = {

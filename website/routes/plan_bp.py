@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from flask import (
-    Blueprint, abort, current_app, g, jsonify, render_template, render_template_string, request, flash, redirect, url_for, send_from_directory
+    Blueprint, abort, current_app, g, jsonify, render_template, render_template_string, request, flash, redirect, url_for
 )
 
 from flask_login import (
@@ -9,19 +9,20 @@ from flask_login import (
 )
 
 from common_models import current_utc_time, get_current_application_id
-from website.utils.plans import check_and_create_period_directions, generate_unique_display_code, other_data_indicatorUpdate, to_decimal_1, to_decimal_2, to_decimal_3, update_ChangeTimePlan, validate_period_values
+from website.utils.plans import RETIRED_INDICATOR_CODE, check_and_create_period_directions, generate_unique_display_code, other_data_indicatorUpdate, to_decimal_1, to_decimal_2, to_decimal_5, update_ChangeTimePlan, validate_period_values
 from website.routes.auth import user_with_all_params
-from website.routes.views import owner_only, reader_forbidden, historical_forbidden, org_head_forbidden
+from website.routes.views import can_view_plan, owner_only, reader_forbidden, historical_forbidden, org_head_forbidden
 from website.sessions import session_required
-from website.user import send_email
+from website.utils.notices import notify
 
-from website.utils.event import process_event_data, create_event_record, update_double_effect_payback
-from website.utils.teo import save_teo_file, delete_teo_file
+from website.utils.currency_rates import NBRB_FIRST_DATE, fetch_nbrb_rate, parse_rate_date
+from website.utils.event import check_eff_rub, check_event_form, create_event_record, event_cell_form, increase_eff_rub, new_direction, parse_number_with_comma, parse_usd_rate, process_event_data, recalculate_plan_rub, update_double_effect_payback
+from website.utils.teo import MAX_PLAN_FILES, MAX_TEO_FILES, PLAN_FILE_MAX_SIZE, add_plan_files, add_teo_files
 
 from ..ecp import CHECK_REQUIRED, CertificateError, check_certificate, check_response, take_sign_check
 
 from .. import db
-from ..models import Direction, Indicator, IndicatorUsage, Notification, Plan, PlanApprovalPath, PlanColumnConfig, PlanExecutor, PlanTicket, Event, Organization, User
+from ..models import Direction, Indicator, IndicatorUsage, Plan, PlanApprovalPath, PlanColumnConfig, PlanExecutor, PlanFile, PlanTicket, Event, EventFile, Organization, User
 
 import logging
 from sqlalchemy.exc import SQLAlchemyError
@@ -61,7 +62,7 @@ def plan_actions(token):
     в самом шаблоне: разработчик плана видит плитки действий и историю
     переписки только для чтения, проверяющий (текущий этап согласования) —
     чат с возможностью писать и менять статус."""
-    from website.utils.plans import get_audit_context, get_signer_candidates
+    from website.utils.plans import can_edit_plan_data, get_audit_context, get_signer_candidates
     current_plan = g.current_plan
     audit_ctx = get_audit_context(current_plan, current_user)
 
@@ -122,8 +123,87 @@ def plan_actions(token):
         plan_executor_candidates=plan_executor_candidates,
         plan_forward_candidates=plan_forward_candidates,
         cancel_send_deadline_passed=cancel_send_deadline_passed,
+        plan_files=[f.as_dict() for f in current_plan.files],
+        can_edit_files=can_edit_plan_data(current_user, current_plan),
+        max_plan_files=MAX_PLAN_FILES,
+        plan_file_max_mb=PLAN_FILE_MAX_SIZE // (1024 * 1024),
         **audit_ctx
     )
+
+
+@plan_bp.route('/files/<token>', methods=['POST'])
+@user_with_all_params()
+@login_required
+@session_required
+@owner_only
+def upload_plan_files(token):
+    """Прикрепляет файлы к плану — окно «Файлы плана» на странице «Действия»."""
+    from website.utils.plans import plan_edit_denial
+    current_plan = g.current_plan
+    denial = plan_edit_denial(current_user, current_plan)
+    if denial:
+        return jsonify({'success': False, 'message': denial}), 403
+
+    files = [f for f in request.files.getlist('files') if f.filename]
+    if not files:
+        return jsonify({'success': False, 'message': 'Файл не выбран'}), 400
+
+    try:
+        add_plan_files(current_plan, files)
+        db.session.commit()
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f'Error uploading files for plan {token}: {e}', exc_info=True)
+        return jsonify({'success': False, 'message': 'Не удалось прикрепить файлы. Повторите попытку.'}), 500
+
+    return jsonify({
+        'success': True,
+        'message': 'Файл прикреплён' if len(files) == 1 else f'Прикреплено файлов: {len(files)}',
+        'files': [f.as_dict() for f in current_plan.files],
+    })
+
+
+@plan_bp.route('/files/<token>/<int:file_id>', methods=['GET'])
+@user_with_all_params()
+@login_required
+@session_required
+@owner_only
+def get_plan_file(token, file_id):
+    """Отдаёт файл плана. Параметры — как у get_event_teo."""
+    from website.utils.office_pdf import send_attachment
+    plan_file = PlanFile.query.filter_by(id=file_id, plan_id=g.current_plan.id).first_or_404()
+    return send_attachment(
+        current_app.config['PLAN_FILES_UPLOAD_FOLDER'], plan_file.filename, plan_file.original_name)
+
+
+@plan_bp.route('/files/<token>/<int:file_id>', methods=['DELETE'])
+@user_with_all_params()
+@login_required
+@session_required
+@owner_only
+def delete_plan_file(token, file_id):
+    from website.utils.plans import plan_edit_denial
+    current_plan = g.current_plan
+    denial = plan_edit_denial(current_user, current_plan)
+    if denial:
+        return jsonify({'success': False, 'message': denial}), 403
+
+    plan_file = PlanFile.query.filter_by(id=file_id, plan_id=current_plan.id).first_or_404()
+    try:
+        db.session.delete(plan_file)
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f'Error deleting file {file_id} of plan {token}: {e}', exc_info=True)
+        return jsonify({'success': False, 'message': 'Не удалось удалить файл. Повторите попытку.'}), 500
+
+    return jsonify({
+        'success': True, 'message': 'Файл удалён',
+        'files': [f.as_dict() for f in current_plan.files],
+    })
 
 
 PLAN_EXECUTORS_MAX = 2
@@ -455,11 +535,7 @@ def submit_for_signature(token):
     ))
     db.session.commit()
 
-    db.session.add(Notification(
-        user_id=signer.id,
-        message=f'План на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(signer.id, f'План на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     flash('План направлен руководителю на подпись', 'success')
@@ -625,11 +701,7 @@ def forward_internal_signature(token):
     current_plan.pending_signer_user_id = target.id
     db.session.commit()
 
-    db.session.add(Notification(
-        user_id=target.id,
-        message=f'План на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(target.id, f'План на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -760,11 +832,7 @@ def internal_return(token):
     db.session.commit()
 
     if submitted_by_id:
-        db.session.add(Notification(
-            user_id=submitted_by_id,
-            message=f'План на {current_plan.year} год возвращён на доработку: {note[:100]}',
-            created_at=current_utc_time(),
-        ))
+        notify(submitted_by_id, f'План на {current_plan.year} год возвращён на доработку: {note[:100]}', 'plan_rework', current_plan)
         db.session.commit()
 
     flash('План возвращён на доработку', 'success')
@@ -945,11 +1013,7 @@ def step_submit_for_signature(token):
         flash('Решение подготовлено: подпишите его ЭЦП или отправьте руководителю организации', 'success')
         return redirect(url_for('plan_bp.plan_actions', token=token))
 
-    db.session.add(Notification(
-        user_id=signer.id,
-        message=f'Решение по плану на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(signer.id, f'Решение по плану на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     flash('Решение направлено руководителю на подпись', 'success')
@@ -1143,11 +1207,7 @@ def step_internal_return(token):
     db.session.commit()
 
     if submitted_by_id:
-        db.session.add(Notification(
-            user_id=submitted_by_id,
-            message=f'Решение по плану на {current_plan.year} год возвращено на повторное рассмотрение',
-            created_at=current_utc_time(),
-        ))
+        notify(submitted_by_id, f'Решение по плану на {current_plan.year} год возвращено на повторное рассмотрение', 'plan_rework', current_plan)
         db.session.commit()
 
     flash('Решение возвращено на повторное рассмотрение', 'success')
@@ -1198,11 +1258,7 @@ def step_forward_signature(token):
 
     db.session.commit()
 
-    db.session.add(Notification(
-        user_id=signer.id,
-        message=f'Решение по плану на {current_plan.year} год ожидает вашей подписи',
-        created_at=current_utc_time(),
-    ))
+    notify(signer.id, f'Решение по плану на {current_plan.year} год ожидает вашей подписи', 'plan_sign', current_plan)
     db.session.commit()
 
     flash('Решение направлено руководителю организации на подпись', 'success')
@@ -1253,15 +1309,8 @@ def plan_indicators(token):
 
     indicators_non_mandatory = (Indicator.query
         .filter_by(IsMandatory=False)
-        .filter(
-            db.or_(
-                Indicator.is_custom == True,
-                ~Indicator.id.in_(
-                    db.session.query(IndicatorUsage.id_indicator)
-                    .filter(IndicatorUsage.id_plan == current_plan.id)
-                )
-            )
-        )
+        .filter(Indicator.code.is_distinct_from(RETIRED_INDICATOR_CODE))
+        .order_by(Indicator.Group, Indicator.RowN)
         .all()
     )
     return render_template('plan_indicators.html',  
@@ -1337,7 +1386,7 @@ def process_indicator_data(indicator, QYearBeforePrev_ed, QYearPrev_ed, QYearCur
         if not value:
             return None
         value = str(value).replace(',', '.')
-        return to_decimal_3(value)
+        return to_decimal_5(value)
     
     # Коэффициент переводит натуральную величину в т у.т. — если сама
     # единица измерения показателя уже "т у.т." или "%", пересчитывать
@@ -1446,12 +1495,35 @@ def process_indicator_data(indicator, QYearBeforePrev_ed, QYearPrev_ed, QYearCur
         'coeff_current': coeff_current,
         'is_local': is_local_value,
         'is_renewable': is_renewable_value,
-        'note': name_other
+        # Своё наименование бывает только у видов топлива.
+        'note': name_other if indicator.Group == 1 else ''
     }
     
     current_app.logger.info(f'[process_indicator_data] Final result: {result}')
     
     return result, None
+
+def _repeated_fuel_error(plan, indicator, name, usage_id=None):
+    """Один вид топлива можно добавить несколько раз, но строки должны
+    отличаться наименованием — иначе их не различить в плане и отчётах."""
+    if indicator.IsMandatory or indicator.is_custom:
+        return None
+    for usage in plan.indicators_usage:
+        if indicator.Group != 1 and usage.id_indicator == indicator.id and usage.id != usage_id:
+            return f'Строка «{indicator.name}» уже есть в плане. Измените значения в ней.'
+        if (usage.id_indicator == indicator.id and usage.id != usage_id
+                and (usage.note or '').strip().lower() == name.lower()):
+            if name:
+                return f'«{indicator.name}» с наименованием «{name}» уже есть в плане. Укажите другое наименование.'
+            return f'«{indicator.name}» уже есть в плане. Укажите наименование, чтобы отличать строки.'
+    return None
+
+
+def _server_error(what):
+    """Текст для непредвиденной ошибки: подробности — в журнале, по времени их
+    найдёт техподдержка."""
+    return f'{what} из-за ошибки на сервере ({current_utc_time():%d.%m.%Y %H:%M} UTC). Повторите, а если не поможет, сообщите это время в техподдержку.'
+
 
 def _is_ajax_request():
     return request.headers.get('X-Requested-With') == 'XMLHttpRequest'
@@ -1485,7 +1557,7 @@ def create_indicator(token):
         QYearCurrent_ed = to_decimal_2(request.form.get('QYearCurrent'))
         id_indicator = request.form.get('id_indicator')
         fuel_category = request.form.get('fuel_category')
-        name_other = str(request.form.get('name_other'))
+        name_other = (request.form.get('name_other') or '').strip()
         
         custom_coeff_before = request.form.get('custom_coeff_before')
         custom_coeff_prev = request.form.get('custom_coeff_prev')
@@ -1497,11 +1569,20 @@ def create_indicator(token):
             current_app.logger.warning('Empty indicator')
             return _indicator_action_response(token, 'Пустой показатель', 'error')
 
-        indicator = Indicator.query.filter_by(id=id_indicator).first()
+        indicator = Indicator.query.filter(
+            Indicator.id == id_indicator, Indicator.code.is_distinct_from(RETIRED_INDICATOR_CODE)
+        ).first()
 
         if not indicator:
             current_app.logger.warning(f'Indicator with id {id_indicator} not found')
             return _indicator_action_response(token, 'Показатель не найден', 'error')
+
+        if indicator.IsMandatory:
+            return _indicator_action_response(token, 'Этот показатель уже есть в каждом плане', 'error')
+
+        error = _repeated_fuel_error(current_plan, indicator, name_other)
+        if error:
+            return _indicator_action_response(token, error, 'error')
 
         data, error = process_indicator_data(
             indicator, QYearBeforePrev_ed, QYearPrev_ed, QYearCurrent_ed,
@@ -1538,7 +1619,7 @@ def create_indicator(token):
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error creating indicator: {str(e)}', exc_info=True)
-        return _indicator_action_response(token, f'Ошибка при добавлении показателя: {str(e)}', 'error')
+        return _indicator_action_response(token, _server_error('Показатель не добавлен'), 'error')
 
 
 @plan_bp.route('/edit-indicator/<token>', methods=['POST'])
@@ -1564,12 +1645,22 @@ def edit_indicator(token):
         
         indicator = indicator_usage.indicator
         indicator_code = indicator.code
+        if indicator_code == RETIRED_INDICATOR_CODE:
+            return _indicator_action_response(token, 'Показатель исключён из справочника', 'error')
+
+        name_other = (request.form.get('name_other') or '').strip()
+
+        # Строка, у которой наименование не меняли, сохраняется всегда.
+        error = None
+        if name_other != (indicator_usage.note or '').strip():
+            error = _repeated_fuel_error(current_plan, indicator, name_other, indicator_usage.id)
+        if error:
+            return _indicator_action_response(token, error, 'error')
         
         QYearBeforePrev_ed = to_decimal_2(request.form.get('QYearBeforePrev'))
         QYearPrev_ed = to_decimal_2(request.form.get('QYearPrev'))
         QYearCurrent_ed = to_decimal_2(request.form.get('QYearCurrent'))
         fuel_category = request.form.get('fuel_category')
-        name_other = str(request.form.get('name_other'))
         
         custom_coeff_before = request.form.get('custom_coeff_before')
         custom_coeff_prev = request.form.get('custom_coeff_prev')
@@ -1626,8 +1717,10 @@ def edit_indicator(token):
 
             indicator_usage.QYearCurrent = data['QYearCurrent']
         else:
-            indicator_usage.QYearBeforePrev = data['QYearBeforePrev']
-            indicator_usage.QYearPrev = data['QYearPrev']
+            # Строки 5 и 6 заполняются только за год плана.
+            if indicator.Group not in (5, 6):
+                indicator_usage.QYearBeforePrev = data['QYearBeforePrev']
+                indicator_usage.QYearPrev = data['QYearPrev']
             indicator_usage.QYearCurrent = data['QYearCurrent']
         
         indicator_usage.is_local = data['is_local']
@@ -1649,7 +1742,7 @@ def edit_indicator(token):
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error editing indicator: {str(e)}', exc_info=True)
-        return _indicator_action_response(token, f'Ошибка при редактировании показателя: {str(e)}', 'error')
+        return _indicator_action_response(token, _server_error('Показатель не сохранён'), 'error')
     
     
 @plan_bp.route('/delete-indicator/<int:id>', methods=['POST'])
@@ -1728,7 +1821,10 @@ def plan_event(event_type, token):
                         directions=directions,
                         # SendModal=current_plan.is_control,
                         context_menu=True,
-                        has_events=has_events
+                        has_events=has_events,
+                        rate_date_min=NBRB_FIRST_DATE,
+                        rate_date_max=current_utc_time().date(),
+                        teo_max_files=MAX_TEO_FILES
                     )
     
 def update_period_eff_values(plan_id, event_type):
@@ -1815,9 +1911,7 @@ def create_event(token):
         db.session.add(new_event)
         db.session.flush()
 
-        teo_file = request.files.get('teo_file')
-        if teo_file and teo_file.filename:
-            save_teo_file(new_event, teo_file)
+        add_teo_files(new_event, request.files.getlist('teo_file'))
 
         db.session.commit()
 
@@ -1837,7 +1931,54 @@ def create_event(token):
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error creating event for plan_id={current_plan.id}: {str(e)}', exc_info=True)
-        return _event_action_response('Ошибка при добавлении мероприятия', 'error', event_type, token)
+        return _event_action_response(_server_error('Мероприятие не добавлено'), 'error', event_type, token)
+
+@plan_bp.route('/usd-rate/<token>', methods=['POST'])
+@user_with_all_params()
+@login_required
+@owner_only
+@session_required
+@historical_forbidden
+@org_head_forbidden
+@reader_forbidden
+def change_usd_rate(token):
+    """Новый курс доллара для плана с пересчётом мероприятий: официальный на
+    дату rate_date (сервер берёт его сам) или введённый вручную usd_rate,
+    если ручной ввод открыт (MANUAL_USD_RATE)."""
+    from website.utils.plans import plan_edit_denial
+    current_plan = g.current_plan
+    denial = plan_edit_denial(current_user, current_plan)
+    if denial:
+        return jsonify({'success': False, 'message': denial}), 403
+
+    try:
+        rate_date = None
+        if request.form.get('rate_date'):
+            rate_date = parse_rate_date(request.form['rate_date'])
+            usd_rate = fetch_nbrb_rate(rate_date)
+        elif current_app.config['MANUAL_USD_RATE']:
+            usd_rate = parse_usd_rate(request.form.get('usd_rate'))
+        else:
+            raise ValueError('Ввод курса вручную временно недоступен. Выберите дату курса.')
+        recalculated, kept = recalculate_plan_rub(current_plan, usd_rate)
+        current_plan.usd_rate_date = rate_date
+        # Коммитит курс, мероприятия и время изменения плана вместе.
+        update_ChangeTimePlan(current_plan.id)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f'Error changing USD rate for plan_id={current_plan.id}: {e}', exc_info=True)
+        return jsonify({'success': False, 'message': _server_error('Курс не изменён')}), 500
+
+    message = (f'Курс на {rate_date:%d.%m.%Y}: {str(usd_rate).replace(".", ",")}.' if rate_date else 'Курс изменён.')
+    message += f' Пересчитано мероприятий: {recalculated}.'
+    if kept:
+        message += f' С эффектом в рублях, введённым вручную, оставлено без изменений: {kept}.'
+    return jsonify({'success': True, 'message': message, 'usd_rate': float(usd_rate),
+                    'rate_date': rate_date.strftime('%d.%m.%Y') if rate_date else None})
+
 
 @plan_bp.route('/edit-event/<int:id>', methods=['POST'])
 @user_with_all_params()
@@ -1861,6 +2002,7 @@ def edit_event(id):
         if current_plan.is_historical:
             return _event_action_response('Это архивная версия плана — только для просмотра', 'error')
 
+        from website.utils.currency_rates import get_plan_toe_cost
         from website.utils.plans import plan_edit_denial
         denial = plan_edit_denial(current_user, current_plan)
         if denial:
@@ -1868,7 +2010,16 @@ def edit_event(id):
 
         event_type = request.form.get('event_type') or 'saving'
         edit_type = request.form.get('edit_type') or 'full'
-        
+        form = request.form
+        notice = None
+
+        if edit_type == 'cell':
+            # Правка одной ячейки таблицы.
+            if current_event.direction and current_event.direction.code in ('0001', '0002', '0003', '0004'):
+                raise ValueError('Это поле нельзя изменить в таблице')
+            event_type = 'increase' if current_event.is_increase else 'saving'
+            form, notice = event_cell_form(current_event, request.form.get('field'), request.form.get('value'))
+
         if edit_type == 'period':
             eff_curr_year_str = request.form.get('EffCurrYear')
             if eff_curr_year_str and eff_curr_year_str.strip():
@@ -1894,27 +2045,32 @@ def edit_event(id):
             current_app.logger.info(f'Updated period EffCurrYear for event {id}: {EffCurrYear}')
             
         else:
-            name = request.form.get('name') or None
-            Volume_value = request.form.get('Volume')
-            ExpectedQuarter_value = request.form.get('ExpectedQuarter')
-            EffTut = to_decimal_2(request.form.get('EffTut'))
-            EffCurrYear = to_decimal_2(request.form.get('EffCurrYear'))
+            check_event_form(form)
+
+            # Код направления меняется отдельно от остальных полей: их значения
+            # сохраняются, а расчёт ниже идёт по правилам нового кода.
+            direction = new_direction(current_event, form.get('id_direction'))
+            if direction:
+                current_event.display_code = generate_unique_display_code(direction.code, current_plan.id, direction.id)
+                current_event.direction = direction
+
+            name = form.get('name') or None
+            Volume_value = form.get('Volume')
+            ExpectedQuarter_value = form.get('ExpectedQuarter')
+            EffTut = to_decimal_2(form.get('EffTut'))
+            EffCurrYear = to_decimal_2(form.get('EffCurrYear'))
 
             # При объёме внедрения = 1 мероприятие не может внедряться "в
             # течение" нескольких кварталов — только в одном конкретном.
             if Volume_value and ExpectedQuarter_value and '-' in ExpectedQuarter_value:
-                try:
-                    volume_int = int(float(Volume_value))
-                except (TypeError, ValueError):
-                    volume_int = None
-                if volume_int == 1:
+                if parse_number_with_comma(Volume_value) == 1:
                     return _event_action_response(
                         'При объёме внедрения, равном 1, ожидаемый срок внедрения мероприятия должен '
                         'быть одним конкретным кварталом (1, 2, 3 или 4), а не диапазоном.',
                         'error', event_type, current_plan.token
                     )
 
-            event_category = request.form.get('event_category')
+            event_category = form.get('event_category')
             current_app.logger.info(f'event_category from form: {event_category}')
             
             if event_category == 'local':
@@ -1929,29 +2085,30 @@ def edit_event(id):
             
             current_app.logger.info(f'is_local={is_local}, is_corrected={is_corrected}')
             
-            is_double_effect = current_event.is_econom and current_event.is_increase
-            
-            if is_double_effect and current_event.is_econom:
+            # «Двойной эффект» в Части 2: финансирование указывают в Части 3.
+            is_double_effect = not current_event.is_increase and current_event.direction.is_increase
+
+            if is_double_effect:
                 BudgetState = BudgetRep = BudgetLoc = BudgetOther = MoneyOwn = MoneyLoan = MoneyOther = 0
                 VolumeFinCurrentYear = 0
                 ObchVolumeFin = 0
                 
                 USD_RATE = float(current_plan.usd_rate) if current_plan.usd_rate else 2.75
-                COST_PER_TOE_USD = float(current_plan.cost_per_toe_usd) if current_plan.cost_per_toe_usd else 260.0
+                COST_PER_TOE_USD = float(get_plan_toe_cost(current_plan))
                 EffRub = int(float(EffTut) * COST_PER_TOE_USD * USD_RATE)
                 Payback = to_decimal_1(0)
                 
                 current_app.logger.info(f'Double effect saving event: financing blocked')
                 
             else:
-                ObchVolumeFin = to_decimal_2(request.form.get('ObchVolumeFin'))
-                BudgetState = to_decimal_2(request.form.get('BudgetState'))
-                BudgetRep = to_decimal_2(request.form.get('BudgetRep'))
-                BudgetLoc = to_decimal_2(request.form.get('BudgetLoc'))
-                BudgetOther = to_decimal_2(request.form.get('BudgetOther'))
-                MoneyOwn = to_decimal_2(request.form.get('MoneyOwn'))
-                MoneyLoan = to_decimal_2(request.form.get('MoneyLoan'))
-                MoneyOther = to_decimal_2(request.form.get('MoneyOther'))
+                ObchVolumeFin = to_decimal_2(form.get('ObchVolumeFin'))
+                BudgetState = to_decimal_2(form.get('BudgetState'))
+                BudgetRep = to_decimal_2(form.get('BudgetRep'))
+                BudgetLoc = to_decimal_2(form.get('BudgetLoc'))
+                BudgetOther = to_decimal_2(form.get('BudgetOther'))
+                MoneyOwn = to_decimal_2(form.get('MoneyOwn'))
+                MoneyLoan = to_decimal_2(form.get('MoneyLoan'))
+                MoneyOther = to_decimal_2(form.get('MoneyOther'))
 
                 VolumeFinCurrentYear = BudgetState + BudgetRep + BudgetLoc + BudgetOther + MoneyOwn + MoneyLoan + MoneyOther
 
@@ -1961,29 +2118,30 @@ def edit_event(id):
                 direction_code = current_event.direction.code if current_event.direction else None
                 is_manual_eff_rub = current_event.is_econom and not current_event.is_increase and direction_code == '1013'
 
+                USD_RATE = float(current_plan.usd_rate) if current_plan.usd_rate else 2.75
+                COST_PER_TOE_USD = float(get_plan_toe_cost(current_plan))
                 if is_manual_eff_rub:
-                    EffRub = int(to_decimal_2(request.form.get('EffRub')))
+                    EffRub = int(to_decimal_2(form.get('EffRub')))
+                elif current_event.is_increase:
+                    EffRub = increase_eff_rub(current_event, EffTut, int(to_decimal_2(form.get('EffRub'))),
+                                              COST_PER_TOE_USD * USD_RATE)
                 else:
-                    USD_RATE = float(current_plan.usd_rate) if current_plan.usd_rate else 2.75
-                    COST_PER_TOE_USD = float(current_plan.cost_per_toe_usd) if current_plan.cost_per_toe_usd else 260.0
                     EffRub = int(float(EffTut) * COST_PER_TOE_USD * USD_RATE)
 
                 if is_manual_eff_rub or current_event.is_increase:
                     # Графа 10 в Части 3 (для всех направлений) и в Части 2
                     # по коду 1013 — тоже напрямую от юрлица, не по формуле.
-                    Payback = to_decimal_1(request.form.get('Payback'))
+                    Payback = to_decimal_1(form.get('Payback'))
                 elif EffRub > 0:
                     payback_value = float(ObchVolumeFin) / float(EffRub)
-                    if payback_value < 0.01:
-                        Payback = to_decimal_1(0.1)
-                    else:
-                        Payback = to_decimal_1(payback_value)
+                    Payback = to_decimal_1(0.1 if 0 < payback_value < 0.1 else payback_value)
                 else:
                     Payback = to_decimal_1(0)
 
                 current_app.logger.info(f'Regular event calculation: EffRub={EffRub}, Payback={Payback}')
 
-            Volume = int(float(Volume_value)) if Volume_value and Volume_value.strip() else None
+            check_eff_rub(EffRub)
+            Volume = parse_number_with_comma(Volume_value)
             ExpectedQuarter = ExpectedQuarter_value if ExpectedQuarter_value and ExpectedQuarter_value.strip() else None
             
             current_event.name = name
@@ -2005,9 +2163,7 @@ def edit_event(id):
             current_event.is_local = is_local
             current_event.is_corrected = is_corrected
 
-            teo_file = request.files.get('teo_file')
-            if teo_file and teo_file.filename:
-                save_teo_file(current_event, teo_file)
+            add_teo_files(current_event, request.files.getlist('teo_file'))
 
             current_app.logger.info(f'Updated all fields for event {id}, is_local={is_local}, is_corrected={is_corrected}')
 
@@ -2021,12 +2177,18 @@ def edit_event(id):
 
         current_app.logger.info(f'Event {id} updated successfully')
 
+        if edit_type == 'cell':
+            return jsonify({'success': True, 'message': 'Мероприятие изменено', 'notice': notice})
         return _event_action_response('Мероприятие изменено', 'success', event_type, current_plan.token)
 
+    except ValueError as e:
+        db.session.rollback()
+        current_app.logger.warning(f'Event {id} not saved: {e}')
+        return _event_action_response(str(e), 'error')
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f'Error editing event {id}: {str(e)}', exc_info=True)
-        return _event_action_response(f'Ошибка при редактировании мероприятия: {str(e)}', 'error')
+        return _event_action_response(_server_error('Мероприятие не сохранено'), 'error')
 
 @plan_bp.route('/delete-eventes/<int:id>', methods=['POST'])
 @user_with_all_params()
@@ -2086,27 +2248,23 @@ def delete_eventes(id):
     other_data_indicatorUpdate(current_plan.id)
     return _event_action_response('Мероприятие успешно удалено', 'success', event_type, current_plan.token)
 
-@plan_bp.route('/event/<int:id>/teo', methods=['GET'])
+@plan_bp.route('/event/<int:id>/teo/<int:file_id>', methods=['GET'])
 @user_with_all_params()
 @login_required
 @session_required
-def get_event_teo(id):
+def get_event_teo(id, file_id):
     """Отдаёт файл ТЭО мероприятия. ?download=1 — принудительное скачивание
-    (Content-Disposition: attachment), иначе — показ прямо в браузере (для
-    .pdf) там, где это возможно."""
-    current_event = Event.query.get_or_404(id)
-    if not current_event.teo_filename:
+    (Content-Disposition: attachment), ?preview=1 — PDF-копия файла Word для
+    просмотра, иначе — показ прямо в браузере там, где это возможно."""
+    teo_file = EventFile.query.filter_by(id=file_id, event_id=id).first_or_404()
+    # В адресе только номера, без token плана, поэтому владельца проверяем здесь.
+    # Чужому отвечаем так же, как если бы файла не было.
+    if not can_view_plan(current_user, teo_file.event.plan):
         abort(404)
 
-    folder = current_app.config['TEO_UPLOAD_FOLDER']
-    as_attachment = request.args.get('download') == '1'
-
-    return send_from_directory(
-        folder,
-        current_event.teo_filename,
-        as_attachment=as_attachment,
-        download_name=current_event.teo_original_name or current_event.teo_filename
-    )
+    from website.utils.office_pdf import send_attachment
+    return send_attachment(
+        current_app.config['TEO_UPLOAD_FOLDER'], teo_file.filename, teo_file.original_name)
 
 @plan_bp.route('/event/<int:id>/teo', methods=['POST'])
 @user_with_all_params()
@@ -2114,7 +2272,7 @@ def get_event_teo(id):
 @session_required
 @reader_forbidden
 def upload_event_teo(id):
-    """Прикрепление/замена файла ТЭО прямо из графы 20 таблицы мероприятий,
+    """Прикрепление файлов ТЭО прямо из графы 20 таблицы мероприятий,
     без открытия модалки редактирования."""
     current_event = Event.query.get_or_404(id)
 
@@ -2126,17 +2284,16 @@ def upload_event_teo(id):
     if denial:
         return jsonify({'success': False, 'message': denial}), 403
 
-    teo_file = request.files.get('teo_file')
-    if not teo_file or not teo_file.filename:
+    teo_files = [f for f in request.files.getlist('teo_file') if f.filename]
+    if not teo_files:
         return jsonify({'success': False, 'message': 'Файл не выбран'}), 400
 
     try:
-        save_teo_file(current_event, teo_file)
+        add_teo_files(current_event, teo_files)
         db.session.commit()
         return jsonify({
             'success': True,
-            'message': 'Файл ТЭО прикреплён',
-            'teo_original_name': current_event.teo_original_name
+            'message': 'Файл ТЭО прикреплён' if len(teo_files) == 1 else f'Прикреплено файлов ТЭО: {len(teo_files)}',
         })
     except ValueError as e:
         db.session.rollback()
@@ -2146,13 +2303,14 @@ def upload_event_teo(id):
         current_app.logger.error(f'Error uploading TEO file for event {id}: {str(e)}', exc_info=True)
         return jsonify({'success': False, 'message': 'Ошибка при загрузке файла ТЭО'}), 400
 
-@plan_bp.route('/event/<int:id>/teo', methods=['DELETE'])
+@plan_bp.route('/event/<int:id>/teo/<int:file_id>', methods=['DELETE'])
 @user_with_all_params()
 @login_required
 @session_required
 @reader_forbidden
-def delete_event_teo(id):
-    current_event = Event.query.get_or_404(id)
+def delete_event_teo(id, file_id):
+    teo_file = EventFile.query.filter_by(id=file_id, event_id=id).first_or_404()
+    current_event = teo_file.event
 
     if current_event.plan.is_historical:
         return jsonify({'success': False, 'message': 'Это архивная версия плана — только для просмотра'}), 403
@@ -2163,7 +2321,7 @@ def delete_event_teo(id):
         return jsonify({'success': False, 'message': denial}), 403
 
     try:
-        delete_teo_file(current_event)
+        db.session.delete(teo_file)
         db.session.commit()
         return jsonify({'success': True, 'message': 'Файл ТЭО удалён'})
     except Exception as e:

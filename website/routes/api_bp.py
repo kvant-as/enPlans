@@ -2,13 +2,14 @@ import logging
 from venv import logger
 from flask import current_app, g, request, jsonify, Blueprint, render_template_string
 from flask_login import current_user, login_required
-from sqlalchemy.orm import contains_eager, joinedload
+from sqlalchemy.orm import contains_eager, joinedload, selectinload
 
 from website.routes.auth import user_with_all_params, login_or_registration_required
 from website.routes.views import owner_only
 from website.sessions import session_required, set_session_cookie, build_session_info
 from common_models import current_utc_time, get_current_application_id
-from website.utils.plans import get_filtered_plans
+from website.utils.event import event_locked_fields
+from website.utils.plans import RETIRED_INDICATOR_CODE, can_edit_plan_data, get_display_tut, get_filtered_plans, is_whole_unit
 
 from ..models import Direction, Indicator, IndicatorUsage, News, Notification, Organization, Region, Event, StatPlan, StatPlanValue, User
 from .. import db
@@ -65,7 +66,7 @@ def api_get_plans():
 
         plans, total_count, status_counts = get_filtered_plans(
             current_user, status_filter, year_filter, search_name, search_ynp, region_id,
-            search_approver_org, page, per_page
+            search_approver_org, page, per_page, sent_sort=request.args.get('sent_sort', '')
         )
         
         # Единое отображение карточки плана для всех типов пользователей
@@ -360,6 +361,8 @@ def get_event(id):
 def get_indicator_api(id):
     try:
         indicator_usage = IndicatorUsage.query.get_or_404(id)
+        if indicator_usage.indicator.code == RETIRED_INDICATOR_CODE:
+            return jsonify({'error': 'Показатель не найден'}), 404
         
         coeff_before = indicator_usage.coeff_before_prev if indicator_usage.coeff_before_prev is not None else indicator_usage.indicator.CoeffToTut
         coeff_prev = indicator_usage.coeff_prev if indicator_usage.coeff_prev is not None else indicator_usage.indicator.CoeffToTut
@@ -373,6 +376,7 @@ def get_indicator_api(id):
             'note': indicator_usage.note,
             'group': float(indicator_usage.indicator.Group) if indicator_usage.indicator.Group else None,
             'is_custom': indicator_usage.indicator.is_custom,
+            'is_mandatory': indicator_usage.indicator.IsMandatory,
             'unit_name': indicator_usage.indicator.unit.name if indicator_usage.indicator.unit else '',
             'CoeffToTut': float(indicator_usage.indicator.CoeffToTut) if indicator_usage.indicator.CoeffToTut else 0,
             'coeff_before_prev': float(indicator_usage.coeff_before_prev) if indicator_usage.coeff_before_prev else None,
@@ -412,12 +416,16 @@ def get_indicators_data(token):
     current_plan_indicators = (IndicatorUsage.query
                 .join(Indicator, IndicatorUsage.id_indicator == Indicator.id)
                 .options(contains_eager(IndicatorUsage.indicator).joinedload(Indicator.unit))
-                .filter(IndicatorUsage.id_plan == current_plan.id)
-                .order_by(Indicator.Group.asc(), Indicator.RowN.asc())
+                .filter(IndicatorUsage.id_plan == current_plan.id,
+                        Indicator.code.is_distinct_from(RETIRED_INDICATOR_CODE))
+                .order_by(Indicator.Group.asc(), Indicator.RowN.asc(), IndicatorUsage.id.asc())
                 .all())
     
+    display_tut = get_display_tut(current_plan_indicators)
+
     indicators_data = []
     for row in current_plan_indicators:
+        tut_before, tut_prev, tut_current = display_tut[row.id]
         coeff_before = row.coeff_before_prev if row.coeff_before_prev is not None else row.indicator.CoeffToTut
         coeff_prev = row.coeff_prev if row.coeff_prev is not None else row.indicator.CoeffToTut
         coeff_current = row.coeff_current if row.coeff_current is not None else row.indicator.CoeffToTut
@@ -425,6 +433,9 @@ def get_indicators_data(token):
         QYearBeforePrev_unit = float(row.QYearBeforePrev / coeff_before) if row.QYearBeforePrev and coeff_before else 0
         QYearPrev_unit = float(row.QYearPrev / coeff_prev) if row.QYearPrev and coeff_prev else 0
         QYearCurrent_unit = float(row.QYearCurrent / coeff_current) if row.QYearCurrent and coeff_current else 0
+        if row.indicator.code in ('1101', '1796', '1797', '260'):
+            # Итоги: единица и есть т у.т., показываем то же число.
+            QYearBeforePrev_unit, QYearPrev_unit, QYearCurrent_unit = map(float, display_tut[row.id])
         
         indicators_data.append({
             'id': row.id,
@@ -433,6 +444,7 @@ def get_indicators_data(token):
             'name': row.indicator.name,
             'note': row.note,
             'unit_name': row.indicator.unit.name,
+            'unit_is_whole': is_whole_unit(row.indicator.unit.name),
             'group': float(row.indicator.Group) if row.indicator.Group else None,
             'row_n': row.indicator.RowN,
             'coeff_before_prev': float(row.coeff_before_prev) if row.coeff_before_prev else None,
@@ -458,19 +470,16 @@ def get_indicators_data(token):
 
 
             'QYearBeforePrev_unit': QYearBeforePrev_unit,
-            'QYearBeforePrev_tut': float(row.QYearBeforePrev) if row.QYearBeforePrev else 0,
+            'QYearBeforePrev_tut': float(tut_before),
 
             'QYearPrev_unit': QYearPrev_unit,
-            'QYearPrev_tut': float(row.QYearPrev) if row.QYearPrev else 0,
+            'QYearPrev_tut': float(tut_prev),
 
             'QYearCurrent_unit': QYearCurrent_unit,
-            'QYearCurrent_tut': float(row.QYearCurrent) if row.QYearCurrent else 0,
+            'QYearCurrent_tut': float(tut_current),
 
-            # is not None, а не просто truthy — иначе разница всегда "0",
-            # если один из годов равен нулю (Decimal('0') ложен в Python).
-            'difference': (float(row.QYearCurrent - row.QYearPrev)
-                           if row.QYearCurrent is not None and row.QYearPrev is not None
-                           else 0)
+            # Разница показанных значений, чтобы строка сходилась на глаз.
+            'difference': float(tut_current - tut_prev)
         })
     
     return jsonify({
@@ -507,7 +516,7 @@ def get_events_data(token):
 
     original_events = (Event.query
         .join(Direction, Event.id_direction == Direction.id)
-        .options(direction_eager)
+        .options(direction_eager, selectinload(Event.teo_files))
         .filter(Event.id_plan == current_plan.id)
         .filter(type_filter)
         .filter(Event.is_corrected == False)
@@ -517,7 +526,7 @@ def get_events_data(token):
 
     events_with_changes = (Event.query
         .join(Direction, Event.id_direction == Direction.id)
-        .options(direction_eager)
+        .options(direction_eager, selectinload(Event.teo_files))
         .filter(Event.id_plan == current_plan.id)
         .filter(type_filter)
         .filter(Event.is_corrected == True)
@@ -567,6 +576,7 @@ def get_events_data(token):
             'id': event.id,
             'id_direction': event.id_direction,
             'direction_code': event.direction.code if event.direction else None,
+            'direction_name': event.direction.name if event.direction else None,
             'display_code': getattr(event, 'display_code', event.direction.code if event.direction else None),
             'name': event.name,
             'unit_name': unit_name,
@@ -586,8 +596,8 @@ def get_events_data(token):
             'MoneyLoan': float(event.MoneyLoan) if event.MoneyLoan else None,
             'MoneyOther': float(event.MoneyOther) if event.MoneyOther else None,
             'is_corrected': event.is_corrected,
-            'has_teo': bool(event.teo_filename),
-            'teo_original_name': event.teo_original_name
+            'teo_files': [f.as_dict() for f in event.teo_files],
+            'locked': event_locked_fields(event)
         }
     
     return jsonify({
@@ -595,6 +605,7 @@ def get_events_data(token):
         'plan_id': current_plan.id,
         'plan_year': current_plan.year,
         'event_type': event_type,
+        'can_edit': can_edit_plan_data(current_user, current_plan),
         'original_events': [serialize_event(e) for e in original_events],
         'events_with_changes': [serialize_event(e) for e in events_with_changes],
         'period_metrics': period_metrics,
@@ -631,48 +642,17 @@ def egr_lookup():
     return jsonify({'success': True, 'data': data})
 
 
-@api_bp.route('/refresh-plan-rates/<token>', methods=['POST'])
+@api_bp.route('/usd-rate', methods=['GET'])
 @login_required
-def refresh_plan_rates(token):
-    from website.models import Plan
-    from website.utils.currency_rates import fetch_usd_rate_from_belarusbank
-    
-    plan = Plan.query.filter_by(token=token).first()
-    if not plan:
-        return jsonify({'success': False, 'error': 'Plan not found'}), 404
-
-    # Меняет данные плана — те же права и блокировки, что у любой правки
-    # содержимого (раньше проверки не было вовсе: любой вошедший мог
-    # переписать курс чужого, в т.ч. отправленного/утверждённого плана).
-    from flask_login import current_user
-    from website.utils.plans import plan_edit_denial
-    denial = plan_edit_denial(current_user, plan)
-    if denial:
-        return jsonify({'success': False, 'error': denial}), 403
-
-    usd_rate, error = fetch_usd_rate_from_belarusbank()
-    
-    if usd_rate is None:
-        return jsonify({'success': False, 'error': error}), 500
-    
-    plan.usd_rate = usd_rate
-    
-    if plan.cost_per_toe_usd is None or plan.cost_per_toe_usd <= 0:
-        plan.cost_per_toe_usd = 260.0
-    
+def usd_rate_on_date():
+    """Курс Национального банка на дату для окна «Курс доллара» — план не меняет."""
+    from website.utils.currency_rates import fetch_nbrb_rate, parse_rate_date
     try:
-        from website import db
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'usd_rate': float(plan.usd_rate),
-            'cost_per_toe_usd': float(plan.cost_per_toe_usd)
-        })
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'error': str(e)}), 500
-    
+        usd_rate = fetch_nbrb_rate(parse_rate_date(request.args.get('date')))
+    except ValueError as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+    return jsonify({'success': True, 'usd_rate': float(usd_rate)})
+
 @api_bp.route('/notifications', methods=['GET'])
 @user_with_all_params()
 @login_required
@@ -728,8 +708,15 @@ def mark_notification_read(notification_id):
     return jsonify({'success': False, 'error': 'Уведомление не найдено'}), 404
 
 @api_bp.route('/stat-data/<int:organization_id>')
+@login_required
 def get_stat_data(organization_id):
+    # Те же, кому виден блок «Данные из статистики» (macros/components.html).
+    org = current_user.organization
+    if not (current_user.is_admin or (org and org.is_region_management)):
+        return jsonify({'success': False, 'message': 'Недостаточно прав'}), 403
+
     try:
+        from website.utils.stat_parse import period_label
         stat_reports = StatPlan.query.filter_by(
             organization_id=organization_id
         ).all()
@@ -787,18 +774,21 @@ def get_stat_data(organization_id):
             '1780': {'report': '4-tek', 'row': '1780', 'col': '3', 'subtract': ['1780_5', '1780_6']},
         }
 
-        indicator_names = {
-            ind.code: ind.name
+        indicators = {
+            ind.code: ind
             for ind in Indicator.query.filter(Indicator.code.in_(mapping.keys())).all()
         }
         for code, mapping_item in mapping.items():
-            mapping_item['name'] = indicator_names.get(code, f'Показатель {code}')
+            indicator = indicators.get(code)
+            mapping_item['name'] = indicator.name if indicator else f'Показатель {code}'
+            mapping_item['unit'] = indicator.unit.name if indicator and indicator.unit else ''
 
         result = {
             'success': True,
             'organization_id': organization_id,
             'years': [],
             'data': {},
+            'periods': {},
             'mapping': mapping
         }
 
@@ -812,6 +802,9 @@ def get_stat_data(organization_id):
                 result['data'][year] = {}
             
             report_type = report.type
+            # Неполный год с годовым планом не сравнивается (PlanStatControl.js).
+            if (report.months or 12) < 12:
+                result['periods'].setdefault(year, {})[report_type] = period_label(report.months)
             
             if report_type not in result['data'][year]:
                 result['data'][year][report_type] = []

@@ -11,7 +11,7 @@ from flask_login import LoginManager, current_user
 from flask_migrate import Migrate
 from common_models.migrating import init_migrations
 from flask_babel import format_date
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect, generate_csrf
 from flask_talisman import Talisman
 
 from common_models import db, current_utc_time
@@ -83,6 +83,8 @@ def create_app():
         SESSION_LOGOUT_ENDPOINT='auth.logout',
         SESSION_TIMEOUT_PRIVILEGED=timedelta(hours=9),
         SESSION_TIMEOUT_DEFAULT=timedelta(minutes=60),
+        # По умолчанию 45 с — на столько таймер в шапке обгонял бы сервер.
+        SESSION_ACTIVITY_WRITE_INTERVAL=5,
         # роли, дающие длинное окно; is_admin/is_auditor/is_approver/is_reader
         SESSION_PRIVILEGED_ATTRS=('is_admin', 'is_auditor', 'is_approver', 'is_reader'),
         # main.py запускает приложение с debug=True (как и erespondentN) — без
@@ -90,11 +92,14 @@ def create_app():
         # в debug-режиме (см. common_models.sessions._enforcing), и пользователь
         # никогда не разлогинивается по истечении сессии.
         SESSION_ENFORCE_IN_DEBUG=True,
+        # Ввод курса доллара вручную временно закрыт: курс берут только на дату.
+        # True вернёт вкладку «Ввести вручную» и приём введённого курса.
+        MANUAL_USD_RATE=False,
         # Файлы ТЭО и вложения к сообщениям (замечаниям) в чате согласования
         # плана лежат в одной общей папке (ATTACHMENTS_UPLOAD_FOLDER —
         # переопределяется в .env, например на боевом сервере — на
         # реальный постоянный диск/раздел), а внутри неё — отдельные
-        # подпапки по назначению файла (teo/tickets). НЕ называем её
+        # подпапки по назначению файла (teo/plans/tickets). НЕ называем её
         # UPLOAD_FOLDER — этот ключ уже занят в export.py (временная папка
         # архивов экспорта, другое назначение).
         #
@@ -124,10 +129,12 @@ def create_app():
         EGR_SEND_TIMEOUT=float(os.getenv('EGR_SEND_TIMEOUT', 5)),
     )
     app.config['TEO_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'teo')
+    app.config['PLAN_FILES_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'plans')
     app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'tickets')
     app.config['NEWS_IMG_FOLDER'] = os.path.join(app.config['ATTACHMENTS_UPLOAD_FOLDER'], 'news', 'img')
 
     os.makedirs(app.config['TEO_UPLOAD_FOLDER'], exist_ok=True)
+    os.makedirs(app.config['PLAN_FILES_UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['TICKET_ATTACHMENT_UPLOAD_FOLDER'], exist_ok=True)
     os.makedirs(app.config['NEWS_IMG_FOLDER'], exist_ok=True)
 
@@ -172,7 +179,6 @@ def create_app():
     from .routes.plan_bp import plan_bp
     from .routes.api_bp import api_bp
     from .routes.audit_bp import audit_bp
-    from .routes.stat_bp import bp as stat_bp
     from .routes.db_bp import db_bp
 
     app.register_blueprint(views, url_prefix='/')
@@ -180,7 +186,6 @@ def create_app():
     app.register_blueprint(plan_bp, url_prefix='/plans/plan')
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(audit_bp, url_prefix='/')
-    app.register_blueprint(stat_bp, url_prefix='/stat-reports')
     app.register_blueprint(db_bp, url_prefix='/database')
     # Виртуальный помощник — общий компонент common_models.assistant
     # (API /api/chat, обращения в админке /admin/support-chats)
@@ -282,10 +287,26 @@ def create_app():
             return None
         return user
     
+    @app.errorhandler(CSRFError)
+    def csrf_failed(e):
+        """Токен форм живёт час, а страница плана бывает открыта дольше.
+        Запросу от скрипта отдаём новый токен: base.js (postAjax) подставит
+        его и повторит отправку. Чужой сайт этот ответ прочитать не может."""
+        if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+            return e.get_response()
+        return jsonify({
+            'success': False,
+            'message': 'Страница была открыта слишком долго. Обновите её и повторите.',
+            'csrf_token': generate_csrf(),
+        }), 400
+
     @app.errorhandler(404)
     def page_not_found(e):
         return render_template('404.html', hide_header=True), 404
     
+    from website.utils.notices import start_digest_worker
+    start_digest_worker(app)
+
     @app.before_request
     def check_admin_access():
         if request.path.startswith('/admin/'):
@@ -373,9 +394,9 @@ def create_app():
         схлопывает \\n в пробел, и вся новость превращалась в один сплошной
         абзац без разбивки.
 
-        CSS для статьи (news.css :: .text_spectrum p / p:first-child)
+        CSS для статьи (base.css :: .news-article-text p)
         рассчитан именно на отдельные <p> — без них пропадают отступы
-        между абзацами и увеличенный первый абзац-лид. Поэтому пустая
+        между абзацами. Поэтому пустая
         строка (два подряд \\n) трактуется как разделитель абзацев, а
         одиночный \\n внутри абзаца — просто как <br>. Текст экранируется,
         HTML-тегами он быть не должен.
@@ -394,9 +415,11 @@ def create_app():
         return Markup('\n'.join(html_parts))
 
     @app.template_filter('comma_decimal')
-    def comma_decimal(value):
+    def comma_decimal(value, places=None):
         if value is None:
             return ""
+        if places is not None:
+            value = f'{value:.{places}f}'
         try:
             return str(value).replace('.', ',')
         except (ValueError, TypeError):

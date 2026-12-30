@@ -14,6 +14,7 @@ cryptography этот алгоритм не поддерживает. Для э�
 """
 import logging
 import re
+import warnings
 from datetime import datetime, timedelta, timezone
 
 from cryptography import x509
@@ -92,11 +93,11 @@ def _decode_oid(data):
     return '.'.join(map(str, [first, numbers[0] - first * 40] + numbers[1:]))
 
 
-def _find_unps(cert):
+def _find_unps(cert, subject):
     """УНП владельца: девятизначные числа из полей субъекта и из
     расширений с белорусскими OID. Издателя не смотрим — там УНП самого
     удостоверяющего центра."""
-    texts = [str(a.value) for a in cert.subject]
+    texts = [str(a.value) for a in subject]
     try:
         for ext in cert.extensions:
             texts += [text for oid, text in _der_strings(ext.value.public_bytes(), ext.oid.dotted_string)
@@ -144,7 +145,7 @@ def _log_certificate(cert):
             lines.append(f'    hex: {raw.hex()}')
     except Exception as exc:
         lines.append(f'не прочитано ({type(exc).__name__}: {exc})')
-    add('--- Найденные УНП', lambda: sorted(_find_unps(cert)) or 'нет')
+    add('--- Найденные УНП', lambda: sorted(_find_unps(cert, cert.subject)) or 'нет')
     lines.append('=' * 56)
     logger.info('\n'.join(lines))
 
@@ -162,10 +163,22 @@ def read_certificate(file_storage):
             cert = x509.load_pem_x509_certificate(raw)
         else:
             cert = x509.load_der_x509_certificate(raw)
-        _log_certificate(cert)  # ВРЕМЕННО, для отладки
+        # _log_certificate(cert)
+
+        # У некоторых сертификатов CN длиннее 64 байт в UTF-8.
+        # Ограничиваем фильтр чтением имён, сами значения не обрезаем.
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                'ignore',
+                message=r"^Attribute's length must be >= 1 and <= 64, but it was [1-9]\d*$",
+                category=UserWarning,
+                module=rf"^{re.escape(__name__)}$",
+            )
+            subject = cert.subject
+            issuer = cert.issuer
 
         def attr(oid):
-            values = cert.subject.get_attributes_for_oid(oid)
+            values = subject.get_attributes_for_oid(oid)
             return str(values[0].value).strip() if values else ''
 
         return {
@@ -173,12 +186,12 @@ def read_certificate(file_storage):
             'fingerprint': cert.fingerprint(hashes.SHA256()).hex(),
             'valid_from': _naive_utc(cert.not_valid_before_utc),
             'valid_to': _naive_utc(cert.not_valid_after_utc),
-            'issuer': cert.issuer.rfc4514_string(),
-            'self_signed': cert.issuer == cert.subject,
+            'issuer': issuer.rfc4514_string(),
+            'self_signed': issuer == subject,
             'common_name': attr(NameOID.COMMON_NAME),
             'surname': attr(NameOID.SURNAME),
             'given_name': attr(NameOID.GIVEN_NAME),
-            'unps': _find_unps(cert),
+            'unps': _find_unps(cert, subject),
         }
     except Exception as exc:
         logger.info('ЭЦП: файл не разобран: %s', type(exc).__name__)

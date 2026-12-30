@@ -624,7 +624,7 @@ function createCodeVerification(options = {}) {
 function handleModal(modalElement, openLink, closeLink) {
     openLink.addEventListener('click', function(event) {
         // .btn-disabled (погашенная кнопка панели таблицы — напр.
-        // «Редактировать» на «Январь-Декабрь» или на ещё закрытом периоде)
+        // «Редактировать» на «Январь-Декабрь»)
         // гасит кнопку классом, а не inline-стилем — без этой проверки
         // модалка всё равно открывалась пустой.
         if (openLink.style.opacity === '0.5' || openLink.classList.contains('btn-disabled')) {
@@ -638,6 +638,84 @@ function handleModal(modalElement, openLink, closeLink) {
         modalElement.classList.remove('active');
     });
 }
+
+// Отправка данных скриптом. Всегда возвращает {success, message}: если сервер
+// ответил не JSON (сеанс закончился, запись удалена, сбой), в message будет
+// понятная причина. Устаревший токен формы обновляется, и запрос повторяется
+// один раз — отклонённый по токену запрос на сервере ничего не изменил.
+async function postAjax(url, formData, { method = 'POST', onProgress } = {}) {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    const send = () => new Promise((resolve) => {
+        if (meta) formData.set('csrf_token', meta.content);
+        const xhr = new XMLHttpRequest();
+        xhr.open(method, url, true);
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        if (meta) xhr.setRequestHeader('X-CSRFToken', meta.content);
+        // fetch() не показывает ход ОТПРАВКИ файла, поэтому XMLHttpRequest.
+        xhr.upload.addEventListener('progress', (e) => {
+            if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+        });
+        xhr.onload = () => {
+            let data = null;
+            try { data = JSON.parse(xhr.responseText); } catch (e) { /* не JSON — причина по коду ответа */ }
+            if (!data || typeof data !== 'object') data = { success: false, message: ajaxFailureText(xhr) };
+            data.message = data.message || data.error || (data.success ? '' : ajaxFailureText(xhr));
+            resolve(data);
+        };
+        xhr.onerror = () => resolve({
+            success: false,
+            message: 'Нет связи с сервером. Проверьте интернет и посмотрите, сохранились ли данные, прежде чем повторять.',
+        });
+        xhr.send(formData);
+    });
+
+    let data = await send();
+    if (!data.success && data.csrf_token && meta) {
+        meta.content = data.csrf_token;
+        document.querySelectorAll('input[name="csrf_token"]').forEach((input) => { input.value = data.csrf_token; });
+        data = await send();
+    }
+    return data;
+}
+
+function ajaxFailureText(xhr) {
+    if (/\/login\/?($|\?)/.test(xhr.responseURL || '')) {
+        return 'Сеанс завершён, данные не сохранены. Войдите в систему снова.';
+    }
+    if (xhr.status === 404) return 'Запись не найдена: возможно, её уже удалили. Обновите страницу.';
+    if (xhr.status === 413) return 'Файл слишком большой, данные не сохранены.';
+    const time = new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `Сервер не смог выполнить действие (код ${xhr.status}, ${time}). Повторите, а если не поможет, сообщите код и время в техподдержку.`;
+}
+
+// «1234567,89» → «1 234 567,89» (неразрывные пробелы между разрядами).
+function groupDigits(value) {
+    const text = String(value ?? '').replace(/\s/g, '');
+    const match = /^(-?)(\d+)(.*)$/.exec(text);
+    if (!match) return text;
+    return match[1] + match[2].replace(/\B(?=(\d{3})+$)/g, '\u00a0') + match[3];
+}
+
+// Единица «т у. т.» (в базе с пробелом и без) или «%»: отдельной
+// натуральной величины у такого показателя нет.
+function isTutOrPercentUnit(unitName) {
+    const unit = String(unitName ?? '').replace(/\s/g, '');
+    return unit === 'ту.т.' || unit === '%';
+}
+
+// Пробелы между разрядами нужны только на экране: из отправляемых данных
+// (обычная форма или new FormData(form)) они убираются здесь.
+document.addEventListener('formdata', (e) => {
+    const names = new Set(Array.from(
+        e.target.querySelectorAll('input[class*="app-numeric-input"], input[data-number]'),
+        (input) => input.name
+    ));
+    names.forEach((name) => {
+        const values = e.formData.getAll(name);
+        e.formData.delete(name);
+        values.forEach((value) => e.formData.append(name, String(value).replace(/\s/g, '')));
+    });
+});
 
 var NumericInputHandler = {
     init: function(selector, options) {
@@ -720,6 +798,7 @@ var NumericInputHandler = {
         if (input.value === '' || input.value === '-') {
             input.value = settings.defaultValue;
         }
+        if (!input.readOnly) input.value = input.value.replace(/\s/g, '');
         // Всегда выделяем значение целиком: раньше для полей без
         // allowNegative курсор просто ставился перед запятой, не трогая
         // остальное — из-за этого печатание нового числа в поле со
@@ -734,7 +813,7 @@ var NumericInputHandler = {
         if (input.value === '' || input.value === '-' || input.value === null) {
             input.value = settings.defaultValue;
         } else {
-            var valueWithDot = input.value.replace(',', '.');
+            var valueWithDot = input.value.replace(/\s/g, '').replace(',', '.');
             var num = parseFloat(valueWithDot);
             if (!isNaN(num)) {
                 // Только отрицательное число либо 0 — положительное вводить
@@ -752,7 +831,7 @@ var NumericInputHandler = {
                     num = 0;
                 }
                 var formatted = num.toFixed(settings.decimalPlaces);
-                input.value = formatted.replace('.', ',');
+                input.value = groupDigits(formatted.replace('.', ','));
             } else {
                 input.value = settings.defaultValue;
             }
@@ -772,8 +851,8 @@ function initNumericInputs() {
 
     NumericInputHandler.init('.app-numeric-input-coeff', {
         allowNegative: false,
-        decimalPlaces: 3,
-        defaultValue: '0,000'
+        decimalPlaces: 5,
+        defaultValue: '0,00000'
     });
 
     NumericInputHandler.init('.app-numeric-input-negative', {
@@ -1861,6 +1940,15 @@ function initRegistrationPersonal() {
     update();
 }
 
+// Этап «Роль» (param_role.html): «Далее» доступна, когда роль выбрана.
+function initRegistrationRole() {
+    const roles = document.getElementById('registration-roles');
+    if (!roles) return;
+    roles.addEventListener('change', () => {
+        roles.closest('form').querySelector('button[type="submit"]').disabled = false;
+    });
+}
+
 // Этап «Проверка ЭЦП» (param_ecp.html). ФИО и организацию сервер берёт из
 // черновика регистрации, после проверки форма завершает регистрацию.
 function initRegistrationEcp() {
@@ -2513,6 +2601,7 @@ function initAuthFields() {
 // открыта её страница.
 function initRegistrationSteps() {
     initRegistrationPersonal();
+    initRegistrationRole();
     initRegistrationEcp();
     window.organizationPicker = document.getElementById('organization-search') ? new OrganizationPicker() : null;
 }
@@ -2677,7 +2766,7 @@ const sidebarUser = document.getElementById("user-profile-panel");
 const getSidebarOverlay = () => document.getElementById("sidebar-overlay");
 const sidebarClose = document.getElementById("user-profile-panel-close");
 
-// Панель профиля: на телефоне — выезжающая сбоку на всю высоту (стили в
+// Панель профиля: на телефоне — шторка, выезжающая снизу (стили в
 // mobile.css), на остальных экранах — обычное выпадающее меню под аватаром.
 // Для выезжающей панель переносится в <body>: у шапки есть transform, и
 // position:fixed внутри неё отсчитывался бы от шапки, а не от окна.
@@ -2707,8 +2796,21 @@ function closeSidebar() {
     if (triggerSideBar) triggerSideBar.setAttribute("aria-expanded", "false");
 }
 
+// Раздел, в котором сейчас пользователь. Страницы меняются без перезагрузки,
+// поэтому отмечаем его при каждом открытии меню.
+function markCurrentMenuItem() {
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    sidebarUser.querySelectorAll(".nav-menu-item[data-nav-href]").forEach((item) => {
+        const href = item.dataset.navHref;
+        const current = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+        if (current) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
+    });
+}
+
 function openSidebar() {
     if (!sidebarUser) return;
+    markCurrentMenuItem();
     sidebarUser.classList.add("show");
     if (triggerSideBar) triggerSideBar.setAttribute("aria-expanded", "true");
     if (drawerMedia.matches) {
@@ -2726,8 +2828,101 @@ if (sidebarClose) {
     sidebarClose.addEventListener("click", closeSidebar);
 }
 
+// Шторку на телефоне (меню, чат) можно закрыть, потянув вниз за ручку или заголовок.
+function initSheetSwipe(sheet, head, media, close) {
+    if (!sheet || !head) return;
+    let startY = null;
+    let startTime = 0;
+    let shift = 0;
+
+    head.addEventListener("pointerdown", (e) => {
+        if (!media.matches || !e.isPrimary || e.button !== 0 || e.target.closest("button")) return;
+        startY = e.clientY;
+        startTime = e.timeStamp;
+        shift = 0;
+        head.setPointerCapture(e.pointerId);
+        sheet.classList.add("is-dragging");
+    });
+    head.addEventListener("pointermove", (e) => {
+        if (startY === null) return;
+        shift = Math.max(0, e.clientY - startY);
+        sheet.style.transform = `translateY(${shift}px)`;
+    });
+    const finish = (e) => {
+        if (startY === null) return;
+        const fast = shift > 30 && shift / Math.max(1, e.timeStamp - startTime) > 0.5;
+        startY = null;
+        sheet.classList.remove("is-dragging");
+        sheet.style.transform = "";
+        if (e.type === "pointerup" && (shift > 90 || fast)) close();
+    };
+    head.addEventListener("pointerup", finish);
+    head.addEventListener("pointercancel", finish);
+}
+initSheetSwipe(sidebarUser, sidebarUser?.querySelector(".user-profile-panel-head"), drawerMedia, closeSidebar);
+
+// Чат поддержки (common_models.assistant) на телефоне — такая же шторка: стили
+// в mobile.css, здесь подложка, свайп и место под экранную клавиатуру.
+function initChatSheet() {
+    const chat = document.getElementById("cmAssistant");
+    if (!chat || !window.ChatModule) return;
+    const phone = window.matchMedia("(max-width: 480px)");
+    const view = window.visualViewport;
+    let shown = false;
+
+    const fitKeyboard = () => {
+        const covered = view ? window.innerHeight - view.height - view.offsetTop : 0;
+        if (shown && covered > 1) {
+            chat.style.setProperty("--cma-keyboard", `${covered}px`);
+            chat.style.setProperty("--cma-room", `${view.height - 8}px`);
+        } else {
+            chat.style.removeProperty("--cma-keyboard");
+            chat.style.removeProperty("--cma-room");
+        }
+    };
+    const sync = () => {
+        const open = phone.matches && chat.classList.contains("is-open");
+        if (open === shown) return;
+        shown = open;
+        getSidebarOverlay()?.classList.toggle("show", open);
+        document.body.classList.toggle("drawer-open", open);
+        fitKeyboard();
+    };
+
+    new MutationObserver(sync).observe(chat, { attributes: true, attributeFilter: ["class"] });
+    phone.addEventListener("change", sync);
+    view?.addEventListener("resize", fitKeyboard);
+    view?.addEventListener("scroll", fitKeyboard);
+    getSidebarOverlay()?.addEventListener("click", () => { if (shown) window.ChatModule.close(); });
+    // Ссылка из чата открывает страницу под шторкой — убираем её с экрана.
+    chat.addEventListener("click", (e) => { if (shown && e.target.closest("a[href]")) window.ChatModule.close(); });
+    initSheetSwipe(chat, chat.querySelector(".cma-head"), phone, window.ChatModule.close);
+}
+document.addEventListener("DOMContentLoaded", initChatSheet);
+
+// Скрываем только плавающую кнопку. Открыть чат из меню можно всегда.
+function initConsultantToggle() {
+    const button = document.querySelector('[data-hide-consultant]');
+    if (!button) return;
+    const key = 'enplans.hideConsultant';
+    const apply = hidden => {
+        document.documentElement.classList.toggle('hide-consultant', hidden);
+        button.setAttribute('aria-checked', String(hidden));
+    };
+    try { apply(localStorage.getItem(key) === '1'); } catch { apply(false); }
+    button.addEventListener('click', () => {
+        const hidden = button.getAttribute('aria-checked') !== 'true';
+        apply(hidden);
+        try { localStorage.setItem(key, hidden ? '1' : '0'); } catch { /* Хранилище отключено. */ }
+    });
+    window.addEventListener('storage', event => {
+        if (event.key === key) apply(event.newValue === '1');
+    });
+}
+document.addEventListener('DOMContentLoaded', initConsultantToggle);
+
 if (sidebarUser) {
-    sidebarUser.querySelectorAll(".nav-menu-item:not(#logoutButton)").forEach((item) => {
+    sidebarUser.querySelectorAll(".nav-menu-item").forEach((item) => {
         item.addEventListener("click", closeSidebar);
     });
 }
@@ -2756,41 +2951,61 @@ document.addEventListener("click", (e) => {
     }
 });
 
+function initHomeReveals(home, motion) {
+    const animateCounter = (element) => {
+        const target = parseInt(element.getAttribute('data-count'));
+        const duration = 2000;
+        const start = 0;
+        const increment = target / (duration / 16);
+        let current = start;
+
+        const timer = setInterval(() => {
+            current += increment;
+            if (current >= target) {
+                current = target;
+                clearInterval(timer);
+            }
+            element.textContent = Math.floor(current);
+        }, 16);
+    };
+
+    const observer = new IntersectionObserver(entries => {
+        let delay = 0;
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const block = entry.target;
+            observer.unobserve(block);
+            block.style.setProperty('--reveal-delay', delay + 'ms');
+            block.classList.add('home-revealed');
+            delay = Math.min(delay + 65, 195);
+
+            const counter = block.querySelector('.stat-numbers');
+            if (counter) {
+                if (motion.matches) counter.textContent = counter.dataset.count;
+                else animateCounter(counter);
+            }
+        }
+    });
+    home.querySelectorAll('.stat-card, .contact-title, .news-card-large, .contact-method')
+        .forEach(block => observer.observe(block));
+}
+
 // Счётчики на главной и прокрутка переписки вниз. Вызывается на
 // DOMContentLoaded и после AJAX-перехода (page-nav.js).
 function initPageEffects() {
-    const statNumbers = document.querySelectorAll('.stat-numbers');
-    
-    if (statNumbers.length > 0) {
-        const animateCounter = (element) => {
-            const target = parseInt(element.getAttribute('data-count'));
-            const duration = 2000;
-            const start = 0;
-            const increment = target / (duration / 16);
-            let current = start;
-            
-            const timer = setInterval(() => {
-                current += increment;
-                if (current >= target) {
-                    current = target;
-                    clearInterval(timer);
-                }
-                element.textContent = Math.floor(current);
-            }, 16);
-        };
-        
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    animateCounter(entry.target);
-                    observer.unobserve(entry.target);
-                }
+    const home = document.querySelector('.modern-hero');
+    if (home && !home.dataset.effectsReady) {
+        home.dataset.effectsReady = 'true';
+        const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        if (motion.matches || !window.IntersectionObserver) {
+            home.querySelectorAll('.stat-numbers').forEach(stat => {
+                stat.textContent = stat.dataset.count;
             });
-        }, { threshold: 0.5 });
-        
-        statNumbers.forEach(stat => observer.observe(stat));
+        } else {
+            initHomeReveals(home, motion);
+        }
     }
-    
+
     const ticket_container = document.querySelector('.tickets-messages-list');
     if (ticket_container) {
         setTimeout(() => {
@@ -2929,7 +3144,7 @@ document.addEventListener('DOMContentLoaded', initApprovalAdminForms);
 
 // Файл, прикреплённый к сообщению (замечанию) в чате согласования плана —
 // клик по скрепке открывает тот же drawer-просмотрщик, что и у ТЭО (см.
-// static/js/teo-viewer.js), только с явным URL вместо id мероприятия.
+// static/js/teo-viewer.js).
 document.addEventListener('click', (e) => {
     const chip = e.target.closest('.ticket-attachment-chip');
     if (!chip) return;
@@ -2938,7 +3153,7 @@ document.addEventListener('click', (e) => {
     const name = chip.dataset.ticketAttachmentName || '';
     if (!url || !window.TeoViewer) return;
 
-    window.TeoViewer.open(url, name, url);
+    window.TeoViewer.open(url, name);
 });
 // Кнопка отправки auth-форм неактивна, пока обязательные поля не заполнены.
 // <form data-require-valid>; поле пароля-подтверждения сверяется через data-cm-pwmatch.

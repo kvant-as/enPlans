@@ -5,7 +5,7 @@
 import secrets
 import string
 
-from sqlalchemy import Numeric, UniqueConstraint
+from sqlalchemy import CheckConstraint, Numeric, UniqueConstraint
 from sqlalchemy.orm import backref
 
 from common_models import (
@@ -152,6 +152,21 @@ class PlanExecutor(db.Model):
     user = db.relationship('User')
 
 
+class ToeCost(db.Model):
+    """Стоимость 1 т у.т. на год плана. При создании плана значение
+    копируется в Plan.cost_per_toe_usd, поэтому правка здесь не меняет
+    уже созданные планы."""
+    __tablename__ = 'toe_costs'
+    __table_args__ = (
+        UniqueConstraint('year', name='uq_toe_costs_year'),
+        CheckConstraint('cost_usd > 0', name='ck_toe_costs_cost_usd_positive'),
+        {'schema': 'enplans'},
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    year = db.Column(db.Integer, nullable=False)
+    cost_usd = db.Column(Numeric(precision=10, scale=2), nullable=False)
+
+
 class Plan(db.Model):
     __tablename__ = 'plans'
     __table_args__ = {'schema': 'enplans'}
@@ -164,12 +179,14 @@ class Plan(db.Model):
     audit_time = db.Column(db.DateTime)
     
     energy_saving = db.Column(Numeric(scale=1))
-    share_fuel = db.Column(Numeric(scale=1))
+    share_fuel = db.Column(Numeric(scale=2))
     saving_fuel = db.Column(Numeric(scale=1))
-    share_energy = db.Column(Numeric(scale=1))
+    share_energy = db.Column(Numeric(scale=2))
     
     afch = db.Column(db.Boolean, default=False)
     usd_rate = db.Column(Numeric(scale=4))
+    # На какую дату взят курс Национального банка; пусто — курс введён вручную.
+    usd_rate_date = db.Column(db.Date)
     cost_per_toe_usd = db.Column(Numeric(scale=2))
     
     is_draft = db.Column(db.Boolean, default=True)
@@ -201,6 +218,8 @@ class Plan(db.Model):
     indicators_usage = db.relationship('IndicatorUsage', back_populates='plan', lazy=True, cascade="all, delete-orphan")
     column_configs = db.relationship('PlanColumnConfig', back_populates='plan', lazy=True, cascade="all, delete-orphan")
     executors = db.relationship('PlanExecutor', back_populates='plan', lazy=True, cascade="all, delete-orphan")
+    files = db.relationship('PlanFile', back_populates='plan', lazy=True, cascade="all, delete-orphan",
+                            order_by='PlanFile.id')
     approval_paths = db.relationship('PlanApprovalPath', back_populates='plan', lazy=True, cascade="all, delete-orphan")
 
     # Связи с общими моделями объявлены здесь: в common_models у User и
@@ -216,6 +235,36 @@ class Plan(db.Model):
     @property
     def is_historical(self):
         return self.snapshot_of_plan_id is not None
+
+    @property
+    def reviewed_at(self):
+        """Когда план последний раз проверили: согласовали, утвердили или
+        вернули с замечаниями. Внутреннее рассмотрение не считается."""
+        if self.is_historical:
+            # Снимок создаётся в момент возврата с замечаниями.
+            return self.snapshot_at
+        dates = [d for p in self.approval_paths if not p.is_internal
+                 for d in (p.viewed_at, p.rejected_at) if d]
+        return max(dates, default=None)
+
+
+class PlanFile(db.Model):
+    """Файл плана (расчёты, приказы, обоснования), до MAX_PLAN_FILES на план.
+    Сам файл — в PLAN_FILES_UPLOAD_FOLDER под именем filename (utils/teo.py)."""
+    __tablename__ = 'plan_files'
+    __table_args__ = {'schema': 'enplans'}
+    id = db.Column(db.Integer, primary_key=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('enplans.plans.id'), nullable=False, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    original_name = db.Column(db.String(400))
+    uploaded_at = db.Column(db.DateTime)
+
+    plan = db.relationship('Plan', back_populates='files')
+
+    def as_dict(self):
+        return {'id': self.id, 'name': self.original_name or 'Файл плана',
+                'uploaded_at': self.uploaded_at.strftime('%d.%m.%Y') if self.uploaded_at else None}
+
 
 class PlanTicket(db.Model):
     __tablename__ = 'Plan_tickets'
@@ -282,13 +331,11 @@ class Event(db.Model):
     is_econom = db.Column(db.Boolean)
     is_increase = db.Column(db.Boolean)
 
-    teo_filename = db.Column(db.String(255))
-    teo_original_name = db.Column(db.String(400))
-    teo_uploaded_at = db.Column(db.DateTime)
-
     order = db.Column(db.Integer, default=None)
     plan = db.relationship("Plan", back_populates="events")
     direction = db.relationship('Direction', backref='events', foreign_keys=[id_direction])
+    teo_files = db.relationship('EventFile', back_populates='event', cascade='all, delete-orphan',
+                                order_by='EventFile.id')
 
     def as_dict(self):
         is_double_effect = self.direction.is_econom and self.direction.is_increase if self.direction else False
@@ -316,11 +363,29 @@ class Event(db.Model):
             'is_econom': self.is_econom,
             'is_increase': self.is_increase,
             'is_double_effect': is_double_effect,
+            'id_direction': self.id_direction,
             'direction_code': self.direction.code if self.direction else None,
             'direction_name': self.direction.name if self.direction else None,
-            'has_teo': bool(self.teo_filename),
-            'teo_original_name': self.teo_original_name
+            'teo_files': [f.as_dict() for f in self.teo_files]
         }
+
+
+class EventFile(db.Model):
+    """Файл ТЭО мероприятия (графа 20), до MAX_TEO_FILES на мероприятие.
+    Сам файл — в TEO_UPLOAD_FOLDER под именем filename (utils/teo.py)."""
+    __tablename__ = 'event_files'
+    __table_args__ = {'schema': 'enplans'}
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey('enplans.events.id'), nullable=False, index=True)
+    filename = db.Column(db.String(255), nullable=False)
+    original_name = db.Column(db.String(400))
+    uploaded_at = db.Column(db.DateTime)
+
+    event = db.relationship('Event', back_populates='teo_files')
+
+    def as_dict(self):
+        return {'id': self.id, 'name': self.original_name or 'ТЭО'}
+
 
 class Indicator(db.Model):
     __tablename__ = 'indicators'
@@ -329,7 +394,7 @@ class Indicator(db.Model):
     id_unit = db.Column(db.Integer, db.ForeignKey('core.DirUnit.IdUnit'), nullable=False)
     code = db.Column(db.String(400))
     name = db.Column(db.String(400))
-    CoeffToTut = db.Column(Numeric(scale=3))
+    CoeffToTut = db.Column(Numeric(scale=5))
     
     is_local = db.Column(db.Boolean, default=False)
     is_renewable = db.Column(db.Boolean, default=False)
@@ -361,9 +426,9 @@ class IndicatorUsage(db.Model):
     is_local = db.Column(db.Boolean, default=False)
     is_renewable = db.Column(db.Boolean, default=False)
     
-    coeff_before_prev = db.Column(Numeric(scale=3), nullable=True)
-    coeff_prev = db.Column(Numeric(scale=3), nullable=True)         
-    coeff_current = db.Column(Numeric(scale=3), nullable=True)
+    coeff_before_prev = db.Column(Numeric(scale=5), nullable=True)
+    coeff_prev = db.Column(Numeric(scale=5), nullable=True)         
+    coeff_current = db.Column(Numeric(scale=5), nullable=True)
     
     indicator = db.relationship("Indicator", back_populates="indicators_usage")
     plan = db.relationship("Plan", back_populates="indicators_usage")
@@ -401,6 +466,8 @@ class StatPlan(db.Model):
     organization_id = db.Column(db.Integer, db.ForeignKey("core.organization.id"), nullable=False)
     type = db.Column(db.String(10), nullable=False)
     year = db.Column(db.Integer, nullable=False)
+    # За сколько месяцев с начала года отчёт; пусто — за весь год (старые загрузки).
+    months = db.Column(db.Integer, nullable=True)
     uploaded_by_id = db.Column(db.Integer, db.ForeignKey("core.user.id"), nullable=True)
     uploaded_at = db.Column(db.DateTime)
     organization = db.relationship("Organization", backref="stat_plans")
@@ -460,7 +527,7 @@ class StatPlanValue(db.Model):
 __all__ = [
     'User', 'Organization', 'Region', 'Ministry',
     'Notification', 'PlanApprovalPath', 'PlanColumnConfig', 'PlanExecutor', 'Plan',
-    'PlanTicket', 'DirUnit', 'Direction', 'News', 'Event', 'Indicator',
+    'PlanFile', 'PlanTicket', 'DirUnit', 'Direction', 'News', 'Event', 'EventFile', 'Indicator',
     'IndicatorUsage', 'StatPlan', 'StatPlanValue', 'ChatMessage', 'Chat',
     'Role', 'generate_static_token',
 ]

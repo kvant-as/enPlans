@@ -22,7 +22,10 @@ class PlanEvents {
         this.initCollapseSections();
         this.initColumnResize();
         this.initAjaxForms();
+        this.initUsdRateModal();
         this.initTeoCellClicks();
+        const table = document.getElementById('eventTable');
+        if (table) this.cellEditor = new EventCellEditor(this, table);
     }
 
     initTeoCellClicks() {
@@ -46,7 +49,7 @@ class PlanEvents {
 
             if (btn) {
                 e.preventDefault();
-                window.TeoViewer?.open(btn.dataset.teoId, btn.dataset.teoName);
+                this.openTeoFiles(btn);
             }
             // для uploadLabel preventDefault не вызывается — нужно, чтобы
             // клик по <label> штатно открыл системный диалог выбора файла
@@ -58,55 +61,172 @@ class PlanEvents {
 
             const label = input.closest('.teo-cell-upload');
             const eventId = label?.dataset.teoUploadId;
-            const file = input.files[0];
-            if (!eventId || !file) return;
+            if (!eventId || !input.files.length) return;
 
-            await this.uploadTeoFile(eventId, file);
+            await this.uploadTeoFiles(eventId, [...input.files]);
+            input.value = '';
         });
     }
 
-    async uploadTeoFile(eventId, file) {
-        await this.withScrollPreserved(async () => {
-            try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const formData = new FormData();
-                formData.append('teo_file', file);
-                if (csrfMeta) formData.append('csrf_token', csrfMeta.content);
+    // Один файл открывается сразу, из нескольких — выбор в меню под скрепкой.
+    openTeoFiles(btn) {
+        const wasOpen = this.teoMenuButton === btn;
+        this.closeTeoMenu?.();
+        if (wasOpen) return;
 
-                const response = await fetch(`/plans/plan/event/${eventId}/teo`, {
-                    method: 'POST',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRFToken': csrfMeta ? csrfMeta.content : ''
-                    },
-                    body: formData
-                });
-                const data = await response.json();
+        const eventId = btn.dataset.teoId;
+        const files = [...this.originalEvents, ...this.eventsWithChanges]
+            .find((row) => String(row.id) === eventId)?.teo_files || [];
+        const open = (file) => window.TeoViewer?.open(`/plans/plan/event/${eventId}/teo/${file.id}`, file.name);
+        if (files.length < 2) {
+            if (files.length) open(files[0]);
+            return;
+        }
 
-                this.notify(data.message, data.success);
-
-                if (data.success) {
-                    await this.refreshTable();
-                }
-            } catch (e) {
-                console.error('[PlanEvents] teo upload error', e);
-                this.notify('Не удалось прикрепить файл ТЭО', false);
-            }
+        const menu = document.createElement('div');
+        menu.className = 'teo-file-menu';
+        menu.setAttribute('role', 'group');
+        menu.setAttribute('aria-label', 'Файлы ТЭО');
+        files.forEach((file) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.title = file.name;
+            const ext = document.createElement('span');
+            ext.className = 'teo-file-menu-ext';
+            ext.textContent = file.name.split('.').pop().toUpperCase();
+            const name = document.createElement('span');
+            name.className = 'teo-file-menu-name';
+            name.textContent = file.name;
+            item.append(ext, name);
+            item.addEventListener('click', () => {
+                this.closeTeoMenu();
+                open(file);
+            });
+            menu.append(item);
         });
+        document.body.append(menu);
+
+        const anchor = btn.getBoundingClientRect();
+        const { offsetWidth: width, offsetHeight: height } = menu;
+        const below = anchor.bottom + 6;
+        menu.style.left = `${Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8))}px`;
+        menu.style.top = `${below + height > window.innerHeight - 8 ? Math.max(8, anchor.top - height - 6) : below}px`;
+
+        const controller = new AbortController();
+        const { signal } = controller;
+        this.teoMenuButton = btn;
+        btn.setAttribute('aria-expanded', 'true');
+        this.closeTeoMenu = () => {
+            controller.abort();
+            menu.remove();
+            btn.setAttribute('aria-expanded', 'false');
+            this.teoMenuButton = null;
+            this.closeTeoMenu = null;
+        };
+        document.addEventListener('click', (e) => {
+            if (!menu.contains(e.target) && !btn.contains(e.target)) this.closeTeoMenu();
+        }, { signal, capture: true });
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            this.closeTeoMenu();
+            btn.focus();
+        }, { signal });
+        // Меню стоит на месте, а таблица из-под него уехала бы.
+        document.addEventListener('scroll', (e) => {
+            if (!menu.contains(e.target)) this.closeTeoMenu();
+        }, { signal, capture: true });
+        window.addEventListener('resize', () => this.closeTeoMenu(), { signal });
+        menu.firstElementChild.focus({ preventScroll: true });
+    }
+
+    async uploadTeoFiles(eventId, files) {
+        await this.withScrollPreserved(async () => {
+            const formData = new FormData();
+            files.forEach((file) => formData.append('teo_file', file));
+            const data = await postAjax(`/plans/plan/event/${eventId}/teo`, formData);
+            this.notify(data.message, data.success);
+            if (data.success) await this.refreshTable();
+        });
+    }
+
+    async fetchEvents() {
+        const response = await fetch(`/api/events/${this.token}?type=${this.eventType}`);
+        return response.json();
+    }
+
+    applyEvents(data) {
+        this.originalEvents = data.original_events;
+        this.eventsWithChanges = data.events_with_changes;
+        this.periodMetrics = data.period_metrics;
+        this.totalMetrics = data.total_metrics;
+        this.directions = data.directions;
+        this.canEdit = data.can_edit;
+    }
+
+    // После правки ячейки: обновляет изменившиеся ячейки на месте. Строки не
+    // пересоздаются, поэтому выделение, прокрутка и открытое поле сохраняются.
+    async patchTable() {
+        const request = this.patchRequest = (this.patchRequest || 0) + 1;
+        let data = null;
+        try {
+            data = await this.fetchEvents();
+        } catch (e) {
+            console.error('[PlanEvents] patch error', e);
+        }
+        if (this.destroyed || request !== this.patchRequest) return;
+        if (!data?.success) {
+            this.notify('Значение сохранено, но таблица не обновилась. Обновите страницу.', false);
+            return;
+        }
+        this.applyEvents(data);
+
+        const key = (row) => row.dataset.id || row.className;
+        const pairs = [];
+        for (const [id, render] of [
+            ['non-local-content', 'renderOriginalEvents'],
+            ['local-content', 'renderEventsWithChanges'],
+            ['other-content', 'updateTotalMetrics'],
+        ]) {
+            const fresh = document.createElement('tbody');
+            this[render](fresh);
+            const shown = new Map(Array.from(document.getElementById(id).rows, (row) => [key(row).replace(' active-row', ''), row]));
+            const rows = Array.from(fresh.rows);
+            // Состав строк изменился (правил кто-то ещё) — рисуем заново.
+            if (rows.length !== shown.size || rows.some((row) => !shown.has(key(row)))) {
+                await this.refreshTable();
+                return;
+            }
+            rows.forEach((row) => pairs.push([shown.get(key(row)), row]));
+        }
+
+        pairs.forEach(([row, fresh]) => {
+            Array.from(fresh.cells).forEach((cell, i) => {
+                const td = row.cells[i];
+                td.title = cell.title;
+                td.classList.toggle('cell-editable', cell.classList.contains('cell-editable'));
+                // Номер по порядку (i = 0) зависит от сортировки на экране.
+                if ((i === 0 && row.dataset.id) || td.classList.contains('is-editing') || td.innerHTML === cell.innerHTML) return;
+                td.innerHTML = cell.innerHTML;
+                this.flashCell(td);
+            });
+        });
+        window.eventTableMenu?.updateButtonsState();
+    }
+
+    flashCell(td) {
+        td.classList.remove('cell-updated');
+        void td.offsetWidth;
+        td.classList.add('cell-updated');
+        td.addEventListener('animationend', () => td.classList.remove('cell-updated'), { once: true });
     }
 
     async loadEvents() {
         try {
-            const response = await fetch(`/api/events/${this.token}?type=${this.eventType}`);
-            const data = await response.json();
+            const data = await this.fetchEvents();
             if (this.destroyed) return;
 
             if (data.success) {
-                this.originalEvents = data.original_events;
-                this.eventsWithChanges = data.events_with_changes;
-                this.periodMetrics = data.period_metrics;
-                this.totalMetrics = data.total_metrics;
-                this.directions = data.directions;
+                this.applyEvents(data);
                 
                 this.renderOriginalEvents();
                 this.renderEventsWithChanges();
@@ -124,8 +244,7 @@ class PlanEvents {
         return this.eventType === 'saving' ? '2' : '3';
     }
 
-    renderOriginalEvents() {
-        const tbody = document.getElementById('non-local-content');
+    renderOriginalEvents(tbody = document.getElementById('non-local-content')) {
         if (!tbody) return;
         
         tbody.innerHTML = '';
@@ -146,8 +265,7 @@ class PlanEvents {
         this.addTotalRow(tbody, this.originalEvents, false);
     }
 
-    renderEventsWithChanges() {
-        const tbody = document.getElementById('local-content');
+    renderEventsWithChanges(tbody = document.getElementById('local-content')) {
         if (!tbody) return;
         
         tbody.innerHTML = '';
@@ -155,7 +273,7 @@ class PlanEvents {
         if (!this.eventsWithChanges || this.eventsWithChanges.length === 0) {
             const emptyMessage = this.eventType === 'saving'
                 ? 'Отсутствуют мероприятия по экономии ТЭР (включенные в план при внесении в него изменений)'
-                : 'Отсутствуют мероприятия по увеличению использования местных ТЭР (включенные в перечень при внесении в него изменений)';
+                : 'Отсутствуют мероприятия по увеличению использования местных ТЭР (включенные в план при внесении в него изменений)';
             tbody.innerHTML = `<tr class="no-results-row"><td colspan="20">${emptyMessage}</tr>`;
             return;
         }
@@ -172,27 +290,33 @@ class PlanEvents {
         const tr = document.createElement('tr');
         tr.className = 'menu-row';
         tr.setAttribute('data-id', row.id);
+        const cell = (field, html, align = 'end', about = '') => {
+            const reason = row.locked?.[field];
+            const editable = this.canEdit && !reason;
+            const title = [about, editable ? 'Чтобы изменить, щёлкните дважды' : this.canEdit && reason].filter(Boolean).join('. ');
+            return `<td style="text-align: ${align};" data-field="${field}"${editable ? ' class="cell-editable"' : ''} title="${this.escapeHtml(title)}">${html}</td>`;
+        };
         
         tr.innerHTML = `
             <td style="text-align: center;">${index + 1}</td>
-            <td style="text-align: center;">${this.escapeHtml(row.display_code || row.direction_code)}</td>
-            <td style="text-align: start;">${this.escapeHtml(row.name)}</td>
-            <td style="text-align: center;">${this.escapeHtml(row.unit_name)}</td>
-            <td style="text-align: end;">${(row.Volume || 0).toString()}</td>
-            <td style="text-align: end;">${this.formatNumber(row.EffTut)}</td>
-            <td style="text-align: end;">${(row.EffRub || 0).toString()}</td>
-            <td style="text-align: center;">${row.ExpectedQuarter || ''}</td> 
-            <td style="text-align: end;">${this.formatNumber(row.EffCurrYear)}</td>
-            <td style="text-align: end;">${(row.Payback || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(row.ObchVolumeFin || 0).toString()}</td>
-            <td style="text-align: end;">${(row.VolumeFinCurrentYear || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetState || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetRep || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetLoc || 0).toString()}</td>
-            <td style="text-align: end;">${(row.BudgetOther || 0).toString()}</td>
-            <td style="text-align: end;">${(row.MoneyOwn || 0).toString()}</td>
-            <td style="text-align: end;">${(row.MoneyLoan || 0).toString()}</td>
-            <td style="text-align: end;">${(row.MoneyOther || 0).toString()}</td>
+            ${cell('id_direction', this.escapeHtml(row.display_code || row.direction_code), 'center', row.direction_name)}
+            ${cell('name', this.escapeHtml(row.name), 'start')}
+            <td style="text-align: start;">${this.escapeHtml(row.unit_name)}</td>
+            ${cell('Volume', this.formatWhole(row.Volume))}
+            ${cell('EffTut', this.formatNumber(row.EffTut))}
+            ${cell('EffRub', this.formatWhole(row.EffRub))}
+            ${cell('ExpectedQuarter', row.ExpectedQuarter || '', 'center')}
+            ${cell('EffCurrYear', this.formatNumber(row.EffCurrYear))}
+            ${cell('Payback', this.formatWhole(row.Payback))}
+            ${cell('ObchVolumeFin', this.formatWhole(row.ObchVolumeFin))}
+            ${cell('VolumeFinCurrentYear', this.formatWhole(row.VolumeFinCurrentYear))}
+            ${cell('BudgetState', this.formatWhole(row.BudgetState))}
+            ${cell('BudgetRep', this.formatWhole(row.BudgetRep))}
+            ${cell('BudgetLoc', this.formatWhole(row.BudgetLoc))}
+            ${cell('BudgetOther', this.formatWhole(row.BudgetOther))}
+            ${cell('MoneyOwn', this.formatWhole(row.MoneyOwn))}
+            ${cell('MoneyLoan', this.formatWhole(row.MoneyLoan))}
+            ${cell('MoneyOther', this.formatWhole(row.MoneyOther))}
             <td style="text-align: center;" class="teo-cell no-print-col">${this.renderTeoCell(row)}</td>
         `;
 
@@ -206,9 +330,11 @@ class PlanEvents {
     }
 
     renderTeoCell(row) {
-        if (row.has_teo) {
-            const name = this.escapeHtml(row.teo_original_name || 'ТЭО');
-            return `<button type="button" class="teo-cell-icon" data-teo-id="${row.id}" data-teo-name="${name}" title="${name}">`
+        const files = row.teo_files || [];
+        if (files.length) {
+            const title = this.escapeHtml(files.length === 1 ? files[0].name : `Файлы ТЭО: ${files.length}`);
+            const popup = files.length > 1 ? ' aria-haspopup="true" aria-expanded="false"' : '';
+            return `<button type="button" class="teo-cell-icon" data-teo-id="${row.id}" title="${title}" aria-label="${title}"${popup}>`
                 + this.teoPaperclipSvg()
                 + `</button>`;
         }
@@ -216,8 +342,8 @@ class PlanEvents {
         // Файл не прикреплён — ячейка внешне пустая, но кликабельная зона
         // (скрытый input[type=file]) позволяет прикрепить ТЭО прямо из
         // таблицы, без открытия модалки редактирования.
-        return `<label class="teo-cell-upload" data-teo-upload-id="${row.id}" title="Прикрепить ТЭО">`
-            + `<input type="file" class="teo-cell-upload-input" accept=".doc,.docx,.pdf">`
+        return `<label class="teo-cell-upload" data-teo-upload-id="${row.id}" title="Прикрепить файлы ТЭО">`
+            + `<input type="file" class="teo-cell-upload-input" accept=".doc,.docx,.pdf" multiple>`
             + this.teoPaperclipSvg()
             + `</label>`;
     }
@@ -248,23 +374,23 @@ class PlanEvents {
         totalRow.className = 'total-row';
         totalRow.style.borderBottom = '1px solid var(--border-color) !important;';
         totalRow.innerHTML = `
-            <td style="text-align: left; padding-left: 60px;" colspan="3">${sectionTitle}</td>
+            <td colspan="3">${sectionTitle}</td>
             <td style="text-align: end;">-</td>
             <td style="text-align: end;">-</td>
-            <td style="text-align: end;">${this.sumEvents(events, 'EffTut').toFixed(2).replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'EffRub') || 0).toString().replace('.', ',')}</td>
+            <td style="text-align: end;">${this.formatNumber(this.sumEvents(events, 'EffTut'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'EffRub'))}</td>
             <td style="text-align: end;">-</td>
-            <td style="text-align: end;">${this.sumEvents(events, 'EffCurrYear').toFixed(2).replace('.', ',')}</td>
+            <td style="text-align: end;">${this.formatNumber(this.sumEvents(events, 'EffCurrYear'))}</td>
             <td style="text-align: end;">-</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'ObchVolumeFin') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'VolumeFinCurrentYear') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetState') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetRep') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetLoc') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'BudgetOther') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'MoneyOwn') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'MoneyLoan') || 0).toString().replace('.', ',')}</td>
-            <td style="text-align: end;">${(this.sumEvents(events, 'MoneyOther') || 0).toString().replace('.', ',')}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'ObchVolumeFin'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'VolumeFinCurrentYear'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetState'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetRep'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetLoc'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'BudgetOther'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'MoneyOwn'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'MoneyLoan'))}</td>
+            <td style="text-align: end;">${this.formatWhole(this.sumEvents(events, 'MoneyOther'))}</td>
             <td></td>
         `;
         tbody.appendChild(totalRow);
@@ -274,8 +400,7 @@ class PlanEvents {
         return events.reduce((sum, event) => sum + (parseFloat(event[field]) || 0), 0);
     }
 
-    updateTotalMetrics() {
-        const otherContent = document.getElementById('other-content');
+    updateTotalMetrics(otherContent = document.getElementById('other-content')) {
         if (!otherContent) return;
         
         otherContent.innerHTML = '';
@@ -293,20 +418,20 @@ class PlanEvents {
             { text: `Всего по части ${partNumber}, в том числе:`, colSpan: 3 },
             { text: '-' },
             { text: '-' },
-            { text: this.sumEvents(allEvents, 'EffTut').toFixed(2).replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'EffRub') || 0).toString().replace('.', ',') },
+            { text: this.formatNumber(this.sumEvents(allEvents, 'EffTut')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'EffRub')) },
             { text: '-' },
-            { text: this.sumEvents(allEvents, 'EffCurrYear').toFixed(2).replace('.', ',') },
+            { text: this.formatNumber(this.sumEvents(allEvents, 'EffCurrYear')) },
             { text: '-' },
-            { text: (this.sumEvents(allEvents, 'ObchVolumeFin') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'VolumeFinCurrentYear') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetState') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetRep') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetLoc') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'BudgetOther') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'MoneyOwn') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'MoneyLoan') || 0).toString().replace('.', ',') },
-            { text: (this.sumEvents(allEvents, 'MoneyOther') || 0).toString().replace('.', ',') },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'ObchVolumeFin')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'VolumeFinCurrentYear')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetState')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetRep')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetLoc')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'BudgetOther')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'MoneyOwn')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'MoneyLoan')) },
+            { text: this.formatWhole(this.sumEvents(allEvents, 'MoneyOther')) },
             { text: '' }
         ];
 
@@ -327,18 +452,6 @@ class PlanEvents {
             { code: '0004', name: 'Январь-Декабрь' }
         ];
         
-        // Периоды заполняются по нарастающей: «Январь-Июнь» можно
-        // редактировать, только когда «Январь-Март» не 0, «Январь-Сентябрь» —
-        // когда «Январь-Июнь» не 0 (то же проверяет сервер —
-        // validate_period_values). Закрытая строка помечается
-        // data-period-locked, и TableContextMenu.isEditDisabled гасит для
-        // неё «Редактировать».
-        const previousPeriod = { '0002': '0001', '0003': '0002' };
-        const periodValue = (code) => {
-            const d = this.periodMetrics && this.periodMetrics[code];
-            return d ? (parseFloat(d.eff_curr_year) || 0) : 0;
-        };
-
         periods.forEach(period => {
             const periodData = this.periodMetrics && this.periodMetrics[period.code];
             const eventId = periodData ? periodData.id : null;
@@ -351,35 +464,26 @@ class PlanEvents {
             }
             row.setAttribute('data-period-code', period.code);
             row.setAttribute('data-period-name', period.name);
-            const prevCode = previousPeriod[period.code];
-            if (prevCode && periodValue(prevCode) === 0) {
-                const prevName = periods.find(p => p.code === prevCode).name;
-                row.setAttribute('data-period-locked', '1');
-                row.setAttribute('title', `Сначала заполните «${prevName}»`);
-            }
+            const isAuto = period.code === '0004';
+            const canEditPeriod = this.canEdit && eventId && !isAuto;
+            const periodTitle = canEditPeriod ? 'Чтобы изменить, щёлкните дважды'
+                : this.canEdit && isAuto ? 'Считается автоматически: сумма графы 9 по мероприятиям' : '';
             row.innerHTML = `
                 <td colspan="8">${period.name}</td>
-                <td style="text-align: end;" class="period-eff-value">${this.formatNumber(effValue)}</td>
+                <td style="text-align: end;" class="period-eff-value${canEditPeriod ? ' cell-editable' : ''}" data-field="EffCurrYear" title="${periodTitle}">${this.formatNumber(effValue)}</td>
                 <td colspan="11"></td>
             `;
             
             otherContent.appendChild(row);
         });
-        
-        if (window.eventTableMenu) {
-            window.eventTableMenu.init();
-        }
     }
 
     initTableContextMenu() {
         const eventTable = document.getElementById('eventTable');
-        const eventMenu = document.getElementById('MenuMainTable');
         
-        if (eventTable && eventMenu && typeof TableContextMenu !== 'undefined') {
-            if (window.eventTableMenu) {
-                window.eventTableMenu = null;
-            }
-            
+        if (eventTable && typeof TableContextMenu !== 'undefined') {
+            window.eventTableMenu?.destroy();
+
             window.eventTableMenu = new TableContextMenu('eventTable', 'MenuMainTable', {
                 contextEditButtonId: 'contextEditButton',
                 contextDeleteButtonId: 'contextDeleteButton',
@@ -425,7 +529,7 @@ class PlanEvents {
                     const effCurrYearInput = document.getElementById('period-EffCurrYear-edit');
                     const hiddenEffCurrYear = document.getElementById('change-EffCurrYear-edit-model');
                     if (effCurrYearInput && hiddenEffCurrYear) {
-                        hiddenEffCurrYear.value = effCurrYearInput.value.replace(',', '.');
+                        hiddenEffCurrYear.value = effCurrYearInput.value.replace(/\s/g, '').replace(',', '.');
                     }
                 }
 
@@ -434,21 +538,357 @@ class PlanEvents {
         }
     }
 
+    initUsdCalendar(input, formatDate, loadRate) {
+        const toggle = document.getElementById('usd-date-toggle');
+        const calendar = document.getElementById('usd-calendar');
+        const nav = calendar.querySelector('.usd-calendar-nav');
+        const [prev, month, year, next] = nav.querySelectorAll('button');
+        const options = document.getElementById('usd-calendar-options');
+        const days = calendar.querySelector('.usd-calendar-days');
+        const label = toggle.querySelector('span');
+        label.textContent = formatDate(input.value);
+
+        // Даты банка — календарные дни без сдвига на часовой пояс браузера.
+        const min = Date.parse(input.min);
+        const max = Date.parse(input.max);
+        const clamp = time => Math.max(min, Math.min(time, max));
+        const iso = time => new Date(time).toISOString().slice(0, 10);
+        const fullDate = new Intl.DateTimeFormat('ru', { dateStyle: 'full', timeZone: 'UTC' });
+        const firstYear = new Date(min).getUTCFullYear();
+        const lastYear = new Date(max).getUTCFullYear();
+        const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i);
+        const months = Array.from({ length: 12 }, (_, m) => {
+            const name = new Date(2000, m, 1).toLocaleString('ru', { month: 'long' });
+            return name[0].toUpperCase() + name.slice(1);
+        });
+
+        const render = time => {
+            const date = new Date(clamp(time));
+            const y = date.getUTCFullYear();
+            const m = date.getUTCMonth();
+            year.value = y;
+            month.value = m;
+            document.getElementById('usd-calendar-year-value').textContent = y;
+            document.getElementById('usd-calendar-month-value').textContent = months[m];
+            prev.disabled = Date.UTC(y, m, 1) <= min;
+            next.disabled = Date.UTC(y, m + 1, 1) > max;
+            days.replaceChildren();
+            const count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+            for (let d = 1; d <= count; d++) {
+                const stamp = Date.UTC(y, m, d);
+                const day = document.createElement('button');
+                day.type = 'button';
+                day.textContent = d;
+                day.dataset.date = iso(stamp);
+                day.disabled = stamp < min || stamp > max;
+                day.tabIndex = d === date.getUTCDate() ? 0 : -1;
+                day.setAttribute('aria-label', fullDate.format(stamp));
+                day.setAttribute('aria-pressed', String(day.dataset.date === input.value));
+                if (stamp === max) day.setAttribute('aria-current', 'date');
+                if (d === 1) day.style.gridColumnStart = new Date(stamp).getUTCDay() || 7;
+                days.append(day);
+            }
+        };
+        const changeMonth = offset => render(Date.UTC(+year.value, +month.value + offset, 1));
+        prev.onclick = () => changeMonth(-1);
+        next.onclick = () => changeMonth(1);
+        let picker = null;
+        const closeOptions = () => {
+            if (!picker) return;
+            picker.setAttribute('aria-expanded', 'false');
+            options.hidden = true;
+            picker = null;
+        };
+        const openOptions = button => {
+            const wasOpen = picker === button;
+            closeOptions();
+            if (wasOpen) return;
+            picker = button;
+            picker.setAttribute('aria-expanded', 'true');
+            options.setAttribute('aria-labelledby', picker.id + '-label');
+            options.replaceChildren();
+            const values = picker === month ? months : years;
+            values.forEach((text, i) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.setAttribute('role', 'option');
+                item.textContent = text;
+                item.value = picker === month ? i : text;
+                item.tabIndex = -1;
+                item.setAttribute('aria-selected', String(item.value === picker.value));
+                if (picker === month) {
+                    item.disabled = Date.UTC(+year.value, i + 1, 0) < min || Date.UTC(+year.value, i, 1) > max;
+                }
+                options.append(item);
+            });
+            options.hidden = false;
+            const selected = options.querySelector('[aria-selected="true"]');
+            selected.focus({ preventScroll: true });
+            options.scrollTop = selected.offsetTop - (options.clientHeight - selected.offsetHeight) / 2;
+        };
+        for (const button of [month, year]) {
+            button.onclick = () => openOptions(button);
+            button.onkeydown = event => {
+                if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+                event.preventDefault();
+                openOptions(button);
+            };
+        }
+        options.onclick = event => {
+            if (!picker || event.target === options) return;
+            picker.value = event.target.value;
+            changeMonth(0);
+            picker.focus();
+            closeOptions();
+        };
+        options.onkeydown = event => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                picker.focus();
+                closeOptions();
+                return;
+            }
+            const items = [...options.querySelectorAll('button:enabled')];
+            const index = items.indexOf(event.target);
+            const target = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: items.length - 1 }[event.key];
+            if (target === undefined) return;
+            event.preventDefault();
+            items[target]?.focus();
+        };
+        const dismissOptions = event => {
+            if (!options.contains(event.target) && !event.target.closest('.usd-calendar-picker')) closeOptions();
+        };
+        calendar.addEventListener('pointerdown', dismissOptions);
+        calendar.addEventListener('focusin', dismissOptions);
+        const choose = value => {
+            calendar.hidePopover();
+            toggle.focus();
+            if (value === input.value) return;
+            input.value = value;
+            label.textContent = formatDate(value);
+            loadRate();
+        };
+        calendar.querySelector('.usd-calendar-today').onclick = () => choose(input.max);
+        days.onclick = event => {
+            if (event.target.dataset.date) choose(event.target.dataset.date);
+        };
+        const focusDay = () => days.querySelector('[tabindex="0"]').focus({ preventScroll: true });
+        days.onkeydown = event => {
+            const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            render(Date.parse(event.target.dataset.date) + step * 86400000);
+            focusDay();
+        };
+        // В верхнем слое календарь не обрезается краями модального окна.
+        calendar.addEventListener('beforetoggle', event => {
+            closeOptions();
+            if (event.newState === 'open') {
+                calendar.style.visibility = 'hidden';
+                render(input.valueAsNumber || max);
+            }
+        });
+        calendar.addEventListener('toggle', event => {
+            if (event.newState !== 'open') return;
+            const rect = toggle.getBoundingClientRect();
+            const limit = (pos, space) => Math.max(8, Math.min(pos, space - 8));
+            calendar.style.left = limit(rect.left, innerWidth - calendar.offsetWidth) + 'px';
+            const space = innerHeight - calendar.offsetHeight;
+            const top = rect.bottom + 6 <= space - 8 ? rect.bottom + 6
+                : rect.top >= calendar.offsetHeight + 14 ? rect.top - calendar.offsetHeight - 6
+                : space / 2;
+            calendar.style.top = limit(top, space) + 'px';
+            calendar.style.visibility = 'visible';
+            focusDay();
+        });
+        window.addEventListener('resize', () => calendar.hidePopover());
+        return () => calendar.hidePopover();
+    }
+
+    // Окно «Курс доллара»: официальный курс на выбранную дату или введённый
+    // вручную, после сохранения сервер пересчитывает мероприятия плана.
+    initUsdRateModal() {
+        const button = document.getElementById('usdRateButton');
+        const modal = document.getElementById('usdRateModal');
+        if (!button || !modal) return;
+
+        const form = document.getElementById('usdRateForm');
+        const input = document.getElementById('usd-rate-input');
+        const dateInput = document.getElementById('usd-rate-date');
+        const manualButton = document.getElementById('usdRateManual');
+        const byDateButton = document.getElementById('usdRateByDate');
+        const autoPane = document.getElementById('usdRateAutoPane');
+        const autoValue = document.getElementById('usd-rate-auto-value');
+        const autoNote = document.getElementById('usd-rate-auto-note');
+        const recalc = document.getElementById('usdRecalc');
+        const recalcTitle = document.getElementById('usd-recalc-title');
+        const submitButton = form.querySelector('button[type="submit"]');
+        const errorBox = document.getElementById('usd-rate-error');
+        const shown = document.getElementById('plan-usd-rate');
+        const shownDate = document.getElementById('plan-usd-rate-date');
+        const format = (rate) => Number(rate).toFixed(4).replace('.', ',');
+        const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const showError = (text) => {
+            errorBox.textContent = text || '';
+            errorBox.style.display = text ? 'block' : 'none';
+        };
+
+        const formatDate = (iso) => iso.split('-').reverse().join('.');
+
+        let loadedDate = null;
+        let isByDate = true;
+        let isSaving = false;
+        const updateSubmit = () => {
+            submitButton.disabled = isSaving || (isByDate && loadedDate !== dateInput.value);
+        };
+        const failRate = (text, canRetry) => {
+            autoNote.textContent = text;
+            autoPane.dataset.state = canRetry ? 'failed' : 'invalid';
+        };
+
+        const loadRate = async () => {
+            const day = dateInput.value;
+            loadedDate = null;
+            updateSubmit();
+            if (!day || !dateInput.validity.valid) {
+                failRate(`Выберите дату с ${formatDate(dateInput.min)} по ${formatDate(dateInput.max)}`, false);
+                return;
+            }
+            autoPane.dataset.state = 'loading';
+            autoNote.textContent = 'Узнаём курс в банке';
+            let data = null;
+            try {
+                // Пауза — чтобы при быстром ответе монета не мелькала.
+                [data] = await Promise.all([
+                    fetch(`/api/usd-rate?date=${day}`).then((response) => response.json()),
+                    pause(700),
+                ]);
+            } catch (e) {
+                data = null;
+            }
+            // Пока ждали ответ, выбрали другую дату.
+            if (dateInput.value !== day) return;
+            if (data?.success) {
+                loadedDate = day;
+                autoValue.textContent = format(data.usd_rate);
+                autoNote.textContent = `за 1 $ на ${formatDate(day)}`;
+                autoPane.dataset.state = 'ready';
+            } else {
+                failRate(data?.message || 'Не удалось получить курс. Проверьте соединение и повторите.', true);
+            }
+            updateSubmit();
+        };
+
+        const hideCalendar = this.initUsdCalendar(dateInput, formatDate, loadRate);
+        const setMode = (byDate) => {
+            hideCalendar();
+            isByDate = byDate;
+            form.classList.toggle('is-manual', !byDate);
+            manualButton.setAttribute('aria-pressed', String(!byDate));
+            byDateButton.setAttribute('aria-pressed', String(byDate));
+            showError('');
+            updateSubmit();
+            if (byDate && loadedDate !== dateInput.value) loadRate();
+            if (!byDate) input.focus();
+        };
+
+        // Окно мероприятия, из которого открыли курс: на это время оно
+        // скрывается, а потом возвращается с теми же введёнными данными.
+        let returnTo = null;
+        const open = (from) => {
+            if (isSaving) return;
+            returnTo = from;
+            returnTo?.classList.remove('active');
+            modal.classList.add('active');
+            input.value = /\d/.test(shown.textContent) ? shown.textContent.trim() : '';
+            setMode(true);
+        };
+        const close = () => {
+            hideCalendar();
+            modal.classList.remove('active');
+            returnTo?.classList.add('active');
+            returnTo = null;
+        };
+        button.addEventListener('click', () => open(null));
+        document.querySelectorAll('.currency-edit').forEach((item) => {
+            item.disabled = false;
+            item.addEventListener('click', () => open(item.closest('.modal')));
+        });
+        modal.querySelector('.close').addEventListener('click', close);
+        manualButton.addEventListener('click', () => setMode(false));
+        byDateButton.addEventListener('click', () => setMode(true));
+        document.getElementById('usdRateRetry').addEventListener('click', loadRate);
+        input.addEventListener('input', () => showError(''));
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (submitButton.disabled) return;
+            showError('');
+            isSaving = true;
+            updateSubmit();
+            recalcTitle.textContent = 'Пересчитываем план';
+            recalc.classList.add('is-active');
+            try {
+                const formData = new FormData(form);
+                formData.delete(isByDate ? 'usd_rate' : 'rate_date');
+                // Ошибку показываем сразу, успех — когда анимация успела
+                // сыграть и таблица уже обновлена.
+                const minimum = pause(1400);
+                const data = await postAjax(form.action, formData);
+                if (!data.success) {
+                    if (isByDate) {
+                        failRate(data.message, true);
+                    } else {
+                        showError(data.message);
+                    }
+                    return;
+                }
+                shown.textContent = format(data.usd_rate);
+                shownDate.textContent = data.rate_date ? ` на ${data.rate_date}` : '';
+                // Окна мероприятий считают по курсу, загруженному раньше.
+                await Promise.all([
+                    window.eventModalManager?.fetchPlanRates(),
+                    window.editEventManager?.applyNewRate(),
+                ]);
+                if (document.getElementById('eventTable')) {
+                    await this.withScrollPreserved(() => this.refreshTable());
+                }
+                await minimum;
+                recalcTitle.textContent = 'План пересчитан';
+                recalc.classList.add('is-done');
+                await pause(900);
+                close();
+                this.notify(data.message, true);
+                await pause(300);
+            } finally {
+                recalc.classList.remove('is-active', 'is-done');
+                isSaving = false;
+                updateSubmit();
+            }
+        });
+    }
+
     async submitEventForm(form, modalId) {
+        if (form.dataset.saving) return;
+        form.dataset.saving = '1';
         await this.withScrollPreserved(async () => {
-            const submitBtn = form.querySelector('button[type="submit"]');
+            // Кнопок отправки в форме несколько — нужна та, что на экране.
+            const submitBtn = Array.from(form.querySelectorAll('button[type="submit"]')).find((button) => button.offsetParent);
             const wasDisabled = submitBtn ? submitBtn.disabled : null;
             const submitBtnText = submitBtn?.querySelector('.btn-text');
             const originalBtnText = submitBtnText?.textContent;
             if (submitBtn) submitBtn.disabled = true;
 
             try {
-                const data = await this.submitFormWithProgress(form, (percent) => {
-                    if (submitBtnText) {
-                        submitBtnText.textContent = percent < 100
-                            ? `Загрузка... ${percent}%`
-                            : 'Сохранение...';
-                    }
+                const data = await postAjax(form.action, new FormData(form), {
+                    onProgress: (percent) => {
+                        if (submitBtnText) {
+                            submitBtnText.textContent = percent < 100
+                                ? `Загрузка... ${percent}%`
+                                : 'Сохранение...';
+                        }
+                    },
                 });
 
                 this.notify(data.message, data.success);
@@ -483,67 +923,23 @@ class PlanEvents {
                     await this.refreshTable();
                 }
             } catch (e) {
+                // Ответ сервера postAjax разбирает сам — сюда попадает только
+                // сбой при обновлении страницы после него.
                 console.error('[PlanEvents] submit error', e);
-                this.notify('Не удалось сохранить мероприятие', false);
+                this.notify('Не удалось обновить таблицу. Обновите страницу и проверьте, сохранилось ли мероприятие.', false);
             } finally {
+                delete form.dataset.saving;
                 if (submitBtn) submitBtn.disabled = wasDisabled;
                 if (submitBtnText && originalBtnText !== undefined) submitBtnText.textContent = originalBtnText;
             }
         });
     }
 
-    // fetch() не даёт отследить прогресс именно ОТПРАВКИ (upload), только
-    // получения ответа — на медленном канале с файлом 20 МБ это выглядело
-    // бы как "зависшая" кнопка без обратной связи. XMLHttpRequest умеет
-    // upload.onprogress, поэтому POST с файлом идёт через него.
-    submitFormWithProgress(form, onProgress) {
-        return new Promise((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', form.action, true);
-            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-
-            xhr.upload.addEventListener('progress', (e) => {
-                if (e.lengthComputable && onProgress) {
-                    onProgress(Math.round((e.loaded / e.total) * 100));
-                }
-            });
-
-            xhr.onload = () => {
-                try {
-                    resolve(JSON.parse(xhr.responseText));
-                } catch (err) {
-                    reject(err);
-                }
-            };
-            xhr.onerror = () => reject(new Error('network error'));
-
-            xhr.send(new FormData(form));
-        });
-    }
-
     async deleteEventAjax(id) {
         await this.withScrollPreserved(async () => {
-            try {
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const formData = new FormData();
-                if (csrfMeta) formData.append('csrf_token', csrfMeta.content);
-
-                const response = await fetch(`/plans/plan/delete-eventes/${id}`, {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: formData
-                });
-                const data = await response.json();
-
-                this.notify(data.message, data.success);
-
-                if (data.success) {
-                    await this.refreshTable();
-                }
-            } catch (e) {
-                console.error('[PlanEvents] delete error', e);
-                this.notify('Не удалось удалить мероприятие', false);
-            }
+            const data = await postAjax(`/plans/plan/delete-eventes/${id}`, new FormData());
+            this.notify(data.message, data.success);
+            if (data.success) await this.refreshTable();
         });
     }
 
@@ -652,7 +1048,12 @@ class PlanEvents {
             return '0,00';
         }
         
-        return num.toFixed(2).replace('.', ',');
+        return groupDigits(num.toFixed(2).replace('.', ','));
+    }
+
+    // Рубли, объём и срок окупаемости — без добавления знаков после запятой.
+    formatWhole(value) {
+        return groupDigits(String(value || 0).replace('.', ','));
     }
 
     escapeHtml(text) {
@@ -673,6 +1074,427 @@ class PlanEvents {
         if (container) {
             container.innerHTML = `<div class="error-message" style="text-align: center; padding: 40px; color: red;">${message}</div>`;
         }
+    }
+}
+
+// Правка одной ячейки таблицы мероприятий двойным щелчком. Какие поля закрыты
+// и почему, решает сервер (event_locked_fields), он же проверяет значение.
+class EventCellEditor {
+    // Знаков после запятой в числовых графах.
+    static DECIMALS = { EffTut: 2, EffCurrYear: 2, Payback: 1 };
+    static QUARTERS = ['1', '2', '3', '4', '1-2', '1-3', '1-4', '2-3', '2-4', '3-4'];
+
+    constructor(plan, table) {
+        this.plan = plan;
+        this.active = null;
+
+        table.addEventListener('dblclick', (e) => {
+            // Пальцем в ячейку не попасть — на телефоне правка через окно.
+            if (!window.matchMedia('(hover: hover)').matches) return;
+            const td = e.target.closest('td[data-field]');
+            if (!td || td.contains(this.active?.editor)) return;
+            this.open(td, e);
+        });
+    }
+
+    async open(td, event = null) {
+        if (this.active && !await this.commit()) return;
+        if (!td.isConnected || !this.plan.canEdit) return;
+        const tr = td.parentElement;
+        if (!td.classList.contains('cell-editable')) {
+            const reason = td.title;
+            if (reason && typeof messageFlash !== 'undefined') messageFlash.addMessage(reason, 'info');
+            return;
+        }
+        window.getSelection()?.removeAllRanges();
+        if (event && !tr.classList.contains('active-row')) window.eventTableMenu?.onRowLeftClick(event, tr);
+
+        const field = td.dataset.field;
+        if (field === 'id_direction') {
+            this.openDirections(td, tr);
+            return;
+        }
+        const editor = document.createElement('div');
+        editor.className = 'cell-editor';
+        // Щелчки внутри поля не должны выделять строку и открывать её меню.
+        ['click', 'dblclick', 'contextmenu'].forEach((type) => editor.addEventListener(type, (e) => e.stopPropagation()));
+        const cell = this.active = { td, tr, field, editor, initial: this.currentValue(tr, field) };
+        cell.value = cell.initial;
+
+        if (field === 'ExpectedQuarter') this.buildQuarter(cell);
+        else this.buildInput(cell);
+
+        cell.error = document.createElement('div');
+        cell.error.className = 'cell-editor-error';
+        cell.error.setAttribute('role', 'alert');
+        cell.error.hidden = true;
+        editor.append(cell.error);
+        editor.addEventListener('keydown', (e) => this.onKey(e, cell));
+
+        // Число в поле стоит там же, где стояло в ячейке.
+        editor.firstElementChild.style.padding = getComputedStyle(td).padding;
+        td.classList.add('is-editing');
+        td.append(editor);
+        cell.resize?.();
+        cell.control.focus({ preventScroll: true });
+        td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    // Графа 2: код выбирают из списка направлений, он сохраняется сразу.
+    openDirections(td, tr) {
+        new DirectionPicker(td, this.rowData(tr)?.id_direction, async ({ id }) => {
+            const formData = new FormData();
+            formData.append('event_type', this.plan.eventType);
+            formData.append('edit_type', 'cell');
+            formData.append('field', 'id_direction');
+            formData.append('value', id);
+            const data = await postAjax(`/plans/plan/edit-event/${tr.dataset.id}`, formData);
+            if (this.plan.destroyed) return;
+            if (data.success) this.afterSave(td, tr, data);
+            else this.plan.notify((data.message || 'Не удалось сохранить').replace('Мероприятие не сохранено. ', ''), false);
+        });
+    }
+
+    afterSave(td, tr, data) {
+        this.plan.flashCell(td);
+        if (data.notice) this.plan.notify(data.notice, true);
+        this.plan.patchTable();
+        // Окно правки заполнено при выделении строки — в нём старое значение.
+        if (tr.classList.contains('active-row')) (tr.dataset.periodCode ? Edit_Period_modal : Edit_Evente_modal)();
+    }
+
+    rowData(tr) {
+        return [...this.plan.originalEvents, ...this.plan.eventsWithChanges].find((row) => String(row.id) === tr.dataset.id);
+    }
+
+    currentValue(tr, field) {
+        const code = tr.dataset.periodCode;
+        const value = code ? this.plan.periodMetrics[code]?.eff_curr_year : this.rowData(tr)?.[field];
+        if (field === 'name' || field === 'ExpectedQuarter') return value || '';
+        return groupDigits(Number(value || 0).toFixed(EventCellEditor.DECIMALS[field] || 0).replace('.', ','));
+    }
+
+    label(cell) {
+        return `${cell.tr.dataset.periodName || this.rowData(cell.tr)?.name || ''}, графа ${this.column(cell)}`;
+    }
+
+    column(cell) {
+        return cell.tr.dataset.periodCode ? 9 : cell.td.cellIndex + 1;
+    }
+
+    buildInput(cell) {
+        const isName = cell.field === 'name';
+        const input = document.createElement(isName ? 'textarea' : 'input');
+        input.className = 'cell-editor-input';
+        input.value = cell.initial;
+        input.autocomplete = 'off';
+        input.setAttribute('aria-label', this.label(cell));
+        cell.control = input;
+        cell.editor.append(input);
+
+        if (isName) {
+            input.rows = 1;
+            input.maxLength = 4000;
+            cell.resize = () => {
+                input.style.height = 'auto';
+                input.style.height = `${Math.max(input.scrollHeight, cell.td.clientHeight)}px`;
+            };
+            input.addEventListener('input', () => cell.resize());
+        } else {
+            const settings = { allowNegative: false, decimalPlaces: EventCellEditor.DECIMALS[cell.field] || 0, defaultValue: '0' };
+            input.inputMode = settings.decimalPlaces ? 'decimal' : 'numeric';
+            input.addEventListener('input', (e) => NumericInputHandler.handleInput(e, settings));
+            input.addEventListener('focus', (e) => NumericInputHandler.handleFocus(e, settings));
+        }
+        input.addEventListener('input', () => {
+            cell.value = isName ? input.value.replace(/\s*\n\s*/g, ' ') : input.value;
+            this.showError(cell, '');
+        });
+        input.addEventListener('blur', () => {
+            // Ушли в другое окно или вкладку — это не щелчок мимо.
+            if (this.active !== cell || document.activeElement === input) return;
+            // То же неверное значение второй раз не отправляем.
+            if (cell.failed !== undefined && cell.failed === cell.value) return;
+            this.commit({ refocus: false });
+        });
+    }
+
+    buildQuarter(cell) {
+        const isSingle = Number(this.rowData(cell.tr)?.Volume) === 1;
+        const box = document.createElement('div');
+        box.className = 'cell-editor-input cell-editor-quarter';
+        box.textContent = cell.initial;
+        const popup = document.createElement('div');
+        popup.className = 'quarter-popup show';
+        popup.setAttribute('role', 'listbox');
+        popup.setAttribute('aria-label', this.label(cell));
+        const grid = document.createElement('div');
+        grid.className = 'quarter-grid';
+        EventCellEditor.QUARTERS.forEach((value) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'quarter-btn';
+            button.textContent = value;
+            button.setAttribute('role', 'option');
+            button.setAttribute('aria-selected', String(value === cell.initial));
+            button.classList.toggle('selected', value === cell.initial);
+            // При объёме внедрения 1 срок — один квартал, не диапазон.
+            if (isSingle && value.includes('-')) {
+                button.disabled = true;
+                button.classList.add('quarter-btn-disabled');
+            }
+            button.addEventListener('click', () => {
+                cell.value = value;
+                box.textContent = value;
+                this.commit();
+            });
+            grid.append(button);
+        });
+        popup.append(grid);
+        cell.editor.append(box, popup);
+        cell.control = grid.querySelector('.selected:not(:disabled)') || grid.querySelector('button:not(:disabled)');
+        // Ничего не выбрали и ушли — оставляем как было.
+        cell.editor.addEventListener('focusout', () => setTimeout(() => {
+            if (this.active === cell && !cell.saving && document.hasFocus() && !cell.editor.contains(document.activeElement)) this.close(cell);
+        }));
+    }
+
+    async onKey(e, cell) {
+        if (e.isComposing) return;
+        const isQuarter = cell.field === 'ExpectedQuarter';
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!cell.saving) this.close(cell);
+        } else if (e.key === 'Enter' && !isQuarter) {
+            e.preventDefault();
+            this.commit();
+        } else if (e.key === 'Tab') {
+            e.preventDefault();
+            const cells = [...cell.tr.querySelectorAll('td.cell-editable')];
+            const next = cells[cells.indexOf(cell.td) + (e.shiftKey ? -1 : 1)];
+            if (await this.commit() && next && !this.active) this.open(next);
+        } else if (isQuarter) {
+            const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const buttons = [...cell.editor.querySelectorAll('.quarter-btn:not(:disabled)')];
+            buttons[buttons.indexOf(document.activeElement) + step]?.focus();
+        }
+    }
+
+    // Сохраняет открытую ячейку. false — значение не принято, поле осталось открытым.
+    commit({ refocus = true } = {}) {
+        const cell = this.active;
+        if (!cell) return Promise.resolve(true);
+        cell.saving = cell.saving || this.save(cell, refocus).finally(() => { cell.saving = null; });
+        return cell.saving;
+    }
+
+    async save(cell, refocus) {
+        const { tr, field, editor } = cell;
+        const isText = field === 'name' || field === 'ExpectedQuarter';
+        const plain = (value) => (isText ? value.trim() : value.replace(/\s/g, '').replace(',', '.'));
+        let value = plain(cell.value);
+        const initial = plain(cell.initial);
+        if (isText ? value === initial : Number(value || 0) === Number(initial)) {
+            this.close(cell);
+            return true;
+        }
+        if (field === 'name') value = value.charAt(0).toUpperCase() + value.slice(1);
+
+        const formData = new FormData();
+        formData.append('event_type', this.plan.eventType);
+        if (tr.dataset.periodCode) {
+            formData.append('edit_type', 'period');
+            formData.append('EffCurrYear', value || '0');
+        } else {
+            formData.append('edit_type', 'cell');
+            formData.append('field', field);
+            formData.append('value', value);
+        }
+        editor.classList.add('is-saving');
+        cell.control.readOnly = true;
+        const data = await postAjax(`/plans/plan/edit-event/${tr.dataset.id}`, formData);
+        editor.classList.remove('is-saving');
+        cell.control.readOnly = false;
+        if (this.plan.destroyed) return false;
+
+        if (!data.success) {
+            cell.failed = cell.value;
+            this.showError(cell, (data.message || 'Не удалось сохранить').replace('Мероприятие не сохранено. ', ''));
+            if (refocus) cell.control.focus({ preventScroll: true });
+            return false;
+        }
+
+        // До ответа с пересчётом показываем то, что ввели.
+        if (isText) cell.td.textContent = value;
+        else {
+            const number = Number(value || 0);
+            cell.td.textContent = EventCellEditor.DECIMALS[field] === 2 ? this.plan.formatNumber(number) : this.plan.formatWhole(number);
+        }
+        this.close(cell);
+        this.afterSave(cell.td, tr, data);
+        return true;
+    }
+
+    showError(cell, text) {
+        cell.error.textContent = text;
+        cell.error.hidden = !text;
+        cell.editor.classList.toggle('is-invalid', Boolean(text));
+    }
+
+    close(cell) {
+        if (this.active === cell) this.active = null;
+        cell.td.classList.remove('is-editing');
+        cell.editor.remove();
+    }
+}
+
+// Список кодов направлений (графа 2), на странице он один: #directionPicker.
+// Открывается под полем окна мероприятия или под ячейкой таблицы.
+class DirectionPicker {
+    // Ширина, при которой наименование направления читается в две-три строки.
+    static WIDTH = 640;
+
+    static find(id) {
+        const option = document.querySelector(`#directionPicker [data-id="${id}"]`);
+        return option && DirectionPicker.data(option);
+    }
+
+    static data({ dataset }) {
+        return { id: dataset.id, code: dataset.code, name: dataset.name, isDouble: dataset.double === 'true' };
+    }
+
+    constructor(anchor, selectedId, onSelect) {
+        DirectionPicker.current?.close();
+        DirectionPicker.current = this;
+        this.anchor = anchor;
+        this.onSelect = onSelect;
+        this.panel = document.getElementById('directionPicker');
+        this.home = this.panel.parentElement;
+        this.search = this.panel.querySelector('input');
+        this.empty = this.panel.querySelector('.direction-picker-empty');
+        this.options = [...this.panel.querySelectorAll('.direction-option')];
+        this.options.forEach((option) => option.setAttribute('aria-selected', String(option.dataset.id === String(selectedId))));
+
+        // Поверх окон и вне таблицы: её прокрутка список не обрежет.
+        document.body.append(this.panel);
+        this.panel.hidden = false;
+        this.showState(true);
+        this.search.value = '';
+        this.filter();
+        this.place();
+        this.activate(this.options.find((option) => option.getAttribute('aria-selected') === 'true') || this.options[0], 'center');
+
+        const { signal } = this.listeners = new AbortController();
+        const isMouse = window.matchMedia('(hover: hover)').matches;
+        const inside = (target) => target instanceof Node && this.panel.contains(target);
+        const isOutside = (target) => !inside(target) && !this.anchor.contains(target);
+        this.search.addEventListener('input', () => {
+            this.filter();
+            this.place();
+        }, { signal });
+        this.panel.addEventListener('keydown', (e) => this.onKey(e), { signal });
+        this.panel.addEventListener('click', (e) => {
+            const option = e.target.closest('.direction-option');
+            if (option) this.choose(option);
+        }, { signal });
+        this.panel.addEventListener('focusout', (e) => {
+            if (e.relatedTarget && isOutside(e.relatedTarget)) this.close();
+        }, { signal });
+        document.addEventListener('pointerdown', (e) => {
+            if (isOutside(e.target)) this.close();
+        }, { signal, capture: true });
+        // Список стоит на месте, а строка из-под него уехала бы. На телефоне
+        // прокрутку вызывает и клавиатура — там список держится за поле.
+        document.addEventListener('scroll', (e) => {
+            if (inside(e.target)) return;
+            if (isMouse) this.close();
+            else this.place();
+        }, { signal, capture: true });
+        window.addEventListener('resize', () => this.place(), { signal });
+        window.visualViewport?.addEventListener('resize', () => this.place(), { signal });
+
+        if (isMouse) this.search.focus({ preventScroll: true });
+    }
+
+    showState(isOpen) {
+        this.anchor.classList.toggle('is-picking', isOpen);
+        if (this.anchor.hasAttribute('aria-haspopup')) this.anchor.setAttribute('aria-expanded', String(isOpen));
+    }
+
+    // Под полем, а если снизу мало места — над ним.
+    place() {
+        const anchor = this.anchor.getBoundingClientRect();
+        const { clientWidth, clientHeight } = document.documentElement;
+        const below = (window.visualViewport?.height || clientHeight) - anchor.bottom - 14;
+        const above = anchor.top - 14;
+        const isAbove = below < 260 && above > below;
+        const width = Math.min(Math.max(anchor.width, DirectionPicker.WIDTH), clientWidth - 16);
+        Object.assign(this.panel.style, {
+            width: `${width}px`,
+            left: `${Math.max(8, Math.min(anchor.left, clientWidth - width - 8))}px`,
+            top: isAbove ? 'auto' : `${anchor.bottom + 6}px`,
+            bottom: isAbove ? `${clientHeight - anchor.top + 6}px` : 'auto',
+            maxHeight: `${Math.max(180, Math.min(400, isAbove ? above : below))}px`,
+        });
+    }
+
+    filter() {
+        const query = this.search.value.trim().toLowerCase();
+        this.options.forEach((option) => {
+            option.hidden = !`${option.dataset.code} ${option.dataset.name}`.toLowerCase().includes(query);
+        });
+        const first = this.options.find((option) => !option.hidden);
+        this.empty.hidden = Boolean(first);
+        this.activate(first);
+    }
+
+    activate(option, block = 'nearest') {
+        this.active?.classList.remove('is-active');
+        this.active = option;
+        if (!option) {
+            this.search.removeAttribute('aria-activedescendant');
+            return;
+        }
+        option.classList.add('is-active');
+        option.scrollIntoView({ block });
+        this.search.setAttribute('aria-activedescendant', option.id);
+    }
+
+    onKey(e) {
+        if (e.isComposing) return;
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (step) {
+            e.preventDefault();
+            const shown = this.options.filter((option) => !option.hidden);
+            this.activate(shown[shown.indexOf(this.active) + step] || this.active);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (this.active) this.choose(this.active);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.close();
+            this.anchor.focus?.({ preventScroll: true });
+        }
+    }
+
+    choose(option) {
+        const isSame = option.getAttribute('aria-selected') === 'true';
+        this.close();
+        this.anchor.focus?.({ preventScroll: true });
+        if (!isSame) this.onSelect(DirectionPicker.data(option));
+    }
+
+    close() {
+        this.active?.classList.remove('is-active');
+        this.listeners.abort();
+        this.panel.hidden = true;
+        this.home.append(this.panel);
+        this.showState(false);
+        if (DirectionPicker.current === this) DirectionPicker.current = null;
     }
 }
 
@@ -774,11 +1596,27 @@ class TableContextMenu {
         this.hideCodeColumn = options.hideCodeColumn !== false;
         this.additionalContainers = options.additionalContainers || [];
 
-        if (!this.table || !this.menu) return;
+        if (!this.table) return;
+
+        // Чужой план: меню правки на странице нет или его кнопки выключены.
+        // Строки тогда только выделяются — щелчком и стрелками.
+        const actions = [this.contextEditButton, this.contextDeleteButton].filter(Boolean);
+        this.readOnly = !this.menu || actions.every((button) => button.disabled);
         this.init();
     }
 
+    // Снимает все обработчики. Строки таблицы после сохранения создаются
+    // заново, а кнопки над ней остаются: без этого старое меню продолжало
+    // бы отвечать на щелчки вместе с новым.
+    destroy() {
+        this.listeners?.abort();
+        this.selectedRow = null;
+    }
+
     init() {
+        this.listeners = new AbortController();
+        const { signal } = this.listeners;
+
         if (this.hideCodeColumn) {
             this.hideCodeColumnInTable();
         }
@@ -795,20 +1633,20 @@ class TableContextMenu {
             }
         });
         
-        selectors.forEach(selector => {
-            this.table.querySelectorAll(selector).forEach(row => {
-                row.removeEventListener('contextmenu', this.onRowRightClick.bind(this));
-                row.removeEventListener('click', this.onRowLeftClick.bind(this));
-                row.addEventListener('contextmenu', (event) => this.onRowRightClick(event, row));
-                row.addEventListener('click', (event) => this.onRowLeftClick(event, row));
-            });
+        // Одним запросом: строка, подходящая под несколько селекторов,
+        // должна получить обработчик один раз.
+        this.table.querySelectorAll(selectors.join(', ')).forEach(row => {
+            row.addEventListener('contextmenu', (event) => this.onRowRightClick(event, row), { signal });
+            row.addEventListener('click', (event) => this.onRowLeftClick(event, row), { signal });
         });
-        
+
         document.addEventListener('click', (event) => {
-            if (!this.menu.contains(event.target)) {
+            if (this.menu && !this.menu.contains(event.target)) {
                 this.hideMenu();
             }
-        });
+        }, { signal });
+
+        document.addEventListener('keydown', (event) => this.onArrowKey(event), { signal });
 
         if (this.contextEditButton) {
             this.contextEditButton.addEventListener('click', (e) => {
@@ -817,7 +1655,7 @@ class TableContextMenu {
                 if (this.isRowActive() && this.editCallback && !this.isEditDisabled(this.selectedRow)) {
                     this.editCallback(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         if (this.contextDeleteButton) {
@@ -827,7 +1665,7 @@ class TableContextMenu {
                 if (this.isRowActive() && !this.isDeleteDisabled(this.selectedRow)) {
                     this.showConfirmModal(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         if (this.tableEditButton) {
@@ -837,7 +1675,7 @@ class TableContextMenu {
                 if (this.isRowActive() && this.editCallback && !this.isEditDisabled(this.selectedRow)) {
                     this.editCallback(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         if (this.tableDeleteButton) {
@@ -847,7 +1685,7 @@ class TableContextMenu {
                 if (this.isRowActive() && !this.isDeleteDisabled(this.selectedRow)) {
                     this.showConfirmModal(this.selectedRow.dataset.id);
                 }
-            });
+            }, { signal });
         }
 
         this.updateButtonsState();
@@ -883,9 +1721,6 @@ class TableContextMenu {
 
     isEditDisabled(row) {
         if (!row) return true;
-        // Период, который ещё нельзя заполнять (предыдущий равен 0) — см.
-        // data-period-locked при отрисовке строк периодов.
-        if (row.dataset && row.dataset.periodLocked === '1') return true;
         const rowCode = this.getRowCode(row);
         return this.immutableCodes.includes(rowCode) || this.immutableEditCodes.includes(rowCode);
     }
@@ -926,10 +1761,10 @@ class TableContextMenu {
 
     onRowLeftClick(event, row) {
         event.stopPropagation();
+        // Второй щелчок двойного не должен снимать выделение.
+        if (event.type === 'click' && event.detail > 1) return;
         
-        const hasDataId = row.getAttribute('data-id') && row.getAttribute('data-id') !== 'null';
-        
-        if (!hasDataId) {
+        if (!this.isSelectable(row)) {
             return;
         }
         
@@ -947,6 +1782,8 @@ class TableContextMenu {
         
         row.classList.add('active-row');
         this.selectedRow = row;
+
+        if (this.readOnly) return;
         
         const isPeriodRow = row.closest('#other-content') !== null;
         
@@ -976,7 +1813,45 @@ class TableContextMenu {
         this.hideContextMenu();
     }
 
+    // Для правки строке нужен id записи; для просмотра хватает того, что это
+    // строка данных (у незаполненных периодов id нет).
+    isSelectable(row) {
+        if (this.readOnly) return row.classList.contains('menu-row');
+        return Boolean(row.dataset.id) && row.dataset.id !== 'null';
+    }
+
+    // Стрелки вверх/вниз переводят выделение на соседнюю строку. Пока строка
+    // не выбрана, стрелки прокручивают страницу как обычно.
+    onArrowKey(event) {
+        const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (!step || !this.isRowActive()) return;
+        if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+        if (event.target.closest?.('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="menu"]')) return;
+        if (document.querySelector('.modal.active, .modal.active-delay')) return;
+
+        event.preventDefault();
+        const rows = Array.from(this.table.querySelectorAll('tr.menu-row'))
+            .filter((row) => row.offsetParent !== null && this.isSelectable(row));
+        const next = rows[rows.indexOf(this.selectedRow) + step];
+        if (!next) return;
+
+        this.onRowLeftClick(event, next);
+        this.scrollRowIntoView(next);
+    }
+
+    // Шапка и заголовок раздела закреплены и закрывают строки, поэтому обычного
+    // scrollIntoView мало.
+    scrollRowIntoView(row) {
+        const rect = row.getBoundingClientRect();
+        const section = row.parentElement.previousElementSibling?.querySelector('.group-header');
+        const top = this.table.tHead.getBoundingClientRect().bottom + (section?.offsetHeight || 0);
+        const bottom = window.innerHeight - 20;
+        if (rect.top < top) window.scrollBy({ top: rect.top - top, behavior: 'instant' });
+        else if (rect.bottom > bottom) window.scrollBy({ top: rect.bottom - bottom, behavior: 'instant' });
+    }
+
     onRowRightClick(event, row) {
+        if (this.readOnly) return;   // обычное меню браузера
         event.preventDefault();
         event.stopPropagation();
 
@@ -1046,7 +1921,7 @@ class TableContextMenu {
     }
     
     hideContextMenu() {
-        this.menu.style.display = 'none';
+        if (this.menu) this.menu.style.display = 'none';
     }
 
     showConfirmModal(rowId) {
@@ -1131,14 +2006,35 @@ const TableCollapseManager = (function() {
                     arrow.style.transform = 'rotate(-90deg)';
                     arrow.style.transition = 'transform 0.3s ease';
                 }
+                keepHeaderVisible(header);
             }
         }
+    }
+
+    // Раздел свернули из середины: таблица стала короче, и его заголовок
+    // оказался бы выше шапки. Возвращаем его на место под шапкой.
+    function keepHeaderVisible(header) {
+        const section = header.parentElement;
+        const box = header.closest('.table-container');
+        if (!box) return;
+
+        section.style.position = 'static';
+        section.style.transform = '';
+        const top = section.getBoundingClientRect().top;
+        section.style.position = '';
+
+        const style = box.style;
+        const limit = parseFloat(style.getPropertyValue('--head-top')) + parseFloat(style.getPropertyValue('--head-height'));
+        if (top < limit) window.scrollBy({ top: top - limit, behavior: 'instant' });
+        syncTableHead();
     }
     
     function initHeaders() {
         groupHeaders = document.querySelectorAll('.group-header');
         
         groupHeaders.forEach(header => {
+            if (header.dataset.collapseBound) return;
+            header.dataset.collapseBound = 'true';
             header.style.cursor = 'pointer';
             
             const isCollapsed = header.getAttribute('data-collapsed') === 'true';
@@ -1169,11 +2065,9 @@ const TableCollapseManager = (function() {
     }
     
     return {
+        // Вызывается и после AJAX-перехода (page-nav.js): таблица уже другая,
+        // обработанные заголовки пропускает initHeaders.
         init: function(options = {}) {
-            if (isInitialized) {
-                return;
-            }
-            
             const config = {
                 autoInit: options.autoInit !== false,
                 initiallyCollapsed: options.initiallyCollapsed || [],
@@ -1230,6 +2124,7 @@ const TableCollapseManager = (function() {
         destroy: function() {
             groupHeaders.forEach(header => {
                 const newHeader = header.cloneNode(true);
+                delete newHeader.dataset.collapseBound;
                 header.parentNode.replaceChild(newHeader, header);
             });
             
@@ -1442,6 +2337,75 @@ function initPlansPagination(loader) {
     }, true);
 }
 
+function sentSortFromUrl(params) {
+    const value = params.get('sent_sort');
+    return value === 'asc' || value === 'desc' ? value : '';
+}
+
+function initSentSort(loader) {
+    const root = document.getElementById('plan-sent-sort');
+    if (!root) return;
+    const toggle = root.querySelector('.dropdown-toggle');
+    const label = root.querySelector('.selected-option');
+    const items = [...root.querySelectorAll('.dropdown-item')];
+
+    const close = () => {
+        root.classList.remove('active');
+        toggle.setAttribute('aria-expanded', 'false');
+    };
+    const open = () => {
+        root.closest('.filters-area').querySelectorAll('.custom-dropdown.active').forEach(other => {
+            other.classList.remove('active');
+            other.querySelector('.dropdown-toggle').setAttribute('aria-expanded', 'false');
+        });
+        root.classList.add('active');
+        toggle.setAttribute('aria-expanded', 'true');
+        root.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
+    };
+    loader.syncSentSort = () => {
+        close();
+        for (const item of items) {
+            const checked = item.dataset.value === loader.sentSort;
+            item.setAttribute('aria-checked', String(checked));
+            if (checked) label.textContent = loader.sentSort ? item.textContent.trim() : label.dataset.default;
+        }
+    };
+    loader.syncSentSort();
+
+    // Сохраняем фокус внутри меню до click, в том числе в Safari.
+    root.addEventListener('mousedown', event => {
+        if (event.target.closest('button')) event.preventDefault();
+    });
+    toggle.addEventListener('click', () => root.classList.contains('active') ? close() : open());
+    root.addEventListener('focusout', event => {
+        if (!root.contains(event.relatedTarget)) close();
+    });
+    root.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && root.classList.contains('active')) {
+            event.stopPropagation();
+            close();
+            toggle.focus();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const index = items.indexOf(event.target);
+            if (index < 0) return open();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            items[(index + step + items.length) % items.length].focus();
+        }
+    });
+    for (const item of items) {
+        item.addEventListener('click', () => {
+            close();
+            toggle.focus();
+            if (loader.sentSort === item.dataset.value) return;
+            loader.sentSort = item.dataset.value;
+            loader.syncSentSort();
+            loader.currentPage = 1;
+            loader.loadPlans();
+        });
+    }
+}
+
 class PlansLoader {
     constructor(options = {}) {
         this.currentStatus = options.initialStatus || 'all';
@@ -1449,6 +2413,7 @@ class PlansLoader {
         this.currentRegion = options.initialRegion || 'all';
         // Поиск из адреса (?search_name=… и т.п.) — поле уже заполнено шаблоном.
         const urlParams = new URLSearchParams(window.location.search);
+        this.sentSort = sentSortFromUrl(urlParams);
         this.currentSearchName = urlParams.get('search_name') || '';
         this.currentSearchYnp = urlParams.get('search_ynp') || '';
         this.currentSearchApproverOrg = urlParams.get('search_approver_org') || '';
@@ -1475,6 +2440,7 @@ class PlansLoader {
     
     updateUrl() {
         const params = new URLSearchParams();
+        if (this.sentSort) params.set('sent_sort', this.sentSort);
         
         if (this.currentStatus && this.currentStatus !== 'all') {
             params.set('status', this.currentStatus);
@@ -1515,7 +2481,11 @@ class PlansLoader {
     }
 
     async loadPlans() {
-        if (this.isLoading || this.destroyed) return;
+        if (this.destroyed) return;
+        if (this.isLoading) {
+            this.reloadPending = true;
+            return;
+        }
 
         this.isLoading = true;
         const container = document.getElementById(this.containerId);
@@ -1527,7 +2497,7 @@ class PlansLoader {
         this.updateUrl();
 
         try {
-            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&show_checkboxes=${this.showCheckboxes || false}`;
+            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&sent_sort=${this.sentSort}&show_checkboxes=${this.showCheckboxes || false}`;
             if (this.currentSearchName) {
                 url += `&search_name=${encodeURIComponent(this.currentSearchName)}`;
             }
@@ -1540,7 +2510,7 @@ class PlansLoader {
 
             const response = await fetch(url);
             const data = await response.json();
-            if (this.destroyed) return;
+            if (this.destroyed || this.reloadPending) return;
 
             if (data.success) {
                 if (container) {
@@ -1553,6 +2523,7 @@ class PlansLoader {
 
                 this.updatePagination();
                 this.updateCountsDisplay(data.counts);
+                this.revealActiveStatTile();   // с числами плашки стали шире
                 this.attachCheckboxListeners();
                 initDeletePlanConfirmModal();
 
@@ -1567,6 +2538,10 @@ class PlansLoader {
             }
         } finally {
             this.isLoading = false;
+            if (this.reloadPending) {
+                this.reloadPending = false;
+                this.loadPlans();
+            }
         }
     }
 
@@ -1688,6 +2663,7 @@ class PlansLoader {
     }
 
     initFilters() {
+        initSentSort(this);
         const searchNameInput = document.getElementById(this.searchNameId);
         const searchOkpoInput = document.getElementById(this.searchYnp);
         const searchApproverOrgInput = document.getElementById(this.searchApproverOrgId);
@@ -1820,6 +2796,7 @@ class PlansLoader {
             // page-nav.js — фильтры этого списка тут ни при чём.
             if (this.destroyed || window.location.pathname !== ownPath) return;
             const params = new URLSearchParams(window.location.search);
+            const newSort = sentSortFromUrl(params);
             const newStatus = params.get('status') || 'all';
             const newYear = params.get('year') || 'all';
             const newRegion = params.get('region') || 'all';
@@ -1831,9 +2808,11 @@ class PlansLoader {
 
             if (newStatus !== this.currentStatus || newYear !== this.currentYear || newRegion !== this.currentRegion ||
                 newSearchName !== this.currentSearchName || newSearchOkpo !== this.currentSearchYnp ||
-                newSearchApproverOrg !== this.currentSearchApproverOrg ||
+                newSort !== this.sentSort || newSearchApproverOrg !== this.currentSearchApproverOrg ||
                 newPage !== this.currentPage || newPerPage !== this.perPage) {
 
+                this.sentSort = newSort;
+                this.syncSentSort?.();
                 this.currentStatus = newStatus;
                 this.currentYear = newYear;
                 this.currentRegion = newRegion;
@@ -1934,6 +2913,22 @@ class PlansLoader {
         document.querySelectorAll('.stat-and-dot[data-value]').forEach(tile => {
             tile.classList.toggle('active', tile.dataset.value === this.currentStatus);
         });
+        this.revealActiveStatTile();
+    }
+
+    // На телефоне статусы — лента: подвинуть её так, чтобы выбранный был виден
+    // целиком и посередине. Двигаем саму ленту, а не страницу (scrollIntoView).
+    revealActiveStatTile() {
+        const track = document.querySelector('.stats-track');
+        const tile = track?.querySelector('.stat-and-dot.active');
+        if (!tile || track.scrollWidth <= track.clientWidth) return;
+        const t = track.getBoundingClientRect();
+        const r = tile.getBoundingClientRect();
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        track.scrollTo({
+            left: track.scrollLeft + r.left - t.left - (t.width - r.width) / 2,
+            behavior: reduced ? 'auto' : 'smooth',
+        });
     }
 
     applyStatusFilter(value) {
@@ -1963,6 +2958,7 @@ class ExportPlansLoader {
         this.currentRegion = options.initialRegion || 'all';
         // Поиск из адреса (?search_name=… и т.п.) — поле уже заполнено шаблоном.
         const urlParams = new URLSearchParams(window.location.search);
+        this.sentSort = sentSortFromUrl(urlParams);
         this.currentSearchName = urlParams.get('search_name') || '';
         this.currentSearchYnp = urlParams.get('search_ynp') || '';
         this.currentSearchApproverOrg = urlParams.get('search_approver_org') || '';
@@ -2002,6 +2998,7 @@ class ExportPlansLoader {
     
     updateUrl() {
         const params = new URLSearchParams();
+        if (this.sentSort) params.set('sent_sort', this.sentSort);
         
         if (this.currentStatus && this.currentStatus !== 'all') {
             params.set('status', this.currentStatus);
@@ -2049,7 +3046,11 @@ class ExportPlansLoader {
     }
 
     async loadPlans(reset = true) {
-        if (this.isLoading || this.destroyed) return;
+        if (this.destroyed) return;
+        if (this.isLoading) {
+            this.reloadPending = true;
+            return;
+        }
         
         this.isLoading = true;
         const container = document.getElementById(this.containerId);
@@ -2061,7 +3062,7 @@ class ExportPlansLoader {
         this.updateUrl();
         
         try {
-            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&show_checkboxes=${this.showCheckboxes || true}`;
+            let url = `/api/plans?page=${this.currentPage}&per_page=${this.perPage}&status=${this.currentStatus}&year=${this.currentYear}&region=${this.currentRegion}&sent_sort=${this.sentSort}&show_checkboxes=${this.showCheckboxes || true}`;
             if (this.currentSearchName) {
                 url += `&search_name=${encodeURIComponent(this.currentSearchName)}`;
             }
@@ -2074,7 +3075,7 @@ class ExportPlansLoader {
 
             const response = await fetch(url);
             const data = await response.json();
-            if (this.destroyed) return;
+            if (this.destroyed || this.reloadPending) return;
 
             if (data.success) {
                 if (container) {
@@ -2102,6 +3103,10 @@ class ExportPlansLoader {
             }
         } finally {
             this.isLoading = false;
+            if (this.reloadPending) {
+                this.reloadPending = false;
+                this.loadPlans();
+            }
         }
     }
     
@@ -2264,6 +3269,7 @@ class ExportPlansLoader {
     }
     
     initFilters() {
+        initSentSort(this);
         const searchNameInput = document.getElementById(this.searchNameId);
         const searchOkpoInput = document.getElementById(this.searchYnp);
         const searchApproverOrgInput = document.getElementById(this.searchApproverOrgId);
@@ -2392,6 +3398,7 @@ class ExportPlansLoader {
             // page-nav.js — фильтры этого списка тут ни при чём.
             if (this.destroyed || window.location.pathname !== ownPath) return;
             const params = new URLSearchParams(window.location.search);
+            const newSort = sentSortFromUrl(params);
             const newStatus = params.get('status') || 'all';
             const newYear = params.get('year') || 'all';
             const newRegion = params.get('region') || 'all';
@@ -2403,9 +3410,11 @@ class ExportPlansLoader {
 
             if (newStatus !== this.currentStatus || newYear !== this.currentYear || newRegion !== this.currentRegion ||
                 newSearchName !== this.currentSearchName || newSearchOkpo !== this.currentSearchYnp ||
-                newSearchApproverOrg !== this.currentSearchApproverOrg ||
+                newSort !== this.sentSort || newSearchApproverOrg !== this.currentSearchApproverOrg ||
                 newPage !== this.currentPage || newPerPage !== this.perPage) {
 
+                this.sentSort = newSort;
+                this.syncSentSort?.();
                 this.currentStatus = newStatus;
                 this.currentYear = newYear;
                 this.currentRegion = newRegion;
@@ -2490,41 +3499,72 @@ class ExportPlansLoader {
         }
     }
     
-    showExportProgress() {
-        let modal = document.getElementById('export-progress-modal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'export-progress-modal';
-            modal.className = 'export-progress-modal';
-            modal.innerHTML = `
-                <div class="modal-content">
-                    <div class="progress-bar-container">
-                        <div class="progress-bar-fill"></div>
+    // Окно формирования файла: листы плана ложатся в стопку, по готовности
+    // стопка разворачивается и становится файлом (стили — .export-progress-modal).
+    showExportProgress(isArchive) {
+        document.getElementById('export-progress-modal')?.remove();
+        const sheets = {
+            title: '<i class="w40"></i><i class="w70 strong"></i><i class="w55"></i>',
+            table: '<b></b>',
+            chart: '<u style="height:35%"></u><u style="height:60%"></u><u style="height:45%"></u><u style="height:80%"></u>',
+            text: '<i class="w70 strong"></i><i></i><i></i><i class="w55"></i><i></i><i class="w40"></i>'
+        };
+        const modal = document.createElement('div');
+        modal.id = 'export-progress-modal';
+        modal.className = 'export-progress-modal active';
+        modal.innerHTML = `
+            <div class="modal-content">
+                <div class="export-scene" aria-hidden="true">
+                    <div class="export-stage">
+                        <div class="export-shadow"></div>
+                        <div class="export-base"></div><div class="export-base"></div><div class="export-base"></div>
+                        ${Object.entries(sheets).map(([name, html]) => `<div class="export-sheet is-${name}">${html}</div>`).join('')}
+                        <div class="export-cover">
+                            <span>${isArchive ? 'ZIP' : this.selectedFormat.toUpperCase()}</span>
+                            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M12 25l8 8 16-18"/></svg>
+                        </div>
                     </div>
-                    <p class="progress-text">Подготовка файлов... 0%</p>
                 </div>
-            `;
-            document.body.appendChild(modal);
-        }
-        modal.style.display = 'flex';
-        modal.classList.add('active');
+                <div role="status">
+                    <p class="export-title">${isArchive ? 'Формируем архив' : 'Формируем файл'}</p>
+                    <p class="progress-text">Собираем данные</p>
+                </div>
+                <div class="progress-bar-container"><div class="progress-bar-fill"></div></div>
+            </div>
+        `;
+        document.body.appendChild(modal);
     }
     
-    updateExportProgress(percent) {
+    updateExportProgress({ progress = 0, done = 0, total = 0 }) {
+        const modal = document.getElementById('export-progress-modal');
+        if (!modal || !total) return;
+        // Полоса медленно подходит к следующему шагу и не доходит до него,
+        // пока план не готов.
+        modal.querySelector('.progress-bar-fill').style.width = `${progress + 80 / total * 0.8}%`;
+        if (total > 1) modal.querySelector('.progress-text').textContent = `Готово планов: ${done} из ${total}`;
+    }
+    
+    finishExportProgress() {
         const modal = document.getElementById('export-progress-modal');
         if (!modal) return;
-        const fill = modal.querySelector('.progress-bar-fill');
-        const text = modal.querySelector('.progress-text');
-        if (fill) fill.style.width = `${percent}%`;
-        if (text) text.textContent = `Подготовка файлов... ${Math.round(percent)}%`;
+        // Останавливаем листы там, где они сейчас, чтобы они доехали до
+        // места плавно, а не скачком.
+        const parts = modal.querySelectorAll('.export-stage, .export-sheet');
+        const now = Array.from(parts, el => [getComputedStyle(el).transform, getComputedStyle(el).opacity]);
+        parts.forEach((el, i) => {
+            el.style.animation = 'none';
+            [el.style.transform, el.style.opacity] = now[i];
+        });
+        modal.offsetWidth;
+        modal.classList.add('is-done');
+        parts.forEach(el => { el.style.transform = el.style.opacity = ''; });
+        modal.querySelector('.progress-bar-fill').style.width = '100%';
+        modal.querySelector('.export-title').textContent = 'Файл готов';
+        modal.querySelector('.progress-text').textContent = 'Скачивание началось';
     }
     
     hideExportProgress() {
-        const modal = document.getElementById('export-progress-modal');
-        if (modal) {
-            modal.style.display = 'none';
-            modal.classList.remove('active');
-        }
+        document.getElementById('export-progress-modal')?.remove();
     }
     
     showNotification(message, type) {
@@ -2548,6 +3588,9 @@ class ExportPlansLoader {
         
         const formData = new FormData();
         formData.append('format', this.selectedFormat);
+        if (document.getElementById('export-documents')?.checked) {
+            formData.append('include_documents', '1');
+        }
         this.selectedPlans.forEach(planId => formData.append('ids', planId));
         
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -2555,7 +3598,7 @@ class ExportPlansLoader {
             formData.append('csrf_token', csrfToken);
         }
         
-        this.showExportProgress();
+        this.showExportProgress(formData.has('include_documents') || this.selectedPlans.size > 1);
         this.exportInProgress = true;
         
         try {
@@ -2601,22 +3644,23 @@ class ExportPlansLoader {
                 const data = await response.json();
                 
                 if (data.success) {
-                    this.updateExportProgress(data.progress || 0);
-                    
                     if (data.status === 'completed') {
                         clearInterval(this.progressInterval);
+                        this.finishExportProgress();
                         window.location.href = `/export/download/${this.currentTaskId}`;
                         setTimeout(() => {
                             this.hideExportProgress();
                             this.exportInProgress = false;
                             this.currentTaskId = null;
-                        }, 1000);
+                        }, 2200);
                     } else if (data.status === 'error') {
                         clearInterval(this.progressInterval);
                         this.hideExportProgress();
                         this.showNotification(data.error || 'Ошибка при экспорте', 'error');
                         this.exportInProgress = false;
                         this.currentTaskId = null;
+                    } else {
+                        this.updateExportProgress(data);
                     }
                 }
             } catch (error) {
@@ -2970,6 +4014,12 @@ function destroyPlanPageContent() {
         if (window[key]) window[key].destroyed = true;
         window[key] = null;
     });
+    DirectionPicker.current?.close();
+    // Иначе таблица, которой уже нет на странице, продолжит перехватывать стрелки.
+    ['eventTableMenu', 'indicatorsTableMenu'].forEach((key) => {
+        window[key]?.destroy();
+        window[key] = null;
+    });
 }
 
 function destroyPlansListPage() {
@@ -2988,10 +4038,82 @@ function initOrgUserModal() {
     handleModal(orgUserModal, trigger, orgUserModal.querySelector('.close'));
 }
 
+// Шапка таблиц частей 1–3 закрепляется под меню плана, пока таблица не
+// закончится; сама таблица по высоте не ограничена.
+function syncTableHead() {
+    const box = document.querySelector('.table-container');
+    const table = box?.querySelector('.main-table');
+    const head = table?.tHead;
+    if (!head) return;
+
+    // На телефоне разделы плана — внизу экрана, их не считаем.
+    // 8 — отступ от меню, такой же, как между самими панелями меню.
+    const menuBottom = 8 + Math.max(0, ...Array.from(
+        document.querySelectorAll('.fixed-header, .plan-header-bar-wrap, .plan-version-switcher, .header-cont.planed'),
+        (el) => el.getBoundingClientRect())
+        .filter((rect) => rect.top < window.innerHeight / 2)
+        .map((rect) => rect.bottom));
+
+    // На низком экране вся шапка не оставит места строкам — закрепляем
+    // только её нижнюю строку с номерами столбцов (+1 — линия над ней).
+    const height = head.offsetHeight;
+    const cut = window.innerHeight - menuBottom - height < 200 ? height - head.rows[head.rows.length - 1].offsetHeight - 1 : 0;
+    const top = menuBottom - cut;
+    const boxTop = box.getBoundingClientRect().top;
+    const passed = top - boxTop;
+    const wide = table.offsetWidth > box.clientWidth + 1;
+
+    box.classList.toggle('is-wide', wide);
+    box.classList.toggle('is-stuck', boxTop < menuBottom);
+    box.style.setProperty('--head-top', `${top}px`);
+    box.style.setProperty('--head-height', `${height}px`);
+    head.style.transform = wide && passed > 0
+        ? `translateY(${Math.min(passed, table.offsetHeight - height)}px)` : '';
+    table.querySelectorAll('tbody:has(> .group-header)').forEach((section) => {
+        const shift = Math.min(passed + height - section.offsetTop,
+            table.offsetHeight - section.offsetTop - section.offsetHeight);
+        section.style.transform = wide && shift > 0 ? `translateY(${shift}px)` : '';
+    });
+    // Меню полупрозрачное: часть шапки, ушедшую под него, закрываем фоном.
+    box.style.setProperty('--head-cut', `${Math.max(0, menuBottom - head.getBoundingClientRect().top)}px`);
+
+    const bar = box.nextElementSibling;
+    if (bar?.classList.contains('table-hscroll')) {
+        bar.hidden = !wide;
+        bar.firstElementChild.style.width = `${table.offsetWidth}px`;
+    }
+}
+
+window.addEventListener('scroll', syncTableHead, { passive: true });
+window.addEventListener('resize', syncTableHead);
+
+function initTableHead() {
+    const box = document.querySelector('.table-container');
+    const table = box?.querySelector('.main-table');
+    if (!table || box.nextElementSibling?.classList.contains('table-hscroll')) return;
+
+    // Полоса прокрутки вбок всегда у нижнего края экрана: иначе за ней
+    // пришлось бы листать до конца таблицы.
+    const bar = document.createElement('div');
+    bar.className = 'table-hscroll';
+    bar.setAttribute('aria-hidden', 'true');
+    bar.appendChild(document.createElement('div'));
+    box.after(bar);
+    bar.addEventListener('scroll', () => { box.scrollLeft = bar.scrollLeft; }, { passive: true });
+    box.addEventListener('scroll', () => { bar.scrollLeft = box.scrollLeft; }, { passive: true });
+
+    const observer = new ResizeObserver(syncTableHead);
+    observer.observe(table);
+    observer.observe(box);
+    syncTableHead();
+}
+
 // Инициализация содержимого страницы (страницы плана: показатели,
 // мероприятия, кнопки действий, модалки). Вызывается на DOMContentLoaded
 // и после AJAX-перехода между разделами плана (page-nav.js).
 function initPlanPageContent() {
+    initTableHead();
+
     const tokencolumnIndicator = document.querySelector('#indicatorsTable')?.dataset?.token;
     if (tokencolumnIndicator) {
         window.planToken = tokencolumnIndicator;
@@ -3051,6 +4173,33 @@ function initPlanPageContent() {
 
     if (document.getElementById('controlPlanButton')) {
         const form = document.getElementById('controlPlanForm');
+        const progress = document.getElementById('planControlProgress');
+        progress?.addEventListener('cancel', event => event.preventDefault());
+        form?.addEventListener('submit', async event => {
+            if (event.defaultPrevented || !progress?.showModal) return;
+            event.preventDefault();
+            if (progress.open) return;
+            progress.showModal();
+            const closeProgress = () => progress.close();
+            window.addEventListener('pagehide', closeProgress, { once: true });
+            try {
+                // Проверяем сразу. Переход откладываем, чтобы сообщения сервера
+                // отобразились на странице результата, а не в фоновом запросе.
+                const [response] = await Promise.all([
+                    fetch(form.action, { method: 'POST', body: new FormData(form), redirect: 'manual' }),
+                    new Promise(resolve => setTimeout(resolve, 5000)),
+                ]);
+                if (response.type !== 'opaqueredirect') throw new Error('Unexpected control response');
+                if (progress.open && form.isConnected) window.location.reload();
+            } catch {
+                window.removeEventListener('pagehide', closeProgress);
+                if (!progress.open) return;
+                progress.close();
+                const message = 'Не удалось получить результат контроля. Обновите страницу, чтобы проверить статус плана.';
+                if (typeof window.showNotification === 'function') window.showNotification(message, 'error');
+                else alert(message);
+            }
+        });
         const planType = form?.dataset?.planType;
         
         let modalText, modalTextSecond;

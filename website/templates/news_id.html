@@ -1,56 +1,44 @@
 {% extends "base.html" %}
-{% import 'macros/svg_icons.html' as icons %}
+{% import 'macros/icons.html' as icons %}
 {% block title %}{{ post.title }} - EnPlans{% endblock %}
 
 
 {% block content %}
-<div class="news_portal">
-    <nav class="nav_flow">
-        <a href="/news" data-glass="button" class="svg-btn">
+{% set views = post.views_count or 0 %}
+<div class="news-article">
+    <article>
+        <a href="/news" class="news-article-back">
             {{ icons.icon_arrow_left() }}
-            Назад к новостям
+            <span>Все новости</span>
         </a>
-    </nav>
-    
-    <div class="headline_aurora">
-        <h1>{{ post.title }}</h1>
-    </div>
-    
-    <article class="article_crystal">
-        <div class="content_hologram">
-            {% if post.img_name %}
-            <div class="media_illuminate">
-                <img src="{{ url_for('news_img', filename=post.img_name) }}" 
-                     alt="{{ post.title }}"
-                     loading="lazy">
-            </div>
-            {% endif %}
-            
-            <div class="text_spectrum">
-                {{ post.text|nl2br }}
-            </div>
+        {% if post.img_name %}
+        <div class="news-article-cover">
+            <img src="{{ url_for('news_img', filename=post.img_name) }}" alt="{{ post.title }}"
+                 onerror="this.parentElement.remove()">
         </div>
-        
-        <div class="article_footer">
-            <div class="meta_tags">
-                <time class="time_pulse">
+        {% endif %}
+        <div class="news-article-sheet">
+            <h1>{{ post.title }}</h1>
+            <div class="news-article-meta">
+                <time datetime="{{ (post.published_at or post.created_time).strftime('%Y-%m-%d') }}">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M8 14C11.3137 14 14 11.3137 14 8C14 4.68629 11.3137 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14Z" stroke="currentColor" stroke-width="1.5"/>
-                        <path d="M8 4V8L10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                    <path d="M8 14C11.3137 14 14 11.3137 14 8C14 4.68629 11.3137 2 8 2C4.68629 2 2 4.68629 2 8C2 11.3137 4.68629 14 8 14Z" stroke="currentColor" stroke-width="1.5"/>
+                    <path d="M8 4V8L10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                     </svg>
-                    {{ (post.published_at or post.created_time) | ru_date }}
+                    {{ (post.published_at or post.created_time) | ru_date | lower }}
                 </time>
-                <div class="tag_bubble">
+                <span>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                        <path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                    <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    <path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
                     </svg>
-                    {{ post.views_count or 0 }} просмотров
-                </div>
+                    {{ views }} {% if views % 10 == 1 and views % 100 != 11 %}просмотр{% elif views % 10 in (2, 3, 4) and views % 100 not in (12, 13, 14) %}просмотра{% else %}просмотров{% endif %}
+                </span>
+            </div>
+            <div class="news-article-text">
+                {{ post.text|nl2br }}
             </div>
         </div>
     </article>
 </div>
-
-<script src="{{ url_for('static', filename='js/news.js') }}"></script>
 {% endblock %}

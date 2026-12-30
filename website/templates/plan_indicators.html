@@ -24,7 +24,7 @@
             <a>№ п/п</a>
             <div class="resizer"></div>
           </th>
-          <th rowspan="2" class="resizable" style="min-width: 600px">        
+          <th rowspan="2" class="resizable" style="min-width: clamp(240px, 28vw, 600px)">        
             <a>Основные показатели использования ТЭР</a>
             <div class="resizer"></div>
           </th>
@@ -50,7 +50,7 @@
             {% endfor %}
 
           <th rowspan="2" class="resizable" style="border-right: none;  max-width: 120px">
-            <a>Изменение ТЭР прогнозного года к предыдущему (увеличение +, уменьшение -), т у.т. {{ icons.icon_sort() }}</a>
+            <a>Изменение ТЭР прогнозного года к предыдущему (увеличение +, уменьшение -), т у.т. </a>
             <div class="resizer"></div>
           </th>
         </tr>
@@ -173,7 +173,7 @@
                                 <tr>
                                     <td style="display: none;">{{ row.id }}</td>
                                     <td data-group="{{ row.Group }}" data-is-custom="{{ 'true' if row.is_custom else 'false' }}">{{ row.code }}</td>
-                                    <td>{{ row.name }}</td>
+                                    <td data-name="{{ row.name }}">{{ row.name }}</td>
                                     <td>{{ row.unit.name }}</td>
                                     <td style="display: none;">{{ row.CoeffToTut }}</td>
                                 </tr>
@@ -201,7 +201,7 @@
                     </div>
                     
                     <div class="name-section" id="name-section" style="display: none;">
-                        <div class="name-section-title">1. Наименование</div>
+                        <div class="name-section-title" id="name-section-title">1. Наименование</div>
                         <div class="name-options">
                             <div class="input-with-icon">
                                 <input type="text" name="name_other" id="name-section-input" placeholder="Введите наименование" class="app-input">
@@ -251,7 +251,7 @@
                                     <span class="coeff-label">Коэфф:</span>
                                     <input type="text" name="custom_coeff_before"
                                            class="coeff-input-display app-numeric-input-coeff"
-                                           id="coeff-display-before" value="0,000"
+                                           id="coeff-display-before" value="0,00000"
                                            data-year="before">
                                 </div>
                                 <div class="result-tut" id="result-before">= 0 т у.т.</div>
@@ -269,7 +269,7 @@
                                     <span class="coeff-label">Коэфф:</span>
                                     <input type="text" name="custom_coeff_prev" 
                                            class="coeff-input-display app-numeric-input-coeff" 
-                                           id="coeff-display-prev" value="0,000" 
+                                           id="coeff-display-prev" value="0,00000" 
                                            data-year="prev">
                                 </div>
                                 <div class="result-tut" id="result-prev">= 0 т у.т.</div>
@@ -287,7 +287,7 @@
                                     <span class="coeff-label">Коэфф:</span>
                                     <input type="text" name="custom_coeff_current" 
                                            class="coeff-input-display app-numeric-input-coeff" 
-                                           id="coeff-display-current" value="0,000" 
+                                           id="coeff-display-current" value="0,00000" 
                                            data-year="current">
                                 </div>
                                 <div class="result-tut" id="result-current">= 0 т у.т.</div>
@@ -338,7 +338,7 @@
                     </div>
                     
                     <div class="name-section" id="edit-name-section" style="display: none;">
-                        <div class="name-section-title">1. Наименование</div>
+                        <div class="name-section-title" id="edit-name-section-title">1. Наименование</div>
                         <div class="name-options">
                             <div class="input-with-icon">
                                 <input type="text" name="name_other" id="edit-name-section-input" placeholder="Введите наименование" class="app-input">
@@ -388,7 +388,7 @@
                                     <span class="coeff-label">Коэфф:</span>
                                     <input type="text" name="custom_coeff_before" 
                                            class="coeff-input-display app-numeric-input-coeff" 
-                                           id="edit-coeff-display-before" value="0,000" 
+                                           id="edit-coeff-display-before" value="0,00000" 
                                            data-year="before">
                                 </div>
                                 <div class="result-tut" id="edit-result-before">= 0 т у.т.</div>
@@ -406,7 +406,7 @@
                                     <span class="coeff-label">Коэфф:</span>
                                     <input type="text" name="custom_coeff_prev" 
                                            class="coeff-input-display app-numeric-input-coeff" 
-                                           id="edit-coeff-display-prev" value="0,000" 
+                                           id="edit-coeff-display-prev" value="0,00000" 
                                            data-year="prev">
                                 </div>
                                 <div class="result-tut" id="edit-result-prev">= 0 т у.т.</div>
@@ -424,7 +424,7 @@
                                     <span class="coeff-label">Коэфф:</span>
                                     <input type="text" name="custom_coeff_current" 
                                            class="coeff-input-display app-numeric-input-coeff" 
-                                           id="edit-coeff-display-current" value="0,000" 
+                                           id="edit-coeff-display-current" value="0,00000" 
                                            data-year="current">
                                 </div>
                                 <div class="result-tut" id="edit-result-current">= 0 т у.т.</div>
