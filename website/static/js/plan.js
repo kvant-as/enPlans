@@ -1355,7 +1355,7 @@ class EventCellEditor {
 // Открывается под полем окна мероприятия или под ячейкой таблицы.
 class DirectionPicker {
     // Ширина, при которой наименование направления читается в две-три строки.
-    static WIDTH = 460;
+    static WIDTH = 640;
 
     static find(id) {
         const option = document.querySelector(`#directionPicker [data-id="${id}"]`);
@@ -1489,6 +1489,7 @@ class DirectionPicker {
     }
 
     close() {
+        this.active?.classList.remove('is-active');
         this.listeners.abort();
         this.panel.hidden = true;
         this.home.append(this.panel);
@@ -4172,6 +4173,33 @@ function initPlanPageContent() {
 
     if (document.getElementById('controlPlanButton')) {
         const form = document.getElementById('controlPlanForm');
+        const progress = document.getElementById('planControlProgress');
+        progress?.addEventListener('cancel', event => event.preventDefault());
+        form?.addEventListener('submit', async event => {
+            if (event.defaultPrevented || !progress?.showModal) return;
+            event.preventDefault();
+            if (progress.open) return;
+            progress.showModal();
+            const closeProgress = () => progress.close();
+            window.addEventListener('pagehide', closeProgress, { once: true });
+            try {
+                // Проверяем сразу. Переход откладываем, чтобы сообщения сервера
+                // отобразились на странице результата, а не в фоновом запросе.
+                const [response] = await Promise.all([
+                    fetch(form.action, { method: 'POST', body: new FormData(form), redirect: 'manual' }),
+                    new Promise(resolve => setTimeout(resolve, 5000)),
+                ]);
+                if (response.type !== 'opaqueredirect') throw new Error('Unexpected control response');
+                if (progress.open && form.isConnected) window.location.reload();
+            } catch {
+                window.removeEventListener('pagehide', closeProgress);
+                if (!progress.open) return;
+                progress.close();
+                const message = 'Не удалось получить результат контроля. Обновите страницу, чтобы проверить статус плана.';
+                if (typeof window.showNotification === 'function') window.showNotification(message, 'error');
+                else alert(message);
+            }
+        });
         const planType = form?.dataset?.planType;
         
         let modalText, modalTextSecond;

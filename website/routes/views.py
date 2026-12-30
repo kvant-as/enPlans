@@ -15,7 +15,6 @@ from flask_login import (
     current_user, login_required
 )
 
-from itsdangerous import URLSafeTimedSerializer
 from werkzeug.security import generate_password_hash
 
 from common_models import current_utc_time, db, UserAppActivity, get_current_application_id, Role
@@ -29,7 +28,7 @@ from website import db
 
 from functools import wraps
 
-from .auth import email_successors, has_own_drafts, user_with_all_params
+from .auth import ADMIN_INVITE_PREFIX, can_reset_by_email, email_successors, has_own_drafts, user_with_all_params
 
 views = Blueprint('views', __name__)
 
@@ -220,6 +219,7 @@ def profile():
 
     has_other_accounts, email_recipients = email_successors(current_user)
     response = make_response(render_template('profile.html',
+                        can_reset_by_email=can_reset_by_email(current_user),
                         deletion_blocked_by_drafts=has_other_accounts and has_own_drafts(current_user),
                         has_other_accounts=has_other_accounts,
                         email_recipients=email_recipients,
@@ -295,8 +295,7 @@ def invite_admin():
         flash('Пользователь с таким email уже зарегистрирован', 'error')
         return redirect(url_for('views.profile', profileTabs='admins'))
 
-    serializer = URLSafeTimedSerializer(current_app.config['SECRET_KEY'])
-    token = serializer.dumps(email, salt='password-reset-salt')
+    token = ADMIN_INVITE_PREFIX + uuid.uuid4().hex
 
     new_admin = User(
         email=email,

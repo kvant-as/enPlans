@@ -9,7 +9,7 @@ from website.routes.views import owner_only
 from website.sessions import session_required, set_session_cookie, build_session_info
 from common_models import current_utc_time, get_current_application_id
 from website.utils.event import event_locked_fields
-from website.utils.plans import can_edit_plan_data, get_display_tut, get_filtered_plans, is_whole_unit
+from website.utils.plans import RETIRED_INDICATOR_CODE, can_edit_plan_data, get_display_tut, get_filtered_plans, is_whole_unit
 
 from ..models import Direction, Indicator, IndicatorUsage, News, Notification, Organization, Region, Event, StatPlan, StatPlanValue, User
 from .. import db
@@ -361,6 +361,8 @@ def get_event(id):
 def get_indicator_api(id):
     try:
         indicator_usage = IndicatorUsage.query.get_or_404(id)
+        if indicator_usage.indicator.code == RETIRED_INDICATOR_CODE:
+            return jsonify({'error': 'Показатель не найден'}), 404
         
         coeff_before = indicator_usage.coeff_before_prev if indicator_usage.coeff_before_prev is not None else indicator_usage.indicator.CoeffToTut
         coeff_prev = indicator_usage.coeff_prev if indicator_usage.coeff_prev is not None else indicator_usage.indicator.CoeffToTut
@@ -414,7 +416,8 @@ def get_indicators_data(token):
     current_plan_indicators = (IndicatorUsage.query
                 .join(Indicator, IndicatorUsage.id_indicator == Indicator.id)
                 .options(contains_eager(IndicatorUsage.indicator).joinedload(Indicator.unit))
-                .filter(IndicatorUsage.id_plan == current_plan.id)
+                .filter(IndicatorUsage.id_plan == current_plan.id,
+                        Indicator.code.is_distinct_from(RETIRED_INDICATOR_CODE))
                 .order_by(Indicator.Group.asc(), Indicator.RowN.asc(), IndicatorUsage.id.asc())
                 .all())
     
@@ -739,7 +742,6 @@ def get_stat_data(organization_id):
             '1105': {'report': '12-tek', 'row': row_110, 'col': '5'},  # стр.23 — Электроэнергия израсходовано всего
             '1405': {'report': '12-tek', 'row': '140', 'col': '5'},    # стр.25 — Электроэнергия, выработанная собственными энергоисточниками
             '1425': {'report': '12-tek', 'row': '142', 'col': '5'},    # стр.27 — в т.ч. энергия воды, ветра, солнца, геотермальных источников
-            '1435': {'report': '12-tek', 'row': '143', 'col': '5'},    # в т.ч. атомная энергия — только у атомной станции
             '1104': {'report': '12-tek', 'row': row_110, 'col': '4'},  # стр.29 — Теплоэнергия израсходовано всего
             '1404': {'report': '12-tek', 'row': '140', 'col': '4'},    # стр.31 — Теплоэнергия, произведенная собственными энергоисточниками
             '1424': {'report': '12-tek', 'row': '142', 'col': '4'},    # стр.33 — в т.ч. энергия воды, ветра, солнца, геотермальных источников

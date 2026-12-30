@@ -582,14 +582,29 @@
         {{ icons.icon_search() }}
         <input type="text" class="app-input" role="combobox" aria-expanded="true" aria-controls="directionPickerList" aria-label="{{ _('Поиск направления') }}" placeholder="{{ _('Код или наименование') }}" autocomplete="off">
     </div>
-    <div id="directionPickerList" class="direction-picker-list" role="listbox" aria-label="{{ _('Код основных направлений энергосбережения') }}">
-        {% for row in directions %}
-        <button type="button" class="direction-option" id="direction-option-{{ row.id }}" role="option" tabindex="-1" data-id="{{ row.id }}" data-code="{{ row.code }}" data-name="{{ row.name }}" data-double="{{ 'true' if row.is_econom and row.is_increase else 'false' }}">
-            <span class="direction-option-code">{{ row.code }}</span>
-            <span>{{ row.name }}</span>
-            <span class="direction-option-unit">{{ row.unit.name }}</span>
-        </button>
-        {% endfor %}
+    <div class="modal-table-conteiner direction-picker-list">
+        <table class="modal-table-main" role="presentation">
+            <thead class="modal-table-main-titles" aria-hidden="true">
+                <tr>
+                    <th>{{ _('Код') }}</th>
+                    <th>{{ _('Наименование') }}</th>
+                    <th>{{ _('Ед. изм.') }}</th>
+                    <th>{{ _('Эко.') }}</th>
+                    <th>{{ _('Увел.') }}</th>
+                </tr>
+            </thead>
+            <tbody id="directionPickerList" role="listbox" aria-label="{{ _('Код основных направлений энергосбережения') }}">
+                {% for row in directions %}
+                <tr class="direction-option" id="direction-option-{{ row.id }}" role="option" tabindex="-1" data-id="{{ row.id }}" data-code="{{ row.code }}" data-name="{{ row.name }}" data-double="{{ 'true' if row.is_econom and row.is_increase else 'false' }}">
+                    <td>{{ row.code }}</td>
+                    <td>{{ row.name }}</td>
+                    <td>{{ row.unit.name }}</td>
+                    <td><input type="checkbox" disabled aria-label="{{ _('Экономия') }}" {% if row.is_econom %}checked{% endif %}></td>
+                    <td><input type="checkbox" disabled aria-label="{{ _('Увеличение') }}" {% if row.is_increase %}checked{% endif %}></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
         <p class="direction-picker-empty" hidden>{{ _('Ничего не найдено. Попробуйте другой код или слово.') }}</p>
     </div>
 </div>

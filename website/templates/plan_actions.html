@@ -112,6 +112,13 @@
     {% if is_owner %}
     <div class="plan-actions-grid plan-actions-grid-status">
       {% if current_user.org_role in ('executor', 'dept_head') and current_user.organization and current_user.organization.is_regular %}
+      <dialog id="planControlProgress" class="export-progress-modal" aria-labelledby="planControlTitle" aria-describedby="planControlHint">
+        <div class="modal-content">
+          {{ component.recalc_scene() }}
+          <p class="export-title" id="planControlTitle">{{ _('Проверяем план') }}</p>
+          <p class="progress-text" id="planControlHint">{{ _('Сверяем показатели и проверяем мероприятия') }}</p>
+        </div>
+      </dialog>
       <form id="controlPlanForm" data-plan-type="{{ plan.plan_type }}" action="{{ url_for('plan_bp.api_change_plan_status', token=plan.token) }}" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         <input type="hidden" name="status" value="control" />

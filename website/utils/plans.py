@@ -124,6 +124,10 @@ def round_half_up(value, places):
     return Decimal(str(value or 0)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
 
 
+# В старых базах запись может оставаться связанной с уже созданными планами.
+RETIRED_INDICATOR_CODE = '1435'
+
+
 def _unit_letters(unit_name):
     return ''.join(ch for ch in (unit_name or '').lower() if ch.isalpha())
 
@@ -167,8 +171,7 @@ def get_display_tut(indicator_usages):
     (1101, 1796, 1797) складываются из уже округлённых строк — иначе сумма
     показанных строк не сходится с показанным итогом. Суммарное потребление
     (260) — как строка 260 формы 12-тэк: КПТ + (тепло израсходовано −
-    произведено) + (электроэнергия израсходовано − выработано), у атомной
-    станции ещё и электроэнергия из атомной (1435)."""
+    произведено) + (электроэнергия израсходовано − выработано)."""
     fields = ('QYearBeforePrev', 'QYearPrev', 'QYearCurrent')
     usages = list(indicator_usages)
     shown = {
@@ -191,7 +194,6 @@ def get_display_tut(indicator_usages):
             totals['1101'][i]
             + _energy_difference(by_code, '1104', '1404', f)
             + _energy_difference(by_code, '1105', '1405', f)
-            + _energy_difference(by_code, '1435', None, f)
             for i, f in enumerate(fields)
         ]
     for code, values in totals.items():
@@ -915,9 +917,6 @@ def other_data_indicatorUpdate(plan_id):
         indicator_1405 = get_indicator_by_code(indicator_usages, '1405')
         indicator_1104 = get_indicator_by_code(indicator_usages, '1104')
         indicator_1404 = get_indicator_by_code(indicator_usages, '1404')
-        # Есть только в плане атомной станции.
-        indicator_1435 = get_indicator_by_code(indicator_usages, '1435')
-
         if not all([indicator_1101, indicator_1105, indicator_1405, indicator_1104, indicator_1404]):
             current_app.logger.warning('Missing required indicators for 260 calculation')
             return
@@ -928,8 +927,7 @@ def other_data_indicatorUpdate(plan_id):
             base = get_value(indicator_1101, period)
             diff1 = get_value(indicator_1105, period) - get_value(indicator_1405, period)
             diff2 = get_value(indicator_1104, period) - get_value(indicator_1404, period)
-            atomic = get_value(indicator_1435, period) if indicator_1435 else 0
-            result = to_decimal_2(base + diff1 + diff2 + atomic)
+            result = to_decimal_2(base + diff1 + diff2)
             setattr(indicator_260, period, result)
             current_app.logger.info(f'Set 260.{period} = {result}')
         

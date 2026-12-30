@@ -102,7 +102,7 @@
         <div class="app-group">
           <label>{{ _('Логин') }}</label>
           <div class="input-with-icon">
-            {{ icons.icon_user() }}
+            {{ icons.icon_username() }}
             <input type="text" value="{{ current_user.login or '' }}" placeholder="—" class="app-input" />
           </div>
         </div>
@@ -127,7 +127,7 @@
       <div class="app-group">
         <label>{{ _('Должность') }}</label>
         <div class="input-with-icon">
-          {{ icons.icon_user() }}
+          {{ icons.icon_id_card() }}
           <input
             type="text"
             value="{{ current_user.post or '' }}"
@@ -756,7 +756,7 @@
         <div class="header-content-left">
           <a class="name" style="padding-bottom: 0">{{ _('Пароль') }}</a>
         </div>
-        {% if current_user.email %}
+        {% if can_reset_by_email %}
         <div class="header-content-right">
           <div class="dropdown-menu-container">
             <button type="button" class="svg-btn dots-btn" id="dots-profile-password" data-tooltip="Действия с паролем">
@@ -775,9 +775,16 @@
         </div>
         {% endif %}
       </div>
-      {% if current_user.email %}
-      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Изменение пароля происходит по ссылке, отправленной на вашу почту.') }}</p>
+      {% if can_reset_by_email %}
+      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Ссылка для смены пароля придёт на почту организации.') }}</p>
 
+      {% elif current_user.is_admin or current_user.has_auditor_access or not current_user.org_role %}
+      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Сменить пароль по почте может только администратор организации, к аккаунту которого привязана общая почта.') }}</p>
+      {% else %}
+      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Чтобы сменить пароль, обратитесь к администратору организации (ответственному за кабинет).') }}</p>
+      {% endif %}
+
+      {% if current_user.email %}
       <hr/>
       <div class="header-content">
         <div class="header-content-left">
@@ -793,22 +800,25 @@
       <div class="danger-zone">
           <div class="org-roles-note">
             <p>
-              {{ _('Удаление аккаунта необратимо. Вы потеряете доступ к своему профилю.') }}
-              {% if has_other_accounts %}
-                {{ _('Остальные сотрудники сохранят свои учётные записи. У организации один общий адрес электронной почты.') }}
-                {% if deletion_blocked_by_drafts %}
-                  {{ _('Удаление невозможно, пока у вас есть черновики планов. Почта останется у вас.') }}
-                {% elif email_recipients %}
-                  {{ _('После удаления выбранный ответственный сможет входить по этому адресу и получать на него ссылки для сброса пароля. Адрес для уведомлений останется прежним.') }}
-                {% else %}
-                  {{ _('Перед удалением назначьте другого активного сотрудника ответственным за кабинет на вкладке «Сотрудники». Если вкладка недоступна, обратитесь к действующему ответственному.') }}
-                {% endif %}
+              {% if current_user.is_admin %}
+                {{ _('Администратор системы не может удалить свой аккаунт самостоятельно.') }}
+              {% elif current_user.has_auditor_access %}
+                {{ _('Пользователь с правами аудитора не может удалить свой аккаунт самостоятельно.') }}
+              {% elif deletion_blocked_by_drafts %}
+                {{ _('Вы не можете удалить аккаунт, пока у вас есть черновики планов. Общая почта организации останется привязана к вашему аккаунту.') }}
+              {% elif has_other_accounts and not email_recipients %}
+                {{ _('Перед удалением аккаунта назначьте другого активного сотрудника ответственным за кабинет на вкладке «Сотрудники». Если вкладка недоступна, обратитесь к ответственному за кабинет.') }}
               {% else %}
-                {{ _('Созданные вами черновики и их вложения будут удалены вместе с аккаунтом.') }}
+                {{ _('Удаление аккаунта необратимо. Вы потеряете доступ к своему профилю.') }}
+                {% if has_other_accounts %}
+                  {{ _('Остальные сотрудники сохранят свои учётные записи. Общая почта организации перейдёт выбранному ответственному. Он сможет входить по этому адресу и получать ссылки для сброса пароля. Адрес для уведомлений не изменится.') }}
+                {% else %}
+                  {{ _('Созданные вами черновики и их вложения будут удалены вместе с аккаунтом.') }}
+                {% endif %}
               {% endif %}
             </p>
           </div>
-          {% if not deletion_blocked_by_drafts and (not has_other_accounts or email_recipients) %}
+          {% if not current_user.is_admin and not current_user.has_auditor_access and not deletion_blocked_by_drafts and (not has_other_accounts or email_recipients) %}
           <div class="danger-zone-actions">
               <form id="deleteProfile_form" action="{{ url_for('auth.delete_account') }}" method="POST">
                   <div class="confirm-delete-area">
@@ -847,8 +857,6 @@
           </div>
           {% endif %}
       </div>
-      {% else %}
-      <p class="session-timer-hint" style="margin: -8px 0 20px;">{{ _('Пароль выдаёт и сбрасывает ответственный за кабинет вашей организации. Если вы забыли пароль, обратитесь к нему.') }}</p>
       {% endif %}
 
       <!-- <hr/>

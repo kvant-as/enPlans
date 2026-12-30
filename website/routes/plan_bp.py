@@ -9,7 +9,7 @@ from flask_login import (
 )
 
 from common_models import current_utc_time, get_current_application_id
-from website.utils.plans import check_and_create_period_directions, generate_unique_display_code, other_data_indicatorUpdate, to_decimal_1, to_decimal_2, to_decimal_5, update_ChangeTimePlan, validate_period_values
+from website.utils.plans import RETIRED_INDICATOR_CODE, check_and_create_period_directions, generate_unique_display_code, other_data_indicatorUpdate, to_decimal_1, to_decimal_2, to_decimal_5, update_ChangeTimePlan, validate_period_values
 from website.routes.auth import user_with_all_params
 from website.routes.views import can_view_plan, owner_only, reader_forbidden, historical_forbidden, org_head_forbidden
 from website.sessions import session_required
@@ -1309,6 +1309,7 @@ def plan_indicators(token):
 
     indicators_non_mandatory = (Indicator.query
         .filter_by(IsMandatory=False)
+        .filter(Indicator.code.is_distinct_from(RETIRED_INDICATOR_CODE))
         .order_by(Indicator.Group, Indicator.RowN)
         .all()
     )
@@ -1568,7 +1569,9 @@ def create_indicator(token):
             current_app.logger.warning('Empty indicator')
             return _indicator_action_response(token, 'Пустой показатель', 'error')
 
-        indicator = Indicator.query.filter_by(id=id_indicator).first()
+        indicator = Indicator.query.filter(
+            Indicator.id == id_indicator, Indicator.code.is_distinct_from(RETIRED_INDICATOR_CODE)
+        ).first()
 
         if not indicator:
             current_app.logger.warning(f'Indicator with id {id_indicator} not found')
@@ -1642,6 +1645,8 @@ def edit_indicator(token):
         
         indicator = indicator_usage.indicator
         indicator_code = indicator.code
+        if indicator_code == RETIRED_INDICATOR_CODE:
+            return _indicator_action_response(token, 'Показатель исключён из справочника', 'error')
 
         name_other = (request.form.get('name_other') or '').strip()
 

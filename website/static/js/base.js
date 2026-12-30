@@ -2951,41 +2951,61 @@ document.addEventListener("click", (e) => {
     }
 });
 
+function initHomeReveals(home, motion) {
+    const animateCounter = (element) => {
+        const target = parseInt(element.getAttribute('data-count'));
+        const duration = 2000;
+        const start = 0;
+        const increment = target / (duration / 16);
+        let current = start;
+
+        const timer = setInterval(() => {
+            current += increment;
+            if (current >= target) {
+                current = target;
+                clearInterval(timer);
+            }
+            element.textContent = Math.floor(current);
+        }, 16);
+    };
+
+    const observer = new IntersectionObserver(entries => {
+        let delay = 0;
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const block = entry.target;
+            observer.unobserve(block);
+            block.style.setProperty('--reveal-delay', delay + 'ms');
+            block.classList.add('home-revealed');
+            delay = Math.min(delay + 65, 195);
+
+            const counter = block.querySelector('.stat-numbers');
+            if (counter) {
+                if (motion.matches) counter.textContent = counter.dataset.count;
+                else animateCounter(counter);
+            }
+        }
+    });
+    home.querySelectorAll('.stat-card, .contact-title, .news-card-large, .contact-method')
+        .forEach(block => observer.observe(block));
+}
+
 // Счётчики на главной и прокрутка переписки вниз. Вызывается на
 // DOMContentLoaded и после AJAX-перехода (page-nav.js).
 function initPageEffects() {
-    const statNumbers = document.querySelectorAll('.stat-numbers');
-    
-    if (statNumbers.length > 0) {
-        const animateCounter = (element) => {
-            const target = parseInt(element.getAttribute('data-count'));
-            const duration = 2000;
-            const start = 0;
-            const increment = target / (duration / 16);
-            let current = start;
-            
-            const timer = setInterval(() => {
-                current += increment;
-                if (current >= target) {
-                    current = target;
-                    clearInterval(timer);
-                }
-                element.textContent = Math.floor(current);
-            }, 16);
-        };
-        
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    animateCounter(entry.target);
-                    observer.unobserve(entry.target);
-                }
+    const home = document.querySelector('.modern-hero');
+    if (home && !home.dataset.effectsReady) {
+        home.dataset.effectsReady = 'true';
+        const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        if (motion.matches || !window.IntersectionObserver) {
+            home.querySelectorAll('.stat-numbers').forEach(stat => {
+                stat.textContent = stat.dataset.count;
             });
-        }, { threshold: 0.5 });
-        
-        statNumbers.forEach(stat => observer.observe(stat));
+        } else {
+            initHomeReveals(home, motion);
+        }
     }
-    
+
     const ticket_container = document.querySelector('.tickets-messages-list');
     if (ticket_container) {
         setTimeout(() => {

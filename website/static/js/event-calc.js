@@ -807,6 +807,7 @@ class EventModalManager {
             input.value = id;
             document.getElementById('edit-direction-code').textContent = code;
             document.getElementById('edit-direction-name').textContent = name;
+            field.title = name || '';
         };
         show({ id: data.id_direction, code: data.direction_code, name: data.direction_name });
 

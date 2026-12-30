@@ -173,7 +173,7 @@
                                 <tr>
                                     <td style="display: none;">{{ row.id }}</td>
                                     <td data-group="{{ row.Group }}" data-is-custom="{{ 'true' if row.is_custom else 'false' }}">{{ row.code }}</td>
-                                    <td data-name="{{ row.name }}">{{ row.name }}{% if row.Group != 1 %} <small class="indicator-list-note">{{ _('для атомной электростанции') }}</small>{% endif %}</td>
+                                    <td data-name="{{ row.name }}">{{ row.name }}</td>
                                     <td>{{ row.unit.name }}</td>
                                     <td style="display: none;">{{ row.CoeffToTut }}</td>
                                 </tr>

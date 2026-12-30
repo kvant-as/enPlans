@@ -8,7 +8,7 @@ from itertools import zip_longest
 from flask import current_app
 from .models import Direction, Indicator, Plan, Event, IndicatorUsage, Organization
 from .utils.office_pdf import run_soffice
-from .utils.plans import get_display_tut, is_tut_unit, is_whole_unit, round_half_up, tut_decimals
+from .utils.plans import RETIRED_INDICATOR_CODE, get_display_tut, is_tut_unit, is_whole_unit, round_half_up, tut_decimals
 from sqlalchemy.orm import sessionmaker, joinedload, selectinload
 
 export_tasks = {}
@@ -195,7 +195,8 @@ def event_sum(events, field):
 
 def sorted_usages(plan):
     """Показатели в порядке бланка."""
-    return sorted(plan.indicators_usage, key=lambda u: (
+    usages = (u for u in plan.indicators_usage if u.indicator.code != RETIRED_INDICATOR_CODE)
+    return sorted(usages, key=lambda u: (
         (0, u.indicator.Group) if u.indicator.Group is not None else (1, float('-inf')),
         (0, u.indicator.RowN) if u.indicator.RowN is not None else (1, float('-inf')),
         u.id
@@ -320,9 +321,10 @@ def export_xml_single(plan: Plan):
         ET.SubElement(event_el, 'MoneyOwn').text = text_of(event.MoneyOwn)
         ET.SubElement(event_el, 'MoneyLoan').text = text_of(event.MoneyLoan)
         ET.SubElement(event_el, 'MoneyOther').text = text_of(event.MoneyOther)
-        teo_el = ET.SubElement(event_el, 'TeoFiles')
-        for file in event.teo_files:
-            ET.SubElement(teo_el, 'File').text = text_of(file.original_name)
+        # Временно не выводим ТЭО в XML. Вложения ZIP формируются отдельно.
+        # teo_el = ET.SubElement(event_el, 'TeoFiles')
+        # for file in event.teo_files:
+        #     ET.SubElement(teo_el, 'File').text = text_of(file.original_name)
 
     # «Итого по разделу» и «Всего по части».
     event_totals_el = ET.SubElement(root, 'EventTotals')
@@ -1805,21 +1807,24 @@ def export_xlsx_single(plan: Plan):
             ("E", 6.75), ("F", 8), ("G", 9), ("H", 6.43),
             ("I", 9.43), ("J", 5.5), ("K", 9), ("L", 9),
             ("M", 7.5), ("N", 7.5), ("O", 7.5), ("P", 7.5),
-            ("Q", 9), ("R", 7.5), ("S", 7.5), ("T", 14)
+            ("Q", 9), ("R", 7.5), ("S", 7.5),
+            # ("T", 14),  # Временно отключено для Excel и PDF.
         ]
         
+        last_col = columns[-1][0]
+        col_count = len(columns)
         for col, width in columns:
             ws.column_dimensions[col].width = width
 
         for row, height in ((1, 21.75), (2, 15), (3, 15), (4, 23.25), (5, 19.5), (6, 168), (7, 15)):
             ws.row_dimensions[row].height = height
 
-        ws.merge_cells("A1:T1")
+        ws.merge_cells(f"A1:{last_col}1")
         ws["A1"].value = title
         ws["A1"].font = bold_font_13
         ws["A1"].alignment = center
 
-        ws.merge_cells("A2:T2")
+        ws.merge_cells(f"A2:{last_col}2")
         ws["A2"].value = ""
         ws["A2"].font = bold_font_13
         ws["A2"].alignment = center
@@ -1855,9 +1860,9 @@ def export_xlsx_single(plan: Plan):
         ws.merge_cells("Q4:Q6"); ws["Q4"].value = "собственные средства организации"
         ws.merge_cells("R4:R6"); ws["R4"].value = "кредиты банков, займы"
         ws.merge_cells("S4:S6"); ws["S4"].value = "Иные"
-        ws.merge_cells("T3:T6"); ws["T3"].value = "ТЭО"
+        # ws.merge_cells("T3:T6"); ws["T3"].value = "ТЭО"
 
-        for row in ws.iter_rows(min_row=3, max_row=6, min_col=1, max_col=20):
+        for row in ws.iter_rows(min_row=3, max_row=6, min_col=1, max_col=col_count):
             for cell in row:
                 if not cell.value:
                     continue
@@ -1868,7 +1873,7 @@ def export_xlsx_single(plan: Plan):
                 cell.font = regular_font_10
 
         row_index = 7
-        for col in range(1, 21):
+        for col in range(1, col_count + 1):
             cell = ws.cell(row=row_index, column=col, value=col)
             cell.alignment = center
             cell.font = regular_font_10
@@ -1906,13 +1911,13 @@ def export_xlsx_single(plan: Plan):
 
             execs = events_corrected if number.endswith('.2') else events
             row_index += 1
-            ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=20)
+            ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=col_count)
             ws.cell(row=row_index, column=1, value=f"Раздел {number} Мероприятия по {subject} ({edition})").font = bold_font_10
             ws.cell(row=row_index, column=1).alignment = center
 
             if not execs:
                 row_index += 1
-                ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=20)
+                ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=col_count)
                 ws.cell(row=row_index, column=1, value=f"Отсутствуют мероприятия по {subject} ({edition})").font = regular_font_10_italic
                 ws.cell(row=row_index, column=1).alignment = center
                 return
@@ -1920,9 +1925,10 @@ def export_xlsx_single(plan: Plan):
             for idx, event in enumerate(execs, start=1):
                 row_index += 1
                 unit_name = event.direction.unit.name if event.direction.unit else ''
-                files = [f.original_name or 'ТЭО' for f in event.teo_files]
+                # files = [f.original_name or 'ТЭО' for f in event.teo_files]
                 row = [idx, event.display_code or event.direction.code, event.name, unit_name,
-                       *(getattr(event, field) for field in value_fields), '\n'.join(files)]
+                       *(getattr(event, field) for field in value_fields)]
+                # row.append('\n'.join(files))
                 for col, value in enumerate(row, start=1):
                     cell = ws.cell(row=row_index, column=col, value=value)
                     cell.alignment = left if col in (3, 20) else center if col in (2, 4) else number_cell
@@ -1932,7 +1938,8 @@ def export_xlsx_single(plan: Plan):
                 # Больше 409 пунктов строка Excel быть не может.
                 ws.row_dimensions[row_index].height = min(409, max(
                     wrapped_height(event.name, 21, 13), wrapped_height(unit_name, 6, 13),
-                    sum(wrapped_height(name, 16, 12) for name in files), 16))
+                    # sum(wrapped_height(name, 16, 12) for name in files),
+                    16))
 
             add_total_row(f"Итого по разделу {number}", execs, regular_font_10_italic)
 
@@ -1949,7 +1956,7 @@ def export_xlsx_single(plan: Plan):
                 cell.alignment = number_cell
                 cell.font = regular_font_10
                 cell.number_format = '0.00'
-                ws.merge_cells(start_row=row_index, start_column=10, end_row=row_index, end_column=20)
+                ws.merge_cells(start_row=row_index, start_column=10, end_row=row_index, end_column=col_count)
 
         part = 3 if is_increase else 2
         subject = "увеличению использования местных ТЭР" if is_increase else "экономии ТЭР"
@@ -1958,7 +1965,7 @@ def export_xlsx_single(plan: Plan):
         add_total_row(f"Всего по части {part}, в том числе:", events + events_corrected, bold_font_10)
         add_periods()
 
-        for row in ws.iter_rows(min_row=3, max_row=row_index, min_col=1, max_col=20):
+        for row in ws.iter_rows(min_row=3, max_row=row_index, min_col=1, max_col=col_count):
             for cell in row:
                 cell.border = thin_border
 
@@ -2042,7 +2049,7 @@ def export_xlsx_single(plan: Plan):
         else:
             ValueError("Erorr export_type events")
         
-        page_settings(ws, print_area=f"A1:T{ws.max_row}")
+        page_settings(ws, print_area=f"A1:{last_col}{ws.max_row}")
         fit_table_to_pages(ws, 7, signature_rows)
         
         return ws
